@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '以文字形式將參照值傳回工作表的單一儲存格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/address-function',
             },
         ],
@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         abstract: '傳回參照中涉及的區域數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/areas-function',
             },
         ],
@@ -58,7 +58,7 @@ const locale: typeof enUS = {
         abstract: '從值的清單中選擇值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/choose-function',
             },
         ],
@@ -73,7 +73,7 @@ const locale: typeof enUS = {
         abstract: '傳回陣列中的指定欄',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/choosecols-function',
             },
         ],
@@ -88,7 +88,7 @@ const locale: typeof enUS = {
         abstract: '傳回陣列中的指定列',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chooserows-function',
             },
         ],
@@ -103,7 +103,7 @@ const locale: typeof enUS = {
         abstract: '傳回參照的欄號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/column-function',
             },
         ],
@@ -116,7 +116,7 @@ const locale: typeof enUS = {
         abstract: '傳回參照中包含的欄數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/columns-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: '從陣列的開頭或結尾排除指定數量的列或欄',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/drop-function',
             },
         ],
@@ -144,7 +144,7 @@ const locale: typeof enUS = {
         abstract: '將陣列展開或填入指定的列和欄維度',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/expand-function',
             },
         ],
@@ -160,7 +160,7 @@ const locale: typeof enUS = {
         abstract: 'FILTER 函數可以基於定義的條件篩選一系列資料。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/filter-function',
             },
         ],
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
         abstract: '將給定參照的公式傳回為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/formulatext-function',
             },
         ],
@@ -188,7 +188,7 @@ const locale: typeof enUS = {
         abstract: 'GETPIVOTDATA 函數會傳回樞紐分析表中的可見資料。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/getpivotdata-function',
             },
         ],
@@ -204,7 +204,7 @@ const locale: typeof enUS = {
         abstract: '找出陣列的首列，並傳回指定儲存格的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hlookup-function',
             },
         ],
@@ -232,7 +232,7 @@ const locale: typeof enUS = {
         abstract: '水平並按順序附加陣列，以傳回較大的陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hstack-function',
             },
         ],
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
         abstract: '在儲存格內建立超連結。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3093313?hl=zh-Hant',
             },
         ],
@@ -260,7 +260,7 @@ const locale: typeof enUS = {
         abstract: '從給定來源傳回影像',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/image-function',
             },
         ],
@@ -277,7 +277,7 @@ const locale: typeof enUS = {
         abstract: '使用索引從參照或陣列中選擇值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/index-function',
             },
         ],
@@ -293,7 +293,7 @@ const locale: typeof enUS = {
         abstract: '傳回由文字值指定的參照',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/indirect-function',
             },
         ],
@@ -307,7 +307,7 @@ const locale: typeof enUS = {
         abstract: '在向量或陣列中尋找值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lookup-function',
             },
         ],
@@ -328,7 +328,7 @@ const locale: typeof enUS = {
         abstract: '在參照或陣列中尋找值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/match-function',
             },
         ],
@@ -343,7 +343,7 @@ const locale: typeof enUS = {
         abstract: '從給定參照傳回參照偏移量',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/offset-function',
             },
         ],
@@ -360,7 +360,7 @@ const locale: typeof enUS = {
         abstract: '傳回參照的列號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/row-function',
             },
         ],
@@ -373,7 +373,7 @@ const locale: typeof enUS = {
         abstract: '傳回參照中的列數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rows-function',
             },
         ],
@@ -386,7 +386,7 @@ const locale: typeof enUS = {
         abstract: '從支援 COM 自動化的程式中擷取即時資料',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rtd-function',
             },
         ],
@@ -402,7 +402,7 @@ const locale: typeof enUS = {
         abstract: '將區域或陣列的內容排序',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sort-function',
             },
         ],
@@ -418,7 +418,7 @@ const locale: typeof enUS = {
         abstract: '根據對應範圍或陣列中的值對範圍或陣列的內容進行排序',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sortby-function',
             },
         ],
@@ -435,7 +435,7 @@ const locale: typeof enUS = {
         abstract: '從陣列的開頭或結尾傳回指定數量的連續列或欄',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/take-function',
             },
         ],
@@ -450,7 +450,7 @@ const locale: typeof enUS = {
         abstract: '傳回單一欄中的陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tocol-function',
             },
         ],
@@ -465,7 +465,7 @@ const locale: typeof enUS = {
         abstract: '傳回單一列中的陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/torow-function',
             },
         ],
@@ -480,7 +480,7 @@ const locale: typeof enUS = {
         abstract: '傳回陣列的轉置',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/transpose-function',
             },
         ],
@@ -493,7 +493,7 @@ const locale: typeof enUS = {
         abstract: '傳回清單或範圍的唯一值清單',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/unique-function',
             },
         ],
@@ -509,7 +509,7 @@ const locale: typeof enUS = {
         abstract: '在陣列第一欄中尋找，然後在列之間移動以傳回儲存格的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/vlookup-function',
             },
         ],
@@ -537,7 +537,7 @@ const locale: typeof enUS = {
         abstract: '依序垂直追加陣列以傳回更大的陣列',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/vstack-function',
             },
         ],
@@ -551,7 +551,7 @@ const locale: typeof enUS = {
         abstract: '在指定的元素數之後，將提供的列或欄的值以欄換行，以形成新陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/wrapcols-function',
             },
         ],
@@ -566,7 +566,7 @@ const locale: typeof enUS = {
         abstract: '在指定的元素數之後，將提供的列或欄的值以列換行，以形成新陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/wraprows-function',
             },
         ],
@@ -582,7 +582,7 @@ const locale: typeof enUS = {
         abstract: '搜尋範圍或陣列，並傳回與所找到的第一個相符項目對應的項目。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/xlookup-function',
             },
         ],
@@ -612,7 +612,7 @@ const locale: typeof enUS = {
         abstract: '傳回項目在陣列或儲存格範圍中的相對位置。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/xmatch-function',
             },
         ],

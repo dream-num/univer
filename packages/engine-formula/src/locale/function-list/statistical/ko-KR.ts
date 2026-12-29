@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'AVERAGE.WEIGHTED 함수는 값과 각 값에 해당하는 가중치를 사용하여 값 집합의 가중 평균을 계산합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.google.com/docs/answer/9084098?hl=ko',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: '지수 평활(ETS) 알고리즘의 AAA 버전을 사용하여 기존(기록) 값을 기반으로 미래 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/forecast-ets-function',
             },
         ],
@@ -571,7 +571,7 @@ const locale: typeof enUS = {
         abstract: '지정된 대상 날짜의 예측 값에 대한 신뢰 구간을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/forecast-ets-confint-function',
             },
         ],
@@ -590,7 +590,7 @@ const locale: typeof enUS = {
         abstract: '지정된 시계열에서 감지된 반복 패턴의 길이를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/forecast-ets-seasonality-function',
             },
         ],
@@ -606,7 +606,7 @@ const locale: typeof enUS = {
         abstract: '시계열 예측 결과의 통계 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/forecast-ets-stat-function',
             },
         ],
@@ -902,7 +902,7 @@ const locale: typeof enUS = {
         abstract: '이 함수는 값 범위와 신뢰 수준에서 오차 범위를 계산합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.google.com/docs/answer/12487850?hl=ko',
             },
         ],

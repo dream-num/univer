@@ -44,7 +44,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Erforderlich. Ein Bezug auf eine Zelle oder einen Zellbereich, der sich auf mehrere Bereiche gleichzeitig beziehen kann. Für den Fall, dass Sie mehrere Bezüge als ein Argument angeben möchten, müssen Sie ein zusätzliches Klammernpaar einfügen, damit Microsoft Excel nicht versucht, die Semikolons als Listentrennzeichen zu interpretieren. Das folgende Beispiel verdeutlicht dies.' },
+            reference: { name: 'Bezug', detail: 'Erforderlich. Ein Bezug auf eine Zelle oder einen Zellbereich, der sich auf mehrere Bereiche gleichzeitig beziehen kann. Für den Fall, dass Sie mehrere Bezüge als ein Argument angeben möchten, müssen Sie ein zusätzliches Klammernpaar einfügen, damit Microsoft Excel nicht versucht, die Semikolons als Listentrennzeichen zu interpretieren. Das folgende Beispiel verdeutlicht dies.' },
         },
     },
     CHOOSE: {
@@ -57,9 +57,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            indexNum: { name: 'index_num', detail: 'Gibt an, welches Wertargument ausgewählt wird. index_num muss eine Zahl zwischen 1 und 254, eine Formel oder ein Bezug auf eine Zelle mit einer Zahl zwischen 1 und 254 sein.\nWenn index_num 1 ist, gibt CHOOSE value1 zurück; bei 2 value2 usw.\nIst index_num kleiner als 1 oder größer als die Nummer des letzten Werts in der Liste, gibt CHOOSE den Fehlerwert #VALUE! zurück.\nIst index_num ein Bruch, wird er vor der Verwendung auf die nächstkleinere ganze Zahl gekürzt.' },
-            value1: { name: 'value1', detail: 'CHOOSE wählt anhand von index_num einen Wert oder eine auszuführende Aktion aus. Die Argumente können Zahlen, Zellbezüge, definierte Namen, Formeln, Funktionen oder Text sein.' },
-            value2: { name: 'value2', detail: '1 bis 254 Wertargumente.' },
+            indexNum: { name: 'Index', detail: 'Gibt an, welches Wertargument ausgewählt wird. index_num muss eine Zahl zwischen 1 und 254, eine Formel oder ein Bezug auf eine Zelle mit einer Zahl zwischen 1 und 254 sein.\nWenn index_num 1 ist, gibt CHOOSE value1 zurück; bei 2 value2 usw.\nIst index_num kleiner als 1 oder größer als die Nummer des letzten Werts in der Liste, gibt CHOOSE den Fehlerwert #VALUE! zurück.\nIst index_num ein Bruch, wird er vor der Verwendung auf die nächstkleinere ganze Zahl gekürzt.' },
+            value1: { name: 'Wert1', detail: 'CHOOSE wählt anhand von index_num einen Wert oder eine auszuführende Aktion aus. Die Argumente können Zahlen, Zellbezüge, definierte Namen, Formeln, Funktionen oder Text sein.' },
+            value2: { name: 'Wert2', detail: '1 bis 254 Wertargumente.' },
         },
     },
     CHOOSECOLS: {
@@ -72,9 +72,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das Array, das die Spalten enthält, die im neuen Array zurückgegeben werden sollen. Erforderlich.' },
-            colNum1: { name: 'col_num1', detail: 'Die erste Spalte, die zurückgegeben werden soll. Erforderlich.' },
-            colNum2: { name: 'col_num2', detail: 'Zusätzliche Spalten, die zurückgegeben werden sollen. Optional.' },
+            array: { name: 'Matrix', detail: 'Das Array, das die Spalten enthält, die im neuen Array zurückgegeben werden sollen. Erforderlich.' },
+            colNum1: { name: 'zeilen_nummer1', detail: 'Die erste Spalte, die zurückgegeben werden soll. Erforderlich.' },
+            colNum2: { name: 'zeilen_nummer2', detail: 'Zusätzliche Spalten, die zurückgegeben werden sollen. Optional.' },
         },
     },
     CHOOSEROWS: {
@@ -87,9 +87,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das Array, das die Spalten enthält, die im neuen Array zurückgegeben werden sollen. Erforderlich.' },
-            rowNum1: { name: 'row_num1', detail: 'Die nummer der ersten Zeile, die zurückgegeben werden soll. Erforderlich.' },
-            rowNum2: { name: 'row_num2', detail: 'Zusätzliche Zeilennummern, die zurückgegeben werden sollen. Optional.' },
+            array: { name: 'Matrix', detail: 'Das Array, das die Spalten enthält, die im neuen Array zurückgegeben werden sollen. Erforderlich.' },
+            rowNum1: { name: 'zeilen_nummer1', detail: 'Die nummer der ersten Zeile, die zurückgegeben werden soll. Erforderlich.' },
+            rowNum2: { name: 'zeilen_nummer2', detail: 'Zusätzliche Zeilennummern, die zurückgegeben werden sollen. Optional.' },
         },
     },
     COLUMN: {
@@ -102,7 +102,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Die Zelle oder der Zellbereich, für die bzw. den Sie die Spaltennummer zurückgeben möchten.' },
+            reference: { name: 'Bezug', detail: 'Die Zelle oder der Zellbereich, für die bzw. den Sie die Spaltennummer zurückgeben möchten.' },
         },
     },
     COLUMNS: {
@@ -115,7 +115,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Ein Array oder eine Arrayformel oder ein Verweis auf einen Zellbereich, für den Sie die Anzahl der Spalten verwenden möchten.' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Ein Array oder eine Arrayformel oder ein Verweis auf einen Zellbereich, für den Sie die Anzahl der Spalten verwenden möchten.' },
         },
     },
     DROP: {
@@ -128,9 +128,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das Array, aus dem Zeilen oder Spalten gelöscht werden sollen.' },
-            rows: { name: 'rows', detail: 'Die Anzahl der zu löschenden Zeilen. Ein negativer Wert wird vom Ende der Matrix entfernt.' },
-            columns: { name: 'columns', detail: 'Die Anzahl der auszuschließenden Spalten. Ein negativer Wert wird vom Ende der Matrix entfernt.' },
+            array: { name: 'Matrix', detail: 'Das Array, aus dem Zeilen oder Spalten gelöscht werden sollen.' },
+            rows: { name: 'Zeilen', detail: 'Die Anzahl der zu löschenden Zeilen. Ein negativer Wert wird vom Ende der Matrix entfernt.' },
+            columns: { name: 'Spalten', detail: 'Die Anzahl der auszuschließenden Spalten. Ein negativer Wert wird vom Ende der Matrix entfernt.' },
         },
     },
     EXPAND: {
@@ -143,10 +143,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das zu erweiternde Array.' },
-            rows: { name: 'rows', detail: 'Die Anzahl der Zeilen im erweiterten Array. Wenn nicht angegeben, werden die Zeilen nicht erweitert.' },
-            columns: { name: 'columns', detail: 'Die Anzahl der Spalten im erweiterten Array. Wenn nicht angegeben, werden die Spalten nicht erweitert.' },
-            padWith: { name: 'pad_with', detail: 'Der Wert, mit dem auf der Füllung polstert werden soll. Der Standardwert lautet #N/A.' },
+            array: { name: 'Matrix', detail: 'Das zu erweiternde Array.' },
+            rows: { name: 'Zeilen', detail: 'Die Anzahl der Zeilen im erweiterten Array. Wenn nicht angegeben, werden die Zeilen nicht erweitert.' },
+            columns: { name: 'Spalten', detail: 'Die Anzahl der Spalten im erweiterten Array. Wenn nicht angegeben, werden die Spalten nicht erweitert.' },
+            padWith: { name: 'auffüllen_mit', detail: 'Der Wert, mit dem auf der Füllung polstert werden soll. Der Standardwert lautet #N/A.' },
         },
     },
     FILTER: {
@@ -159,9 +159,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das Array oder der Bereich, das/der gefiltert werden soll' },
-            include: { name: 'include', detail: 'Ein boolesches Array, dessen Höhe oder Breite mit dem Array identisch ist' },
-            ifEmpty: { name: 'if_empty', detail: 'Der Wert, der zurückgegeben werden soll, wenn alle Werte im eingeschlossenen Array leer sind (Filter gibt nichts zurück)' },
+            array: { name: 'Matrix', detail: 'Das Array oder der Bereich, das/der gefiltert werden soll' },
+            include: { name: 'einschließen', detail: 'Ein boolesches Array, dessen Höhe oder Breite mit dem Array identisch ist' },
+            ifEmpty: { name: 'wenn_leer', detail: 'Der Wert, der zurückgegeben werden soll, wenn alle Werte im eingeschlossenen Array leer sind (Filter gibt nichts zurück)' },
         },
     },
     FORMULATEXT: {
@@ -174,7 +174,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Erforderlich. Ein Bezug auf eine Zelle oder einen Zellbereich.' },
+            reference: { name: 'Bezug', detail: 'Erforderlich. Ein Bezug auf eine Zelle oder einen Zellbereich.' },
         },
     },
     GETPIVOTDATA: {
@@ -187,10 +187,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dataField: { name: 'dataField', detail: 'Der Name der PivotTable, die die Daten enthält, die Sie abrufen möchten. Dies muss in Anführungszeichen stehen. Beispiel: =GETPIVOTDATA("Sales", A3). Hier ist "Sales" das Feld Werte, das abgerufen werden soll. Da kein anderes Feld angegeben ist, gibt GETPIVOTDATA den Gesamtumsatz zurück.' },
-            pivotTable: { name: 'pivotTable', detail: 'Stellt einen Bezug auf eine Zelle, einen Zellbereich oder einen benannten Zellbereich in einer PivotTable dar. Mit diesen Informationen wird ermittelt, welche PivotTable die Daten enthält, die Sie abrufen möchten. Beispiel: =GETPIVOTDATA("Sales", A3). Hier ist A3 ein Verweis innerhalb der PivotTable und teilt der Formel mit, welche PivotTable verwendet werden soll.' },
-            field1: { name: 'field1', detail: 'Stehen für Paare aus Feld- und Elementnamen (zwischen 1 und 126), die die Daten beschreiben, die Sie abrufen möchten. Diese Paare können in einer beliebigen Reihenfolge auftreten. Feld- und Elementnamen, die nicht aus Datumsangaben oder Zahlen bestehen, müssen in Anführungszeichen eingeschlossen sein. Beispiel: =GETPIVOTDATA("Sales"; A3, "Month", "Mar"). Hier ist "Month" das Feld und "Mar" ist das Element. Um mehrere Elemente für ein Feld anzugeben, schließen Sie sie in geschweifte Klammern ein (z. B. {"Mar", "Apr"}). Für OLAP-PivotTables können Elemente den Quellnamen der Dimension sowie den Quellnamen des Elements enthalten. Ein Paar aus Feld und Element könnte für eine OLAP-PivotTable wie folgt aussehen: "[Produkt]";"[Produkt].[Alle Produkte].[Lebensmittel].[Backwaren]"' },
-            item1: { name: 'item1', detail: 'Stehen für Paare aus Feld- und Elementnamen (zwischen 1 und 126), die die Daten beschreiben, die Sie abrufen möchten. Diese Paare können in einer beliebigen Reihenfolge auftreten. Feld- und Elementnamen, die nicht aus Datumsangaben oder Zahlen bestehen, müssen in Anführungszeichen eingeschlossen sein. Beispiel: =GETPIVOTDATA("Sales"; A3, "Month", "Mar"). Hier ist "Month" das Feld und "Mar" ist das Element. Um mehrere Elemente für ein Feld anzugeben, schließen Sie sie in geschweifte Klammern ein (z. B. {"Mar", "Apr"}). Für OLAP-PivotTables können Elemente den Quellnamen der Dimension sowie den Quellnamen des Elements enthalten. Ein Paar aus Feld und Element könnte für eine OLAP-PivotTable wie folgt aussehen: "[Produkt]";"[Produkt].[Alle Produkte].[Lebensmittel].[Backwaren]"' },
+            dataField: { name: 'Datenfeld', detail: 'Der Name der PivotTable, die die Daten enthält, die Sie abrufen möchten. Dies muss in Anführungszeichen stehen. Beispiel: =GETPIVOTDATA("Sales", A3). Hier ist "Sales" das Feld Werte, das abgerufen werden soll. Da kein anderes Feld angegeben ist, gibt GETPIVOTDATA den Gesamtumsatz zurück.' },
+            pivotTable: { name: 'PivotTable', detail: 'Stellt einen Bezug auf eine Zelle, einen Zellbereich oder einen benannten Zellbereich in einer PivotTable dar. Mit diesen Informationen wird ermittelt, welche PivotTable die Daten enthält, die Sie abrufen möchten. Beispiel: =GETPIVOTDATA("Sales", A3). Hier ist A3 ein Verweis innerhalb der PivotTable und teilt der Formel mit, welche PivotTable verwendet werden soll.' },
+            field1: { name: 'Feld1', detail: 'Stehen für Paare aus Feld- und Elementnamen (zwischen 1 und 126), die die Daten beschreiben, die Sie abrufen möchten. Diese Paare können in einer beliebigen Reihenfolge auftreten. Feld- und Elementnamen, die nicht aus Datumsangaben oder Zahlen bestehen, müssen in Anführungszeichen eingeschlossen sein. Beispiel: =GETPIVOTDATA("Sales"; A3, "Month", "Mar"). Hier ist "Month" das Feld und "Mar" ist das Element. Um mehrere Elemente für ein Feld anzugeben, schließen Sie sie in geschweifte Klammern ein (z. B. {"Mar", "Apr"}). Für OLAP-PivotTables können Elemente den Quellnamen der Dimension sowie den Quellnamen des Elements enthalten. Ein Paar aus Feld und Element könnte für eine OLAP-PivotTable wie folgt aussehen: "[Produkt]";"[Produkt].[Alle Produkte].[Lebensmittel].[Backwaren]"' },
+            item1: { name: 'Element1', detail: 'Stehen für Paare aus Feld- und Elementnamen (zwischen 1 und 126), die die Daten beschreiben, die Sie abrufen möchten. Diese Paare können in einer beliebigen Reihenfolge auftreten. Feld- und Elementnamen, die nicht aus Datumsangaben oder Zahlen bestehen, müssen in Anführungszeichen eingeschlossen sein. Beispiel: =GETPIVOTDATA("Sales"; A3, "Month", "Mar"). Hier ist "Month" das Feld und "Mar" ist das Element. Um mehrere Elemente für ein Feld anzugeben, schließen Sie sie in geschweifte Klammern ein (z. B. {"Mar", "Apr"}). Für OLAP-PivotTables können Elemente den Quellnamen der Dimension sowie den Quellnamen des Elements enthalten. Ein Paar aus Feld und Element könnte für eine OLAP-PivotTable wie folgt aussehen: "[Produkt]";"[Produkt].[Alle Produkte].[Lebensmittel].[Backwaren]"' },
         },
     },
     HLOOKUP: {
@@ -203,10 +203,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Erforderlich. Der Wert, der in der ersten Zeile der Tabelle gefunden werden soll. "Suchkriterium" kann ein Wert, ein Bezug oder eine Zeichenfolge sein.' },
-            tableArray: { name: 'table_array', detail: 'Erforderlich. Eine Tabelle mit Informationen, in der Daten gesucht werden. Verwenden Sie einen Bezug auf einen Bereich oder einen Bereichsnamen. Bei den Werten in der ersten Zeile von "Matrix" kann es sich um Text, Zahlen oder Wahrheitswerte handeln. Wenn "Bereich_Verweis" WAHR ist, müssen die Werte in der ersten Zeile von "Matrix" in aufsteigender Reihenfolge angeordnet werden: ..., -2, -1, 0, 1, 2, ..., A-Z, FALSCH, WAHR; andernfalls gibt WVERWEIS möglicherweise nicht den richtigen Wert zurück. Wenn "Bereich_Verweis" FALSCH ist, muss "Matrix" nicht sortiert werden. Bei Zeichenfolgen (Texten) wird nicht zwischen Groß- und Kleinbuchstaben unterschieden. Sortieren Sie die Werte in aufsteigender Reihenfolge von links nach rechts. Weitere Informationen finden Sie unter Sortieren von Daten in einem Bereich oder einer Tabelle .' },
-            rowIndexNum: { name: 'row_index_num', detail: 'Erforderlich. Die Nummer der Zeile in "Matrix", aus der der entsprechende Wert zurückgegeben wird. Ein Zeilenindex von 1 gibt den ersten Zeilenwert in "Matrix" zurück, ein Zeilenindex von 2 gibt den zweiten Zeilenwert in "Matrix" zurück usw. Wenn "Zeilenindex" kleiner als 1 ist, gibt WVERWEIS den Fehlerwert #WERT! zurück; wenn "Zeilenindex" größer als die Anzahl der Zeilen in "Matrix" ist, gibt WVERWEIS den Fehlerwert #BEZUG! zurück.' },
-            rangeLookup: { name: 'range_lookup', detail: 'Optional. Ein Wahrheitswert, der angibt, ob WVERWEIS eine genaue Entsprechung oder eine ungefähre Entsprechung suchen soll. Wenn dieser Parameter WAHR ist oder weggelassen wird, wird eine ungefähre Entsprechung zurückgegeben. Anders ausgedrückt, wird der nächstgrößere Wert zurückgegeben, der kleiner als "Suchkriterium" ist, wenn keine genaue Entsprechung gefunden wird. Ist der Parameter FALSCH, sucht WVERWEIS eine genaue Entsprechung. Wenn keine gefunden wird, wird der Fehlerwert #NV zurückgegeben.' },
+            lookupValue: { name: 'Suchkriterium', detail: 'Erforderlich. Der Wert, der in der ersten Zeile der Tabelle gefunden werden soll. "Suchkriterium" kann ein Wert, ein Bezug oder eine Zeichenfolge sein.' },
+            tableArray: { name: 'Matrix', detail: 'Erforderlich. Eine Tabelle mit Informationen, in der Daten gesucht werden. Verwenden Sie einen Bezug auf einen Bereich oder einen Bereichsnamen. Bei den Werten in der ersten Zeile von "Matrix" kann es sich um Text, Zahlen oder Wahrheitswerte handeln. Wenn "Bereich_Verweis" WAHR ist, müssen die Werte in der ersten Zeile von "Matrix" in aufsteigender Reihenfolge angeordnet werden: ..., -2, -1, 0, 1, 2, ..., A-Z, FALSCH, WAHR; andernfalls gibt WVERWEIS möglicherweise nicht den richtigen Wert zurück. Wenn "Bereich_Verweis" FALSCH ist, muss "Matrix" nicht sortiert werden. Bei Zeichenfolgen (Texten) wird nicht zwischen Groß- und Kleinbuchstaben unterschieden. Sortieren Sie die Werte in aufsteigender Reihenfolge von links nach rechts. Weitere Informationen finden Sie unter Sortieren von Daten in einem Bereich oder einer Tabelle .' },
+            rowIndexNum: { name: 'Zeilenindex', detail: 'Erforderlich. Die Nummer der Zeile in "Matrix", aus der der entsprechende Wert zurückgegeben wird. Ein Zeilenindex von 1 gibt den ersten Zeilenwert in "Matrix" zurück, ein Zeilenindex von 2 gibt den zweiten Zeilenwert in "Matrix" zurück usw. Wenn "Zeilenindex" kleiner als 1 ist, gibt WVERWEIS den Fehlerwert #WERT! zurück; wenn "Zeilenindex" größer als die Anzahl der Zeilen in "Matrix" ist, gibt WVERWEIS den Fehlerwert #BEZUG! zurück.' },
+            rangeLookup: { name: 'Bereich_Verweis', detail: 'Optional. Ein Wahrheitswert, der angibt, ob WVERWEIS eine genaue Entsprechung oder eine ungefähre Entsprechung suchen soll. Wenn dieser Parameter WAHR ist oder weggelassen wird, wird eine ungefähre Entsprechung zurückgegeben. Anders ausgedrückt, wird der nächstgrößere Wert zurückgegeben, der kleiner als "Suchkriterium" ist, wenn keine genaue Entsprechung gefunden wird. Ist der Parameter FALSCH, sucht WVERWEIS eine genaue Entsprechung. Wenn keine gefunden wird, wird der Fehlerwert #NV zurückgegeben.' },
         },
     },
     HSTACK: {
@@ -219,8 +219,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Die anzufügenden Matrizen.' },
-            array2: { name: 'array', detail: 'Die anzufügenden Matrizen.' },
+            array1: { name: 'Matrix', detail: 'Die anzufügenden Matrizen.' },
+            array2: { name: 'Matrix', detail: 'Die anzufügenden Matrizen.' },
         },
     },
     HYPERLINK: {
@@ -228,7 +228,7 @@ const locale: typeof enUS = {
         abstract: 'Erstellt einen Hyperlink innerhalb einer Zelle.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3093313?hl=de',
             },
         ],
@@ -247,11 +247,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            source: { name: 'source', detail: 'Der URL-Pfad der Bilddatei mit dem Protokoll „https“.' },
+            source: { name: 'quelle', detail: 'Der URL-Pfad der Bilddatei mit dem Protokoll „https“.' },
             altText: { name: 'alt_text', detail: 'Alternativtext, der das Bild für die Barrierefreiheit beschreibt.' },
-            sizing: { name: 'sizing', detail: 'Gibt die Bildabmessungen an.' },
-            height: { name: 'height', detail: 'Die benutzerdefinierte Höhe des Bilds in Pixeln.' },
-            width: { name: 'width', detail: 'Die benutzerdefinierte Breite des Bilds in Pixeln.' },
+            sizing: { name: 'größe', detail: 'Gibt die Bildabmessungen an.' },
+            height: { name: 'höhe', detail: 'Die benutzerdefinierte Höhe des Bilds in Pixeln.' },
+            width: { name: 'breite', detail: 'Die benutzerdefinierte Breite des Bilds in Pixeln.' },
         },
     },
     INDEX: {
@@ -264,10 +264,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Ein Bezug auf einen oder mehrere Zellbereiche.' },
-            rowNum: { name: 'row_num', detail: 'Die Nummer der Zeile in reference, aus der ein Bezug zurückgegeben werden soll.' },
-            columnNum: { name: 'column_num', detail: 'Die Nummer der Spalte in reference, aus der ein Bezug zurückgegeben werden soll.' },
-            areaNum: { name: 'area_num', detail: 'Wählt einen Bereich in reference aus, aus dem die Schnittmenge von row_num und column_num zurückgegeben wird.' },
+            reference: { name: 'Bezug', detail: 'Ein Bezug auf einen oder mehrere Zellbereiche.' },
+            rowNum: { name: 'Zeile', detail: 'Die Nummer der Zeile in reference, aus der ein Bezug zurückgegeben werden soll.' },
+            columnNum: { name: 'Spalte', detail: 'Die Nummer der Spalte in reference, aus der ein Bezug zurückgegeben werden soll.' },
+            areaNum: { name: 'Bereich', detail: 'Wählt einen Bereich in reference aus, aus dem die Schnittmenge von row_num und column_num zurückgegeben wird.' },
         },
     },
     INDIRECT: {
@@ -275,12 +275,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Bezug eines Textwerts zurück. Bezüge werden sofort ausgewertet, sodass die zu ihnen gehörenden Werte angezeigt werden. Verwenden Sie die INDIREKT-Funktion, um den Bezug auf eine in einer Formel befindliche Zelle zu ändern ohne die Formel selbst zu ändern.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/indirect-function',
             },
         ],
         functionParameter: {
-            refText: { name: 'ref_text', detail: 'Erforderlich. Der Bezug auf eine Zelle, die einen Bezug in der A1-Schreibweise, einen Bezug in der Z1S1-Schreibweise, einen definierten Namen als Bezug oder einen Zellbezug als Zeichenfolge enthält. Gibt "Bezug" einen unzulässigen Zellbezug an, gibt INDIREKT den Fehlerwert #BEZUG! zurück. Verweist "Bezug" auf eine andere Arbeitsmappe (ein externer Bezug) muss diese Arbeitsmappe geöffnet sein. Ist die Quellarbeitsmappe nicht geöffnet, gibt die INDIREKT-Funktion den Fehlerwert #BEZUG! zurück. Hinweis Externe Verweise werden in Excel Web App nicht unterstützt. Wenn sich ref_text auf einen Zellbereich außerhalb des Zeilenlimits von 1.048.576 oder dem Spaltengrenzwert von 16.384 (XFD) bezieht, gibt INDIRECT eine #REF! was zu einem #BEZUG!-Fehler führt.' },
+            refText: { name: 'Bezug', detail: 'Erforderlich. Der Bezug auf eine Zelle, die einen Bezug in der A1-Schreibweise, einen Bezug in der Z1S1-Schreibweise, einen definierten Namen als Bezug oder einen Zellbezug als Zeichenfolge enthält. Gibt "Bezug" einen unzulässigen Zellbezug an, gibt INDIREKT den Fehlerwert #BEZUG! zurück. Verweist "Bezug" auf eine andere Arbeitsmappe (ein externer Bezug) muss diese Arbeitsmappe geöffnet sein. Ist die Quellarbeitsmappe nicht geöffnet, gibt die INDIREKT-Funktion den Fehlerwert #BEZUG! zurück. Hinweis Externe Verweise werden in Excel Web App nicht unterstützt. Wenn sich ref_text auf einen Zellbereich außerhalb des Zeilenlimits von 1.048.576 oder dem Spaltengrenzwert von 16.384 (XFD) bezieht, gibt INDIRECT eine #REF! was zu einem #BEZUG!-Fehler führt.' },
             a1: { name: 'a1', detail: 'Optional. Ein Wahrheitswert, der angibt, welche Art von Bezug in der Zelle enthalten ist Ist "A1" gleich WAHR oder nicht angegeben, wird "Bezug" als ein Bezug interpretiert, der in der A1-Schreibweise vorliegt. Ist "A1" gleich FALSCH, wird "Bezug" als ein Bezug interpretiert, der in der Z1S1-Schreibweise vorliegt.' },
         },
     },
@@ -294,9 +294,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Ein Wert, nach dem LOOKUP im ersten Vektor sucht. lookup_value kann eine Zahl, Text, ein Wahrheitswert oder ein Name bzw. Bezug sein, der auf einen Wert verweist.' },
+            lookupValue: { name: 'Suchkriterium', detail: 'Ein Wert, nach dem LOOKUP im ersten Vektor sucht. lookup_value kann eine Zahl, Text, ein Wahrheitswert oder ein Name bzw. Bezug sein, der auf einen Wert verweist.' },
             lookupVectorOrArray: { name: 'lookup_vectorOrArray', detail: 'Ein Bereich, der nur eine Zeile oder eine Spalte enthält.' },
-            resultVector: { name: 'result_vector', detail: 'Ein Bereich, der nur eine Zeile oder Spalte enthält. result_vector muss dieselbe Größe wie lookup_vector haben.' },
+            resultVector: { name: 'Ergebnisvektor', detail: 'Ein Bereich, der nur eine Zeile oder Spalte enthält. result_vector muss dieselbe Größe wie lookup_vector haben.' },
         },
     },
     MATCH: {
@@ -309,9 +309,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'MATCH findet den größten Wert, der kleiner oder gleich lookup_value ist. Die Werte im lookup_array Argument müssen in aufsteigender Reihenfolge platziert werden, z. B. ...-2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE.' },
-            lookupArray: { name: 'lookup_array', detail: 'MATCH findet den ersten Wert, der genau gleich lookup_value ist. Die Werte im lookup_array Argument können in beliebiger Reihenfolge angegeben werden.' },
-            matchType: { name: 'match_type', detail: 'MATCH findet den kleinsten Wert, der größer oder gleich lookup_value ist. Die Werte im lookup_array Argument müssen in absteigender Reihenfolge platziert werden, z. B.: TRUE, FALSE, Z-A, ... 2, 1, 0, -1, -2, ... usw.' },
+            lookupValue: { name: 'Suchkriterium', detail: 'MATCH findet den größten Wert, der kleiner oder gleich lookup_value ist. Die Werte im lookup_array Argument müssen in aufsteigender Reihenfolge platziert werden, z. B. ...-2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE.' },
+            lookupArray: { name: 'Suchmatrix', detail: 'MATCH findet den ersten Wert, der genau gleich lookup_value ist. Die Werte im lookup_array Argument können in beliebiger Reihenfolge angegeben werden.' },
+            matchType: { name: 'Vergleichstyp', detail: 'MATCH findet den kleinsten Wert, der größer oder gleich lookup_value ist. Die Werte im lookup_array Argument müssen in absteigender Reihenfolge platziert werden, z. B.: TRUE, FALSE, Z-A, ... 2, 1, 0, -1, -2, ... usw.' },
         },
     },
     OFFSET: {
@@ -324,11 +324,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Erforderlich. Der Verweis, auf dem der Offset basieren soll. Bezug muss sich auf eine Zelle oder einen Bereich angrenzender Zellen beziehen; Andernfalls gibt OFFSET die #VALUE! zurück.' },
-            rows: { name: 'rows', detail: 'Erforderlich. Die Anzahl der Zeilen, um die Sie die obere linke Eckzelle des Bereichs nach oben oder nach unten verschieben möchten. Entspricht das Argument Zeilen beispielsweise 5, bedeutet dies, dass die obere linke Ecke des neuen Bezugs fünf Zeilen unterhalb von Bezug liegt. Das Argument Zeilen kann sowohl einen positiven (unterhalb des Ausgangsbezugs liegen) als auch einen negativen Wert annehmen (oberhalb des Ausgangsbezugs liegen).' },
-            cols: { name: 'columns', detail: 'Erforderlich. Die Anzahl der Spalten, um die Sie die obere linke Eckzelle des Bereichs nach links oder nach rechts verschieben möchten. Ist das Argument Spalten beispielsweise gleich 5, so bedeutet dies, dass die obere linke Ecke des neuen Bezugs fünf Spalten rechts von Bezug liegt. Spalten kann sowohl einen positiven (rechts des Ausgangsbezugs liegen) als auch einen negativen Wert annehmen (links des Ausgangsbezugs liegen).' },
-            height: { name: 'height', detail: 'Optional. Die Höhe des neuen Bezugs in Zeilen. Für "Höhe" muss ein positiver Wert angegeben werden.' },
-            width: { name: 'width', detail: 'Optional. Die Breite des neuen Bezugs in Spalten. Für "Breite" muss ein positiver Wert angegeben werden.' },
+            reference: { name: 'Bezug', detail: 'Erforderlich. Der Verweis, auf dem der Offset basieren soll. Bezug muss sich auf eine Zelle oder einen Bereich angrenzender Zellen beziehen; Andernfalls gibt OFFSET die #VALUE! zurück.' },
+            rows: { name: 'Zeilen', detail: 'Erforderlich. Die Anzahl der Zeilen, um die Sie die obere linke Eckzelle des Bereichs nach oben oder nach unten verschieben möchten. Entspricht das Argument Zeilen beispielsweise 5, bedeutet dies, dass die obere linke Ecke des neuen Bezugs fünf Zeilen unterhalb von Bezug liegt. Das Argument Zeilen kann sowohl einen positiven (unterhalb des Ausgangsbezugs liegen) als auch einen negativen Wert annehmen (oberhalb des Ausgangsbezugs liegen).' },
+            cols: { name: 'Spalten', detail: 'Erforderlich. Die Anzahl der Spalten, um die Sie die obere linke Eckzelle des Bereichs nach links oder nach rechts verschieben möchten. Ist das Argument Spalten beispielsweise gleich 5, so bedeutet dies, dass die obere linke Ecke des neuen Bezugs fünf Spalten rechts von Bezug liegt. Spalten kann sowohl einen positiven (rechts des Ausgangsbezugs liegen) als auch einen negativen Wert annehmen (links des Ausgangsbezugs liegen).' },
+            height: { name: 'Höhe', detail: 'Optional. Die Höhe des neuen Bezugs in Zeilen. Für "Höhe" muss ein positiver Wert angegeben werden.' },
+            width: { name: 'Breite', detail: 'Optional. Die Breite des neuen Bezugs in Spalten. Für "Breite" muss ein positiver Wert angegeben werden.' },
         },
     },
     ROW: {
@@ -341,7 +341,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Optional. Die Zelle oder der Zellbereich, für die Sie die Zeilennummer verwenden möchten. Fehlt das Argument "Bezug", wird es als Bezug der Zelle angenommen, in der die Funktion ZEILE steht. Wenn reference ein Zellbereich ist und ROW als vertikales Array eingegeben wird, gibt ROW die Zeilennummern des Bezugs als vertikales Array zurück. "Bezug" darf sich nicht auf mehrere Bereiche beziehen.' },
+            reference: { name: 'Bezug', detail: 'Optional. Die Zelle oder der Zellbereich, für die Sie die Zeilennummer verwenden möchten. Fehlt das Argument "Bezug", wird es als Bezug der Zelle angenommen, in der die Funktion ZEILE steht. Wenn reference ein Zellbereich ist und ROW als vertikales Array eingegeben wird, gibt ROW die Zeilennummern des Bezugs als vertikales Array zurück. "Bezug" darf sich nicht auf mehrere Bereiche beziehen.' },
         },
     },
     ROWS: {
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Ein Array, eine Arrayformel oder ein Verweis auf einen Zellbereich, für den Sie die Anzahl der Zeilen verwenden möchten.' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Ein Array, eine Arrayformel oder ein Verweis auf einen Zellbereich, für den Sie die Anzahl der Zeilen verwenden möchten.' },
         },
     },
     RTD: {
@@ -367,10 +367,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            progId: { name: 'progId', detail: 'Erforderlich. Der Name der ProgID eines registrierten COM-Automatisierungs-Add-Ins, das auf dem lokalen Computer installiert wurde. Schließen Sie den Namen in Anführungszeichen ein.' },
-            server: { name: 'server', detail: 'Erforderlich. Der Name des Servers, auf dem das Add-In ausgeführt werden soll. Wenn kein Server vorhanden ist und das Programm lokal ausgeführt wird, dann geben Sie keinen Wert für das Argument ein. Andernfalls schließen Sie den Servernamen in Anführungszeichen ("") ein. Wenn Sie RTD in Visual Basic for Applications (VBA) verwenden, sind für den Server doppelte Anführungszeichen oder die VBA-Eigenschaft NullString erforderlich, auch wenn der Server lokal ausgeführt wird.' },
-            topic1: { name: 'topic1', detail: 'Topic1 ist erforderlich, nachfolgende Themen sind optional. 1 bis 253 Parameter, die zusammen einen eindeutigen Teil der Echtzeitdaten darstellen.' },
-            topic2: { name: 'topic2', detail: 'Topic1 ist erforderlich, nachfolgende Themen sind optional. 1 bis 253 Parameter, die zusammen einen eindeutigen Teil der Echtzeitdaten darstellen.' },
+            progId: { name: 'ProgID', detail: 'Erforderlich. Der Name der ProgID eines registrierten COM-Automatisierungs-Add-Ins, das auf dem lokalen Computer installiert wurde. Schließen Sie den Namen in Anführungszeichen ein.' },
+            server: { name: 'Server', detail: 'Erforderlich. Der Name des Servers, auf dem das Add-In ausgeführt werden soll. Wenn kein Server vorhanden ist und das Programm lokal ausgeführt wird, dann geben Sie keinen Wert für das Argument ein. Andernfalls schließen Sie den Servernamen in Anführungszeichen ("") ein. Wenn Sie RTD in Visual Basic for Applications (VBA) verwenden, sind für den Server doppelte Anführungszeichen oder die VBA-Eigenschaft NullString erforderlich, auch wenn der Server lokal ausgeführt wird.' },
+            topic1: { name: 'Topic1', detail: 'Topic1 ist erforderlich, nachfolgende Themen sind optional. 1 bis 253 Parameter, die zusammen einen eindeutigen Teil der Echtzeitdaten darstellen.' },
+            topic2: { name: 'Topic2', detail: 'Topic1 ist erforderlich, nachfolgende Themen sind optional. 1 bis 253 Parameter, die zusammen einen eindeutigen Teil der Echtzeitdaten darstellen.' },
         },
     },
     SORT: {
@@ -383,10 +383,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Der Bereich oder das Array, der/das sortiert werden soll' },
-            sortIndex: { name: 'sort_index', detail: 'Eine Zahl, die die Zeile oder Spalte angibt, nach der sortiert werden soll' },
-            sortOrder: { name: 'sort_order', detail: 'Eine Zahl, die die gewünschte Sortierreihenfolge angibt: "1" für aufsteigende Reihenfolge (Standard), "-1" für absteigende Reihenfolge' },
-            byCol: { name: 'by_col', detail: 'Ein Wahrheitswert, der die gewünschte Sortierrichtung angibt: FALSCH zum Sortieren nach Zeile (Standard), WAHR zum Sortieren nach Spalte' },
+            array: { name: 'Matrix', detail: 'Der Bereich oder das Array, der/das sortiert werden soll' },
+            sortIndex: { name: 'sortier_index', detail: 'Eine Zahl, die die Zeile oder Spalte angibt, nach der sortiert werden soll' },
+            sortOrder: { name: 'sortier_reihenfolge', detail: 'Eine Zahl, die die gewünschte Sortierreihenfolge angibt: "1" für aufsteigende Reihenfolge (Standard), "-1" für absteigende Reihenfolge' },
+            byCol: { name: 'nach_spalte', detail: 'Ein Wahrheitswert, der die gewünschte Sortierrichtung angibt: FALSCH zum Sortieren nach Zeile (Standard), WAHR zum Sortieren nach Spalte' },
         },
     },
     SORTBY: {
@@ -399,11 +399,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das Array oder der Bereich, das/der sortiert werden soll' },
-            byArray1: { name: 'by_array1', detail: 'Das Array oder der Bereich, nach dem sortiert werden soll' },
-            sortOrder1: { name: 'sort_order1', detail: 'Die Reihenfolge, in der sortiert werden soll. 1 für "aufsteigend", -1 für "absteigend". Standard ist "aufsteigend".' },
-            byArray2: { name: 'by_array2', detail: 'Die Matrix oder der Bereich, nach der bzw. dem sortiert werden soll' },
-            sortOrder2: { name: 'sort_order2', detail: 'Die Reihenfolge, in der sortiert werden soll. 1 für "aufsteigend", -1 für "absteigend". Standard ist "aufsteigend".' },
+            array: { name: 'Matrix', detail: 'Das Array oder der Bereich, das/der sortiert werden soll' },
+            byArray1: { name: 'nach_matrix1', detail: 'Das Array oder der Bereich, nach dem sortiert werden soll' },
+            sortOrder1: { name: 'sortier_reihenfolge1', detail: 'Die Reihenfolge, in der sortiert werden soll. 1 für "aufsteigend", -1 für "absteigend". Standard ist "aufsteigend".' },
+            byArray2: { name: 'nach_matrix2', detail: 'Die Matrix oder der Bereich, nach der bzw. dem sortiert werden soll' },
+            sortOrder2: { name: 'sortier_reihenfolge2', detail: 'Die Reihenfolge, in der sortiert werden soll. 1 für "aufsteigend", -1 für "absteigend". Standard ist "aufsteigend".' },
         },
     },
     TAKE: {
@@ -416,9 +416,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Das Array, aus dem Zeilen oder Spalten entnommen werden sollen.' },
-            rows: { name: 'rows', detail: 'Die Anzahl der zu nehmenden Zeilen. Bei einem negativen Wert erfolgt die Übernahme vom Ende des Arrays.' },
-            columns: { name: 'columns', detail: 'Die Anzahl der zu nehmenden Spalten. Bei einem negativen Wert erfolgt die Übernahme vom Ende des Arrays.' },
+            array: { name: 'Matrix', detail: 'Das Array, aus dem Zeilen oder Spalten entnommen werden sollen.' },
+            rows: { name: 'Zeilen', detail: 'Die Anzahl der zu nehmenden Zeilen. Bei einem negativen Wert erfolgt die Übernahme vom Ende des Arrays.' },
+            columns: { name: 'Spalten', detail: 'Die Anzahl der zu nehmenden Spalten. Bei einem negativen Wert erfolgt die Übernahme vom Ende des Arrays.' },
         },
     },
     TOCOL: {
@@ -431,9 +431,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Die Matrix oder der Bezug, die bzw. der als Spalte zurückgegeben werden soll.' },
-            ignore: { name: 'ignore', detail: 'Gibt an, ob bestimmte Werttypen ignoriert werden. Standardmäßig werden keine Werte ignoriert. Geben Sie einen der folgenden Werte an:\n0 Alle Werte beibehalten (Standard)\n1 Leere Zellen ignorieren\n2 Fehler ignorieren\n3 Leere Zellen und Fehler ignorieren' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Durchsucht die Matrix spaltenweise. Standardmäßig wird die Matrix zeilenweise durchsucht. Die Durchsuchung bestimmt, ob die Werte zeilen- oder spaltenweise angeordnet werden.' },
+            array: { name: 'Matrix', detail: 'Die Matrix oder der Bezug, die bzw. der als Spalte zurückgegeben werden soll.' },
+            ignore: { name: 'ignorieren', detail: 'Gibt an, ob bestimmte Werttypen ignoriert werden. Standardmäßig werden keine Werte ignoriert. Geben Sie einen der folgenden Werte an:\n0 Alle Werte beibehalten (Standard)\n1 Leere Zellen ignorieren\n2 Fehler ignorieren\n3 Leere Zellen und Fehler ignorieren' },
+            scanByColumn: { name: 'durchsuchen_nach_spalte', detail: 'Durchsucht die Matrix spaltenweise. Standardmäßig wird die Matrix zeilenweise durchsucht. Die Durchsuchung bestimmt, ob die Werte zeilen- oder spaltenweise angeordnet werden.' },
         },
     },
     TOROW: {
@@ -446,9 +446,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Die Matrix oder der Bezug, die bzw. der als Zeile zurückgegeben werden soll.' },
-            ignore: { name: 'ignore', detail: 'Gibt an, ob bestimmte Werttypen ignoriert werden. Standardmäßig werden keine Werte ignoriert. Geben Sie einen der folgenden Werte an:\n0 Alle Werte beibehalten (Standard)\n1 Leere Zellen ignorieren\n2 Fehler ignorieren\n3 Leere Zellen und Fehler ignorieren' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Durchsucht die Matrix spaltenweise. Standardmäßig wird die Matrix zeilenweise durchsucht. Die Durchsuchung bestimmt, ob die Werte zeilen- oder spaltenweise angeordnet werden.' },
+            array: { name: 'Matrix', detail: 'Die Matrix oder der Bezug, die bzw. der als Zeile zurückgegeben werden soll.' },
+            ignore: { name: 'ignorieren', detail: 'Gibt an, ob bestimmte Werttypen ignoriert werden. Standardmäßig werden keine Werte ignoriert. Geben Sie einen der folgenden Werte an:\n0 Alle Werte beibehalten (Standard)\n1 Leere Zellen ignorieren\n2 Fehler ignorieren\n3 Leere Zellen und Fehler ignorieren' },
+            scanByColumn: { name: 'durchsuchen_nach_spalte', detail: 'Durchsucht die Matrix spaltenweise. Standardmäßig wird die Matrix zeilenweise durchsucht. Die Durchsuchung bestimmt, ob die Werte zeilen- oder spaltenweise angeordnet werden.' },
         },
     },
     TRANSPOSE: {
@@ -461,7 +461,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Ein Zellbereich oder eine Matrix in einem Arbeitsblatt.' },
+            array: { name: 'Matrix', detail: 'Ein Zellbereich oder eine Matrix in einem Arbeitsblatt.' },
         },
     },
     UNIQUE: {
@@ -474,9 +474,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Der Bereich oder das Array, aus dem eindeutige Zeilen oder Spalten zurückgegeben werden sollen' },
-            byCol: { name: 'by_col', detail: 'Das Argument "nach_Spalte" ist ein logischer Wert, der angibt, wie verglichen werden soll. WAHR vergleicht Spalten miteinander und gibt die eindeutigen Spalten zurück. FALSCH (oder ausgelassen) vergleicht Zeilen miteinander und gibt die eindeutigen Zeilen zurück.' },
-            exactlyOnce: { name: 'exactly_once', detail: 'Das Argument "genau_einmal" ist ein logischer Wert, der Zeilen oder Spalten zurückgibt, die im Bereich oder Array genau einmal vorkommen. Dies ist das Datenbankkonzept von EINDEUTIG. WAHR gibt alle unterschiedlichen Zeilen oder Spalten aus dem Bereich oder Array zurück, die exakt einmal vorkommen. FALSCH (oder ausgelassen) gibt alle unterschiedlichen Zeilen oder Spalten aus dem Bereich oder Array zurück.' },
+            array: { name: 'Matrix', detail: 'Der Bereich oder das Array, aus dem eindeutige Zeilen oder Spalten zurückgegeben werden sollen' },
+            byCol: { name: 'nach_spalte', detail: 'Das Argument "nach_Spalte" ist ein logischer Wert, der angibt, wie verglichen werden soll. WAHR vergleicht Spalten miteinander und gibt die eindeutigen Spalten zurück. FALSCH (oder ausgelassen) vergleicht Zeilen miteinander und gibt die eindeutigen Zeilen zurück.' },
+            exactlyOnce: { name: 'genau_einmal', detail: 'Das Argument "genau_einmal" ist ein logischer Wert, der Zeilen oder Spalten zurückgibt, die im Bereich oder Array genau einmal vorkommen. Dies ist das Datenbankkonzept von EINDEUTIG. WAHR gibt alle unterschiedlichen Zeilen oder Spalten aus dem Bereich oder Array zurück, die exakt einmal vorkommen. FALSCH (oder ausgelassen) gibt alle unterschiedlichen Zeilen oder Spalten aus dem Bereich oder Array zurück.' },
         },
     },
     VLOOKUP: {
@@ -489,10 +489,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Der Wert, nach dem Sie suchen möchten. Er muss sich in der ersten Spalte des Zellbereichs befinden, den Sie im Argument table_array angeben.' },
-            tableArray: { name: 'table_array', detail: 'Der Zellbereich, in dem VLOOKUP nach lookup_value und dem Rückgabewert sucht. Sie können einen benannten Bereich oder eine Tabelle verwenden und im Argument Namen statt Zellbezügen einsetzen.' },
-            colIndexNum: { name: 'col_index_num', detail: 'Die Spaltennummer (beginnend bei 1 für die äußerste linke Spalte von table_array), die den Rückgabewert enthält.' },
-            rangeLookup: { name: 'range_lookup', detail: 'Ein Wahrheitswert, der angibt, ob VLOOKUP eine ungefähre oder exakte Übereinstimmung finden soll: ungefähre Übereinstimmung – 1/TRUE, exakte Übereinstimmung – 0/FALSE.' },
+            lookupValue: { name: 'Suchkriterium', detail: 'Der Wert, nach dem Sie suchen möchten. Er muss sich in der ersten Spalte des Zellbereichs befinden, den Sie im Argument table_array angeben.' },
+            tableArray: { name: 'Matrix', detail: 'Der Zellbereich, in dem VLOOKUP nach lookup_value und dem Rückgabewert sucht. Sie können einen benannten Bereich oder eine Tabelle verwenden und im Argument Namen statt Zellbezügen einsetzen.' },
+            colIndexNum: { name: 'Spaltenindex', detail: 'Die Spaltennummer (beginnend bei 1 für die äußerste linke Spalte von table_array), die den Rückgabewert enthält.' },
+            rangeLookup: { name: 'Bereich_Verweis', detail: 'Ein Wahrheitswert, der angibt, ob VLOOKUP eine ungefähre oder exakte Übereinstimmung finden soll: ungefähre Übereinstimmung – 1/TRUE, exakte Übereinstimmung – 0/FALSE.' },
         },
     },
     VSTACK: {
@@ -505,8 +505,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Die anzufügenden Matrizen.' },
-            array2: { name: 'array', detail: 'Die anzufügenden Matrizen.' },
+            array1: { name: 'Matrix', detail: 'Die anzufügenden Matrizen.' },
+            array2: { name: 'Matrix', detail: 'Die anzufügenden Matrizen.' },
         },
     },
     WRAPCOLS: {
@@ -519,9 +519,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Der zu umschließende Vektor oder Verweis.' },
-            wrapCount: { name: 'wrap_count', detail: 'Die maximale Anzahl von Werten für jede Spalte.' },
-            padWith: { name: 'pad_with', detail: 'Der Wert, mit dem auf der Füllung polstert werden soll. Der Standardwert lautet #N/A.' },
+            vector: { name: 'vektor', detail: 'Der zu umschließende Vektor oder Verweis.' },
+            wrapCount: { name: 'umbr_anzahl', detail: 'Die maximale Anzahl von Werten für jede Spalte.' },
+            padWith: { name: 'auffüllen_mit', detail: 'Der Wert, mit dem auf der Füllung polstert werden soll. Der Standardwert lautet #N/A.' },
         },
     },
     WRAPROWS: {
@@ -534,9 +534,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Der zu umschließende Vektor oder Verweis.' },
-            wrapCount: { name: 'wrap_count', detail: 'Die maximale Anzahl von Werten für jede Zeile.' },
-            padWith: { name: 'pad_with', detail: 'Der Wert, mit dem auf der Füllung polstert werden soll. Der Standardwert lautet #N/A.' },
+            vector: { name: 'vektor', detail: 'Der zu umschließende Vektor oder Verweis.' },
+            wrapCount: { name: 'umbr_anzahl', detail: 'Die maximale Anzahl von Werten für jede Zeile.' },
+            padWith: { name: 'auffüllen_mit', detail: 'Der Wert, mit dem auf der Füllung polstert werden soll. Der Standardwert lautet #N/A.' },
         },
     },
     XLOOKUP: {
@@ -549,12 +549,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Der wert, nach dem gesucht werden soll *Wenn keine Angabe erfolgt, gibt XVERWEIS leere Zellen zurück, die in lookup_array gefunden werden.' },
-            lookupArray: { name: 'lookup_array', detail: 'Die Matrix oder der Bereich, die/der durchsucht werden soll' },
-            returnArray: { name: 'return_array', detail: 'Das Array oder der Bereich, das/der zurückgegeben werden soll' },
-            ifNotFound: { name: 'if_not_found', detail: 'Wenn keine gültige Übereinstimmung gefunden wird, wird der von Ihnen bereitgestellte "[wenn_nicht_gefunden]"-Text zurückgegeben. Wenn keine gültige Übereinstimmung gefunden wird und [falls_nicht_gefunden] fehlt, wird #n/v zurückgegeben.' },
-            matchMode: { name: 'match_mode', detail: 'Geben Sie den Übereinstimmungstyp an: 0: genaue Übereinstimmung. Wenn keine gefunden wird, wird "#N/V" zurückgegeben. Dies ist die Standardeinstellung. -1: genaue Übereinstimmung. Wenn keine gefunden wurde, geben Sie das nächstkleinere Element zurück. 1: genaue Übereinstimmung. Wenn keine gefunden wurde, geben Sie das nächstgrößere Element zurück. 2: eine Platzhalterübereinstimmung, wobei *, ? und ~ eine Sonderbedeutung haben.' },
-            searchMode: { name: 'search_mode', detail: 'Geben Sie den zu verwendenden Suchmodus an: 1: Führen Sie eine Suche durch, die beim ersten Element beginnt. Dies ist die Standardeinstellung. -1: Führen Sie eine umgekehrte Suche durch, die beim letzten Element beginnt. 2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in aufsteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben. -2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in absteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben.' },
+            lookupValue: { name: 'Suchkriterium', detail: 'Der wert, nach dem gesucht werden soll *Wenn keine Angabe erfolgt, gibt XVERWEIS leere Zellen zurück, die in lookup_array gefunden werden.' },
+            lookupArray: { name: 'such_matrix', detail: 'Die Matrix oder der Bereich, die/der durchsucht werden soll' },
+            returnArray: { name: 'rückgabe_matrix', detail: 'Das Array oder der Bereich, das/der zurückgegeben werden soll' },
+            ifNotFound: { name: 'falls_nicht_gefunden', detail: 'Wenn keine gültige Übereinstimmung gefunden wird, wird der von Ihnen bereitgestellte "[wenn_nicht_gefunden]"-Text zurückgegeben. Wenn keine gültige Übereinstimmung gefunden wird und [falls_nicht_gefunden] fehlt, wird #n/v zurückgegeben.' },
+            matchMode: { name: 'übereinst_modus', detail: 'Geben Sie den Übereinstimmungstyp an: 0: genaue Übereinstimmung. Wenn keine gefunden wird, wird "#N/V" zurückgegeben. Dies ist die Standardeinstellung. -1: genaue Übereinstimmung. Wenn keine gefunden wurde, geben Sie das nächstkleinere Element zurück. 1: genaue Übereinstimmung. Wenn keine gefunden wurde, geben Sie das nächstgrößere Element zurück. 2: eine Platzhalterübereinstimmung, wobei *, ? und ~ eine Sonderbedeutung haben.' },
+            searchMode: { name: 'such_modus', detail: 'Geben Sie den zu verwendenden Suchmodus an: 1: Führen Sie eine Suche durch, die beim ersten Element beginnt. Dies ist die Standardeinstellung. -1: Führen Sie eine umgekehrte Suche durch, die beim letzten Element beginnt. 2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in aufsteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben. -2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in absteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben.' },
         },
     },
     XMATCH: {
@@ -567,10 +567,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Das Suchkriterium' },
-            lookupArray: { name: 'lookup_array', detail: 'Die Matrix oder der Bereich, die/der durchsucht werden soll' },
-            matchMode: { name: 'match_mode', detail: 'Geben Sie den Übereinstimmungstyp an: 0: exakte Übereinstimmung (Standard) -1: exakte Übereinstimmung oder nächstkleineres Element 1: exakte Übereinstimmung oder nächstgrößeres Element 2: eine Platzhalterübereinstimmung, wobei *, ? und ~ eine Sonderbedeutung haben.' },
-            searchMode: { name: 'search_mode', detail: 'Geben Sie den Suchtyp an: 1: Von erstem zu letztem Element suchen (Standard) -1: Von letztem zu erstem Element suchen (umgekehrte Suche). 2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in aufsteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben. -2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in absteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben.' },
+            lookupValue: { name: 'Suchkriterium', detail: 'Das Suchkriterium' },
+            lookupArray: { name: 'such_matrix', detail: 'Die Matrix oder der Bereich, die/der durchsucht werden soll' },
+            matchMode: { name: 'übereinst_modus', detail: 'Geben Sie den Übereinstimmungstyp an: 0: exakte Übereinstimmung (Standard) -1: exakte Übereinstimmung oder nächstkleineres Element 1: exakte Übereinstimmung oder nächstgrößeres Element 2: eine Platzhalterübereinstimmung, wobei *, ? und ~ eine Sonderbedeutung haben.' },
+            searchMode: { name: 'such_modus', detail: 'Geben Sie den Suchtyp an: 1: Von erstem zu letztem Element suchen (Standard) -1: Von letztem zu erstem Element suchen (umgekehrte Suche). 2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in aufsteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben. -2: Führen Sie eine Binärsuche durch, die darauf basiert, dass eine Suchmatrix in absteigender Reihenfolge sortiert ist. Ist diese nicht so sortiert, werden ungültige Ergebnisse zurückgegeben.' },
         },
     },
 };

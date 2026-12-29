@@ -91,7 +91,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi bilangan biner menjadi heksadesimal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/bin2hex-function',
             },
         ],
@@ -161,7 +161,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai yang digeser ke kanan sebanyak shift_amount bit.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/bitrshift-function',
             },
         ],
@@ -369,7 +369,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi angka heksadesimal ke oktal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/hex2oct-function',
             },
         ],
@@ -405,8 +405,8 @@ const locale: typeof enUS = {
         },
     },
     IMARGUMENT: {
-        description: 'Mengembalikan argumen (theta), sudut yang dinyatakan dalam radian, seperti:',
-        abstract: 'Mengembalikan argumen (theta), sudut yang dinyatakan dalam radian, seperti:',
+        description: 'Mengembalikan argumen (theta), sudut yang dinyatakan dalam radian.',
+        abstract: 'Mengembalikan argumen (theta), sudut yang dinyatakan dalam radian.',
         links: [
             {
                 title: 'Petunjuk',
@@ -474,7 +474,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi IMCOTH mengembalikan kotangen hiperbolik dari bilangan kompleks yang diberikan. Misalnya, untuk bilangan kompleks "x+yi", fungsi ini mengembalikan "coth(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/9366256?hl=id',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi IMLOG mengembalikan logaritma bilangan kompleks untuk basis yang ditentukan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/9366486?hl=id',
             },
         ],
@@ -660,7 +660,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan sinus dari bilangan kompleks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/imsin-function',
             },
         ],
@@ -673,7 +673,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan sinus hiperbolik dari bilangan kompleks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/imsinh-function',
             },
         ],
@@ -740,7 +740,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi IMTANH mengembalikan tangen hiperbolik dari bilangan kompleks yang diberikan. Misalnya, untuk bilangan kompleks "x+yi", fungsi ini mengembalikan "tanh(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/9366655?hl=id',
             },
         ],

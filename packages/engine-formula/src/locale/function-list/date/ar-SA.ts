@@ -135,7 +135,7 @@ const locale: typeof enUS = {
         abstract: 'يحوّل طابع وقت حقبة Unix بالثواني أو المللي ثانية أو الميكروثانية إلى تاريخ ووقت بالتوقيت العالمي المنسق (UTC).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/13193461?hl=ar',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الرقم العشري لوقت محدد. إذا كانت الخلية بالتنسيق عام قبل إدخال الدالة، فيتم تنسيق الخلية كتاريخ.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/time-function',
             },
         ],
@@ -285,7 +285,7 @@ const locale: typeof enUS = {
         abstract: 'يحوّل رقماً مقدماً إلى تاريخ.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3094239?hl=ar',
             },
         ],
@@ -310,7 +310,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة يوم الأسبوع المطابق لأحد التواريخ. يتم تقديم اليوم كعدد صحيح، وهو يتراوح من 1 (الأحد) إلى 7 (السبت)، بشكل افتراضي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/weekday-function',
             },
         ],

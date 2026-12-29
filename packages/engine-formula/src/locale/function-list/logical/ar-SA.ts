@@ -76,7 +76,7 @@ const locale: typeof enUS = {
         abstract: 'على سبيل المثال، تشير =IF(C2="Yes",1,2) أنه إذا كان IF(C2 = نعم، يتم إرجاع 1، وبخلاف ذلك يتم إرجاع 2).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/if-function',
             },
         ],
@@ -223,7 +223,7 @@ const locale: typeof enUS = {
         abstract: 'تختزل مصفوفة إلى قيمة متراكمة بتطبيق LAMBDA على كل قيمة وإرجاع القيمة الإجمالية في المُجمّع.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/reduce-function',
             },
         ],
@@ -253,7 +253,7 @@ const locale: typeof enUS = {
         abstract: 'تقيّم تعبيراً مقابل قائمة قيم وترجع النتيجة المقابلة لأول قيمة مطابقة. وإذا لم توجد مطابقة، فقد ترجع قيمة افتراضية اختيارية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/switch-function',
             },
         ],
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
         },
     },
     TRUE: {
-        description: 'إرجاع القيمة المنطقية TRUE. يمكنك استخدام هذه الدالة عندما تريد إرجاع القيمة TRUE استنادا إلى شرط. على سبيل المثال:',
-        abstract: 'إرجاع القيمة المنطقية TRUE. يمكنك استخدام هذه الدالة عندما تريد إرجاع القيمة TRUE استنادا إلى شرط. على سبيل المثال:',
+        description: 'إرجاع القيمة المنطقية TRUE.',
+        abstract: 'إرجاع القيمة المنطقية TRUE.',
         links: [
             {
                 title: 'التعليمات',

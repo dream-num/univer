@@ -706,7 +706,7 @@ const locale: typeof enUS = {
         abstract: 'Gọi một thủ tục trong một thư viện liên kết động hoặc nguồn mã. Có hai mẫu cú pháp của hàm này. Chỉ dùng cú pháp 1 với tài nguyên mã đã đăng ký trước đây dùng đối số từ hàm REGISTER. Dùng cú pháp 2a hoặc 2b để đăng ký và gọi tài nguyên mã đồng thời.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/call-function',
             },
         ],
@@ -722,7 +722,7 @@ const locale: typeof enUS = {
         abstract: 'Quy đổi một số sang euro, quy đổi một số từ euro sang đồng tiền của nước thành viên liên minh châu Âu hoặc quy đổi một số từ đồng tiền của nước thành viên liên minh châu Âu sang nước khác bằng cách dùng euro làm đồng tiền trung gian (phép đạc tam giác). Các đồng tiền có thể quy đổi là đồng tiền của các nước thành viên Liên minh châu Âu (EU) đã đưa vào sử dụng đồng euro. Hàm này dùng các tỉ giá quy đổi ấn định do EU đặt ra.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/euroconvert-function',
             },
         ],
@@ -739,7 +739,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về ID đăng ký của thư viện nối kết động chỉ định (DLL) hoặc nguồn mã đã được đăng ký trước đó. Nếu DLL hoặc nguồn mã chưa được đăng ký, thì hàm này đăng ký DLL hoặc nguồn mã rồi trả về ID đăng ký.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/register-id-function',
             },
         ],

@@ -27,9 +27,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            year: { name: 'year', detail: 'Der Wert des Arguments year kann ein bis vier Ziffern enthalten. Excel interpretiert year entsprechend dem auf Ihrem Computer verwendeten Datumssystem. Standardmäßig verwendet Univer das Datumssystem 1900; das erste Datum ist somit der 1. Januar 1900.' },
-            month: { name: 'month', detail: 'Eine positive oder negative ganze Zahl, die den Monat des Jahres von 1 bis 12 (Januar bis Dezember) darstellt.' },
-            day: { name: 'day', detail: 'Eine positive oder negative ganze Zahl, die den Tag des Monats von 1 bis 31 darstellt.' },
+            year: { name: 'Jahr', detail: 'Der Wert des Arguments year kann ein bis vier Ziffern enthalten. Excel interpretiert year entsprechend dem auf Ihrem Computer verwendeten Datumssystem. Standardmäßig verwendet Univer das Datumssystem 1900; das erste Datum ist somit der 1. Januar 1900.' },
+            month: { name: 'Monat', detail: 'Eine positive oder negative ganze Zahl, die den Monat des Jahres von 1 bis 12 (Januar bis Dezember) darstellt.' },
+            day: { name: 'Tag', detail: 'Eine positive oder negative ganze Zahl, die den Tag des Monats von 1 bis 31 darstellt.' },
         },
     },
     DATEDIF: {
@@ -42,8 +42,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Ein Datum, das das erste Datum oder das Anfangsdatum eines bestimmten Zeitraums darstellt. Datumsangaben können als Textzeichenfolgen in Anführungszeichen (z. B. "2001/1/30"), als fortlaufende Zahlen (z. B. 36921, das den 30. Januar 2001 darstellt, wenn Sie das Datumssystem 1900 verwenden) oder als Ergebnisse anderer Formeln oder Funktionen (z. B. DATEVALUE("2001/1/30")) eingegeben werden.' },
-            endDate: { name: 'end_date', detail: 'Ein Datum, das das letzte Datum des Zeitraums darstellt' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Ein Datum, das das erste Datum oder das Anfangsdatum eines bestimmten Zeitraums darstellt. Datumsangaben können als Textzeichenfolgen in Anführungszeichen (z. B. "2001/1/30"), als fortlaufende Zahlen (z. B. 36921, das den 30. Januar 2001 darstellt, wenn Sie das Datumssystem 1900 verwenden) oder als Ergebnisse anderer Formeln oder Funktionen (z. B. DATEVALUE("2001/1/30")) eingegeben werden.' },
+            endDate: { name: 'Enddatum', detail: 'Ein Datum, das das letzte Datum des Zeitraums darstellt' },
             unit: { name: 'Einheit', detail: 'Die Art der Information, die zurückgegeben werden soll: "Y": Anzahl der vollständigen Jahre im Zeitraum. "M": Anzahl der vollständigen Monate im Zeitraum. "D": Anzahl der Tage im Zeitraum. "MD": Differenz der Tage von start_date und end_date unter Ignorierung von Monaten und Jahren (nicht empfohlen wegen bekannter Einschränkungen). "YM": Differenz der Monate von start_date und end_date unter Ignorierung von Tagen und Jahren. "YD": Differenz der Tage von start_date und end_date unter Ignorierung der Jahre.' },
         },
     },
@@ -57,7 +57,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dateText: { name: 'date_text', detail: 'Erforderlich. Text, der ein Datum in einem Excel-Datumsformat darstellt, oder einen Verweis auf eine Zelle, die Text enthält, der ein Datum in einem Excel-Datumsformat darstellt. Beispielsweise sind "30.01.2008" oder "30-Jan-2008" Textzeichenfolgen in Anführungszeichen, die Datumsangaben darstellen. Bei Verwendung des Standarddatumssystems in Microsoft Excel für Windows muss das argument date_text ein Datum zwischen dem 1. Januar 1900 und dem 31. Dezember 9999 darstellen. Die DATEVALUE-Funktion gibt die #VALUE! Fehlerwert, wenn der Wert des date_text Arguments außerhalb dieses Bereichs liegt. Wenn der Jahresteil des date_text Arguments ausgelassen wird, verwendet die DATEVALUE-Funktion das aktuelle Jahr der integrierten Uhr Ihres Computers. Zeitinformationen im argument date_text werden ignoriert.' },
+            dateText: { name: 'Datumstext', detail: 'Erforderlich. Text, der ein Datum in einem Excel-Datumsformat darstellt, oder einen Verweis auf eine Zelle, die Text enthält, der ein Datum in einem Excel-Datumsformat darstellt. Beispielsweise sind "30.01.2008" oder "30-Jan-2008" Textzeichenfolgen in Anführungszeichen, die Datumsangaben darstellen. Bei Verwendung des Standarddatumssystems in Microsoft Excel für Windows muss das argument date_text ein Datum zwischen dem 1. Januar 1900 und dem 31. Dezember 9999 darstellen. Die DATEVALUE-Funktion gibt die #VALUE! Fehlerwert, wenn der Wert des date_text Arguments außerhalb dieses Bereichs liegt. Wenn der Jahresteil des date_text Arguments ausgelassen wird, verwendet die DATEVALUE-Funktion das aktuelle Jahr der integrierten Uhr Ihres Computers. Zeitinformationen im argument date_text werden ignoriert.' },
         },
     },
     DAY: {
@@ -70,7 +70,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Das Datum des Tages, den Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Das Datum des Tages, den Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
         },
     },
     DAYS: {
@@ -83,8 +83,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            endDate: { name: 'end_date', detail: 'Erforderlich. "Ausgangsdatum" und "Zieldatum" sind die beiden Datumswerte, für die Sie die dazwischen liegenden Tage berechnen möchten.' },
-            startDate: { name: 'start_date', detail: 'Erforderlich. "Ausgangsdatum" und "Zieldatum" sind die beiden Datumswerte, für die Sie die dazwischen liegenden Tage berechnen möchten.' },
+            endDate: { name: 'Enddatum', detail: 'Erforderlich. "Ausgangsdatum" und "Zieldatum" sind die beiden Datumswerte, für die Sie die dazwischen liegenden Tage berechnen möchten.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Erforderlich. "Ausgangsdatum" und "Zieldatum" sind die beiden Datumswerte, für die Sie die dazwischen liegenden Tage berechnen möchten.' },
         },
     },
     DAYS360: {
@@ -97,9 +97,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'start_date und end_date sind die zwei Daten, zwischen denen Sie die Anzahl der Tage ermitteln möchten.' },
-            endDate: { name: 'end_date', detail: 'start_date und end_date sind die zwei Daten, zwischen denen Sie die Anzahl der Tage ermitteln möchten.' },
-            method: { name: 'method', detail: 'Ein Wahrheitswert, der angibt, ob für die Berechnung die US-amerikanische oder die europäische Methode verwendet werden soll.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'start_date und end_date sind die zwei Daten, zwischen denen Sie die Anzahl der Tage ermitteln möchten.' },
+            endDate: { name: 'Enddatum', detail: 'start_date und end_date sind die zwei Daten, zwischen denen Sie die Anzahl der Tage ermitteln möchten.' },
+            method: { name: 'Methode', detail: 'Ein Wahrheitswert, der angibt, ob für die Berechnung die US-amerikanische oder die europäische Methode verwendet werden soll.' },
         },
     },
     EDATE: {
@@ -112,8 +112,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Erforderlich. Ein Datum, das das Ausgangsdatum angibt Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
-            months: { name: 'months', detail: 'Erforderlich. Gibt an, wie viele Monate vor oder nach dem Ausgangsdatum liegen sollen. Ein positiver Wert für Monate ergibt ein in der Zukunft, ein negativer Wert ein in der Vergangenheit liegendes Datum.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Erforderlich. Ein Datum, das das Ausgangsdatum angibt Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
+            months: { name: 'Monate', detail: 'Erforderlich. Gibt an, wie viele Monate vor oder nach dem Ausgangsdatum liegen sollen. Ein positiver Wert für Monate ergibt ein in der Zukunft, ein negativer Wert ein in der Vergangenheit liegendes Datum.' },
         },
     },
     EOMONTH: {
@@ -126,8 +126,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Erforderlich. Ein Datum, das das Startdatum darstellt. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
-            months: { name: 'months', detail: 'Erforderlich. Gibt an, wie viele Monate vor oder nach dem Ausgangsdatum liegen sollen. Ein positiver Wert für Monate ergibt ein in der Zukunft, ein negativer Wert ein in der Vergangenheit liegendes Datum. Hinweis Ist "Monate" keine ganze Zahl, werden die Nachkommastellen abgeschnitten.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Erforderlich. Ein Datum, das das Startdatum darstellt. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
+            months: { name: 'Monate', detail: 'Erforderlich. Gibt an, wie viele Monate vor oder nach dem Ausgangsdatum liegen sollen. Ein positiver Wert für Monate ergibt ein in der Zukunft, ein negativer Wert ein in der Vergangenheit liegendes Datum. Hinweis Ist "Monate" keine ganze Zahl, werden die Nachkommastellen abgeschnitten.' },
         },
     },
     EPOCHTODATE: {
@@ -135,13 +135,13 @@ const locale: typeof enUS = {
         abstract: 'Konvertiert einen Unix-Epochenzeitstempel in Sekunden, Millisekunden oder Mikrosekunden in eine Datums- und Uhrzeitangabe in koordinierter Weltzeit (UTC).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/13193461?hl=de',
             },
         ],
         functionParameter: {
             timestamp: { name: 'timestamp', detail: 'Ein Unix-Epochenzeitstempel in Sekunden, Millisekunden oder Mikrosekunden.' },
-            unit: { name: 'unit', detail: '[OPTIONAL – standardmäßig 1]: Die Zeiteinheit, in der der Zeitstempel angegeben ist.' },
+            unit: { name: 'Einheit', detail: '[OPTIONAL – standardmäßig 1]: Die Zeiteinheit, in der der Zeitstempel angegeben ist.' },
         },
     },
     HOUR: {
@@ -154,7 +154,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Die Zeit, die die gewünschte Stunde enthält. Zeitangaben können als Textzeichenfolgen in Anführungszeichen (z. B. "18:45"), als Dezimalzahlen (z. B. 0,78125; dieser Wert stellt 18:45 Uhr dar) oder als Ergebnis anderer Formeln oder Funktionen (z. B. ZEITWERT("18:45")) eingegeben werden.' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Die Zeit, die die gewünschte Stunde enthält. Zeitangaben können als Textzeichenfolgen in Anführungszeichen (z. B. "18:45"), als Dezimalzahlen (z. B. 0,78125; dieser Wert stellt 18:45 Uhr dar) oder als Ergebnis anderer Formeln oder Funktionen (z. B. ZEITWERT("18:45")) eingegeben werden.' },
         },
     },
     ISOWEEKNUM: {
@@ -167,7 +167,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            date: { name: 'date', detail: 'Erforderlich. Der von Excel für die Datums- und Uhrzeitberechnung verwendete Datums- und Uhrzeitcode.' },
+            date: { name: 'Datum', detail: 'Erforderlich. Der von Excel für die Datums- und Uhrzeitberechnung verwendete Datums- und Uhrzeitcode.' },
         },
     },
     MINUTE: {
@@ -180,7 +180,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Der Code für Datum und Zeit, den Microsoft Excel für Datums- und Zeitberechnungen verwendet. Zeitangaben können als Textzeichenfolgen in Anführungszeichen (beispielsweise "18:45"), als Dezimalzahlen (beispielsweise 0,78125; dieser Wert stellt 18:45 Uhr dar) oder als Ergebnis anderer Formeln oder Funktionen (beispielsweise ZEITWERT("18:45")) eingegeben werden.' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Der Code für Datum und Zeit, den Microsoft Excel für Datums- und Zeitberechnungen verwendet. Zeitangaben können als Textzeichenfolgen in Anführungszeichen (beispielsweise "18:45"), als Dezimalzahlen (beispielsweise 0,78125; dieser Wert stellt 18:45 Uhr dar) oder als Ergebnis anderer Formeln oder Funktionen (beispielsweise ZEITWERT("18:45")) eingegeben werden.' },
         },
     },
     MONTH: {
@@ -193,7 +193,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Das Datum des Monats, den Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Das Datum des Monats, den Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden .' },
         },
     },
     NETWORKDAYS: {
@@ -206,9 +206,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Erforderlich. Ein Datum, das das Ausgangsdatum angibt' },
-            endDate: { name: 'end_date', detail: 'Erforderlich. Ein Datum, das das Enddatum angibt' },
-            holidays: { name: 'holidays', detail: 'Optional. Ein optionaler Bereich von einer oder mehreren Datumsangaben, die alle Arten von arbeitsfreien Tagen repräsentieren kann, die aus dem Arbeitskalender ausgeschlossen werden sollen, also z. B. staatliche oder regionale Feiertage und Freischichten. Bei der Liste kann es sich entweder um einen Zellbereich, der die Datumsangaben enthält, oder eine Matrixkonstante der fortlaufenden Zahlen handeln, die die Datumsangaben darstellen.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Erforderlich. Ein Datum, das das Ausgangsdatum angibt' },
+            endDate: { name: 'Enddatum', detail: 'Erforderlich. Ein Datum, das das Enddatum angibt' },
+            holidays: { name: 'Freie_Tage', detail: 'Optional. Ein optionaler Bereich von einer oder mehreren Datumsangaben, die alle Arten von arbeitsfreien Tagen repräsentieren kann, die aus dem Arbeitskalender ausgeschlossen werden sollen, also z. B. staatliche oder regionale Feiertage und Freischichten. Bei der Liste kann es sich entweder um einen Zellbereich, der die Datumsangaben enthält, oder eine Matrixkonstante der fortlaufenden Zahlen handeln, die die Datumsangaben darstellen.' },
         },
     },
     NETWORKDAYS_INTL: {
@@ -221,10 +221,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Ein Datum, das das Startdatum darstellt.' },
-            endDate: { name: 'end_date', detail: 'Ein Datum, das das Enddatum darstellt.' },
-            weekend: { name: 'weekend', detail: 'Eine Wochenendnummer oder Zeichenfolge, die angibt, wann Wochenenden auftreten.' },
-            holidays: { name: 'holidays', detail: 'Ein optionaler Bereich mit einem oder mehreren Daten, die aus dem Arbeitskalender ausgeschlossen werden, etwa staatliche, bundesweite oder bewegliche Feiertage.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Ein Datum, das das Startdatum darstellt.' },
+            endDate: { name: 'Enddatum', detail: 'Ein Datum, das das Enddatum darstellt.' },
+            weekend: { name: 'Wochenende', detail: 'Eine Wochenendnummer oder Zeichenfolge, die angibt, wann Wochenenden auftreten.' },
+            holidays: { name: 'Freie_Tage', detail: 'Ein optionaler Bereich mit einem oder mehreren Daten, die aus dem Arbeitskalender ausgeschlossen werden, etwa staatliche, bundesweite oder bewegliche Feiertage.' },
         },
     },
     NOW: {
@@ -249,7 +249,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Die Zeitangabe, die die Sekunden enthält, nach denen Sie suchen möchten. Zeitangaben können als Textzeichenfolgen in Anführungszeichen (z. B. "18:45"), als Dezimalzahlen (z. B. 0,78125; dieser Wert stellt 18:45 Uhr dar) oder als Ergebnis anderer Formeln oder Funktionen (z. B. ZEITWERT("18:45")) eingegeben werden.' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Die Zeitangabe, die die Sekunden enthält, nach denen Sie suchen möchten. Zeitangaben können als Textzeichenfolgen in Anführungszeichen (z. B. "18:45"), als Dezimalzahlen (z. B. 0,78125; dieser Wert stellt 18:45 Uhr dar) oder als Ergebnis anderer Formeln oder Funktionen (z. B. ZEITWERT("18:45")) eingegeben werden.' },
         },
     },
     TIME: {
@@ -262,9 +262,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            hour: { name: 'hour', detail: 'Erforderlich. Eine Zahl von 0 (Null) bis 32767, die die Stunde angibt. Jeder Wert, der größer ist als 23, wird durch 24 geteilt und der Rest als Wert für die Stunde angenommen. Zum Beispiel ZEIT(27;0;0) = ZEIT(3;0;0) = 0,125 oder 3:00.' },
-            minute: { name: 'minute', detail: 'Erforderlich. Eine Zahl von 0 bis 32767, die die Minute angibt. Jeder Wert, der größer ist als 59, wird in Stunden und Minuten umgerechnet. Zum Beispiel ZEIT(0;750;0) = ZEIT(12;30;0) = 0,520833 oder 12:30.' },
-            second: { name: 'second', detail: 'Erforderlich. Eine Zahl von 0 bis 32767, die die Sekunde angibt. Jeder Wert, der größer ist als 59, wird in Stunden, Minuten und Sekunden umgerechnet. Zum Beispiel ZEIT(0;0;2000) = ZEIT(0;33;22) = 0,023148 oder 0:33:22' },
+            hour: { name: 'Stunde', detail: 'Erforderlich. Eine Zahl von 0 (Null) bis 32767, die die Stunde angibt. Jeder Wert, der größer ist als 23, wird durch 24 geteilt und der Rest als Wert für die Stunde angenommen. Zum Beispiel ZEIT(27;0;0) = ZEIT(3;0;0) = 0,125 oder 3:00.' },
+            minute: { name: 'Minute', detail: 'Erforderlich. Eine Zahl von 0 bis 32767, die die Minute angibt. Jeder Wert, der größer ist als 59, wird in Stunden und Minuten umgerechnet. Zum Beispiel ZEIT(0;750;0) = ZEIT(12;30;0) = 0,520833 oder 12:30.' },
+            second: { name: 'Sekunde', detail: 'Erforderlich. Eine Zahl von 0 bis 32767, die die Sekunde angibt. Jeder Wert, der größer ist als 59, wird in Stunden, Minuten und Sekunden umgerechnet. Zum Beispiel ZEIT(0;0;2000) = ZEIT(0;33;22) = 0,023148 oder 0:33:22' },
         },
     },
     TIMEVALUE: {
@@ -277,7 +277,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timeText: { name: 'time_text', detail: 'Erforderlich. Eine Textzeichenfolge, die eine Uhrzeit in einem der Microsoft Excel-Zeitformate darstellt; Beispielsweise textzeichenfolgen "18:45 pm" und "18:45" in Anführungszeichen, die die Zeit darstellen.' },
+            timeText: { name: 'Zeit', detail: 'Erforderlich. Eine Textzeichenfolge, die eine Uhrzeit in einem der Microsoft Excel-Zeitformate darstellt; Beispielsweise textzeichenfolgen "18:45 pm" und "18:45" in Anführungszeichen, die die Zeit darstellen.' },
         },
     },
     TO_DATE: {
@@ -285,12 +285,12 @@ const locale: typeof enUS = {
         abstract: 'Konvertiert eine angegebene Zahl in ein Datum.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3094239?hl=de',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Das Argument oder der Bezug auf eine Zelle, die in ein Datum umgewandelt werden soll. Ist value eine Zahl oder ein Bezug auf eine Zelle mit einem numerischen Wert, gibt TO_DATE value als Datum zurück und interpretiert value als Anzahl der Tage seit dem 30. Dezember 1899. Negative Werte werden als Tage vor diesem Datum interpretiert, Bruchwerte geben die Uhrzeit seit Mitternacht an. Ist value keine Zahl und kein Bezug auf eine Zelle mit Zahlenwert, gibt TO_DATE value unverändert zurück.' },
+            value: { name: 'Wert', detail: 'Das Argument oder der Bezug auf eine Zelle, die in ein Datum umgewandelt werden soll. Ist value eine Zahl oder ein Bezug auf eine Zelle mit einem numerischen Wert, gibt TO_DATE value als Datum zurück und interpretiert value als Anzahl der Tage seit dem 30. Dezember 1899. Negative Werte werden als Tage vor diesem Datum interpretiert, Bruchwerte geben die Uhrzeit seit Mitternacht an. Ist value keine Zahl und kein Bezug auf eine Zelle mit Zahlenwert, gibt TO_DATE value unverändert zurück.' },
         },
     },
     TODAY: {
@@ -315,8 +315,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Eine sequenzielle Zahl, die das Datum des Tages darstellt, den Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden.' },
-            returnType: { name: 'return_type', detail: 'Optional. Eine Zahl, mit der der Typ des Rückgabewerts bestimmt wird' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Eine sequenzielle Zahl, die das Datum des Tages darstellt, den Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden.' },
+            returnType: { name: 'Typ', detail: 'Optional. Eine Zahl, mit der der Typ des Rückgabewerts bestimmt wird' },
         },
     },
     WEEKNUM: {
@@ -329,8 +329,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Ein Datum innerhalb der Woche. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden.' },
-            returnType: { name: 'return_type', detail: 'Optional. Eine Zahl, mit der festgelegt wird, an welchem Tag eine Woche beginnt. Die Standardeinstellung ist 1.' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Ein Datum innerhalb der Woche. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Beispiel: Verwenden Sie DATUM(2008,5,23) für den 23. Mai 2008. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden.' },
+            returnType: { name: 'Typ', detail: 'Optional. Eine Zahl, mit der festgelegt wird, an welchem Tag eine Woche beginnt. Die Standardeinstellung ist 1.' },
         },
     },
     WORKDAY: {
@@ -343,9 +343,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Erforderlich. Ein Datum, das das Ausgangsdatum angibt' },
-            days: { name: 'days', detail: 'Erforderlich. Die Anzahl der nicht auf ein Wochenende oder auf einen Feiertag fallenden Tage vor oder nach dem "Ausgangsdatum". Ein positiver Wert für "Tage" bedeutet ein zukünftiges Datum, und ein negativer Wert ergibt ein zurückliegendes Datum.' },
-            holidays: { name: 'holidays', detail: 'Optional. Eine optionale Liste einer oder mehrerer Datumsangaben, die alle Arten von arbeitsfreien Tagen repräsentieren kann, die aus dem Arbeitskalender ausgeschlossen werden sollen, beispielsweise staatliche oder regionale Feiertage und Freischichten. Bei der Liste kann es sich um einen Zellbereich, der die Datumsangaben enthält, oder um eine Matrixkonstante der fortlaufenden Zahlen handeln, die die Datumsangaben darstellen.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Erforderlich. Ein Datum, das das Ausgangsdatum angibt' },
+            days: { name: 'Tage', detail: 'Erforderlich. Die Anzahl der nicht auf ein Wochenende oder auf einen Feiertag fallenden Tage vor oder nach dem "Ausgangsdatum". Ein positiver Wert für "Tage" bedeutet ein zukünftiges Datum, und ein negativer Wert ergibt ein zurückliegendes Datum.' },
+            holidays: { name: 'Freie_Tage', detail: 'Optional. Eine optionale Liste einer oder mehrerer Datumsangaben, die alle Arten von arbeitsfreien Tagen repräsentieren kann, die aus dem Arbeitskalender ausgeschlossen werden sollen, beispielsweise staatliche oder regionale Feiertage und Freischichten. Bei der Liste kann es sich um einen Zellbereich, der die Datumsangaben enthält, oder um eine Matrixkonstante der fortlaufenden Zahlen handeln, die die Datumsangaben darstellen.' },
         },
     },
     WORKDAY_INTL: {
@@ -358,10 +358,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Erforderlich. Das auf eine ganze Zahl gekürzte Startdatum' },
-            days: { name: 'days', detail: 'Erforderlich. Die Anzahl der Arbeitstage vor oder nach dem start_date. Ein positiver Wert ergibt ein zukünftiges Datum; ein negativer Wert ergibt ein vergangenes Datum; ein Nullwert ergibt die bereits angegebene start_date. Der Tagoffset wird auf eine ganze Zahl abgeschnitten.' },
-            weekend: { name: 'weekend', detail: 'Optional. Wenn verwendet, gibt dies die Wochentage an, die Wochenenden sind und nicht als Arbeitstage gelten. Das Weekend-Argument ist eine Wochenendnummer oder eine Zeichenfolge, die angibt, wann Wochenenden auftreten. Die Werte für die Anzahl von Wochenenden geben die Wochenenden an, wie unten dargestellt.' },
-            holidays: { name: 'holidays', detail: 'Dies ist ein optionales Argument am Ende der Syntax. Es gibt einen optionalen Satz von einem oder mehreren Datumsangaben an, die aus dem Arbeitstagkalender ausgeschlossen werden sollen. Feiertage müssen ein Zellbereich sein, der die Datumsangaben enthält – oder eine Arraykonstante der seriellen Werte, die diese Datumsangaben darstellen. Die Reihenfolge von Datumsangaben oder seriellen Werten in Feiertagen kann beliebig sein.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Erforderlich. Das auf eine ganze Zahl gekürzte Startdatum' },
+            days: { name: 'Tage', detail: 'Erforderlich. Die Anzahl der Arbeitstage vor oder nach dem start_date. Ein positiver Wert ergibt ein zukünftiges Datum; ein negativer Wert ergibt ein vergangenes Datum; ein Nullwert ergibt die bereits angegebene start_date. Der Tagoffset wird auf eine ganze Zahl abgeschnitten.' },
+            weekend: { name: 'Wochenende', detail: 'Optional. Wenn verwendet, gibt dies die Wochentage an, die Wochenenden sind und nicht als Arbeitstage gelten. Das Weekend-Argument ist eine Wochenendnummer oder eine Zeichenfolge, die angibt, wann Wochenenden auftreten. Die Werte für die Anzahl von Wochenenden geben die Wochenenden an, wie unten dargestellt.' },
+            holidays: { name: 'Freie_Tage', detail: 'Dies ist ein optionales Argument am Ende der Syntax. Es gibt einen optionalen Satz von einem oder mehreren Datumsangaben an, die aus dem Arbeitstagkalender ausgeschlossen werden sollen. Feiertage müssen ein Zellbereich sein, der die Datumsangaben enthält – oder eine Arraykonstante der seriellen Werte, die diese Datumsangaben darstellen. Die Reihenfolge von Datumsangaben oder seriellen Werten in Feiertagen kann beliebig sein.' },
         },
     },
     YEAR: {
@@ -374,7 +374,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Erforderlich. Das Datum des Jahres, das Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Verwenden Sie beispielsweise DATE(2025,5,23) für den 23. Mai 2025. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden.' },
+            serialNumber: { name: 'Zahl', detail: 'Erforderlich. Das Datum des Jahres, das Sie suchen möchten. Datumsangaben sollten mit der Funktion DATUM oder als Ergebnis anderer Formeln oder Funktionen eingegeben werden. Verwenden Sie beispielsweise DATE(2025,5,23) für den 23. Mai 2025. Probleme können auftreten, wenn Datumsangaben als Text eingegeben werden.' },
         },
     },
     YEARFRAC: {
@@ -387,9 +387,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Ein Datum, das das Startdatum darstellt.' },
-            endDate: { name: 'end_date', detail: 'Ein Datum, das das Enddatum darstellt.' },
-            basis: { name: 'basis', detail: 'Der zu verwendende Typ der Zinstageberechnung.' },
+            startDate: { name: 'Ausgangsdatum', detail: 'Ein Datum, das das Startdatum darstellt.' },
+            endDate: { name: 'Enddatum', detail: 'Ein Datum, das das Enddatum darstellt.' },
+            basis: { name: 'Basis', detail: 'Der zu verwendende Typ der Zinstageberechnung.' },
         },
     },
 };

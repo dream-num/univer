@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回特定日期的序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/date-function',
             },
         ],
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: '計算兩個日期之間的天數、月數或年數。 此函數在用於計算年齡的公式中很有用。 ',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/datedif-function',
             },
         ],
@@ -52,7 +52,7 @@ const locale: typeof enUS = {
         abstract: '將文字格式的日期轉換為序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/datevalue-function',
             },
         ],
@@ -65,7 +65,7 @@ const locale: typeof enUS = {
         abstract: '將序號轉換為月份日期',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/day-function',
             },
         ],
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個日期之間的天數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/days-function',
             },
         ],
@@ -92,7 +92,7 @@ const locale: typeof enUS = {
         abstract: '以一年 360 天為基準計算兩個日期間的天數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/days360-function',
             },
         ],
@@ -107,7 +107,7 @@ const locale: typeof enUS = {
         abstract: '傳回用於表示開始日期之前或之後月數的日期的序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/edate-function',
             },
         ],
@@ -121,7 +121,7 @@ const locale: typeof enUS = {
         abstract: '傳回指定月數之前或之後的月份的最後一天的序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/eomonth-function',
             },
         ],
@@ -135,7 +135,7 @@ const locale: typeof enUS = {
         abstract: '將 Unix Epoch 紀元時間戳記 (以秒、毫秒或微秒為單位) 轉換為世界標準時間 (UTC) 的日期時間格式。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/13193461?hl=zh-Hant',
             },
         ],
@@ -149,7 +149,7 @@ const locale: typeof enUS = {
         abstract: '將序號轉換為小時',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hour-function',
             },
         ],
@@ -162,7 +162,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定日期在全年中的 ISO 週數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/isoweeknum-function',
             },
         ],
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
         abstract: '傳回時間值的分鐘數。 分鐘必須以整數指定，範圍從 0 到 59。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/minute-function',
             },
         ],
@@ -188,7 +188,7 @@ const locale: typeof enUS = {
         abstract: '傳回以序號代表的日期月份。 月份數必須以整數指定，範圍從 1 (1 月) 到 12 (12 月)。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/month-function',
             },
         ],
@@ -201,7 +201,7 @@ const locale: typeof enUS = {
         abstract: '傳回 start_date 與 end_date 間的全部工作日數。 工作天不包括週末與任何假日。 使用 NETWORKDAYS，根據某段期間內的工作天數來計算員工累積的酬勞。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/networkdays-function',
             },
         ],
@@ -216,7 +216,7 @@ const locale: typeof enUS = {
         abstract: '使用參數指出哪幾天和多少天是週末，以傳回兩個日期之間的所有工作日數。 週末和指定為假日的任何日子都不視為工作日。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/networkdays-intl-function',
             },
         ],
@@ -232,7 +232,7 @@ const locale: typeof enUS = {
         abstract: '傳回目前日期和時間的序列值。 如果在輸入函數之前，儲存格格式為 [通用格式] ，則 Excel 會將儲存格格式變更為符合地區選項的日期與時間格式。 您可以使用功能區上 [常用] 索引標籤 [數值] 群組中的命令來變更儲存格的日期和時間格式。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/now-function',
             },
         ],
@@ -244,7 +244,7 @@ const locale: typeof enUS = {
         abstract: '傳回時間值的秒數。 秒是介於 0 (零) 到 59 之間的整數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/second-function',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: '傳回特定時間的序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/time-function',
             },
         ],
@@ -272,7 +272,7 @@ const locale: typeof enUS = {
         abstract: '將文字格式的時間轉換為序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/timevalue-function',
             },
         ],
@@ -285,7 +285,7 @@ const locale: typeof enUS = {
         abstract: '將指定數字轉換成日期。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3094239?hl=zh-Hant',
             },
         ],
@@ -298,7 +298,7 @@ const locale: typeof enUS = {
         abstract: '傳回今天日期的序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/today-function',
             },
         ],
@@ -310,7 +310,7 @@ const locale: typeof enUS = {
         abstract: '將序號轉換為星期日期',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/weekday-function',
             },
         ],
@@ -324,7 +324,7 @@ const locale: typeof enUS = {
         abstract: '將序號轉換為代表該星期為一年中第幾週的數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/weeknum-function',
             },
         ],
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
         abstract: '傳回指定的若干個工作天之前或之後的日期的序號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/workday-function',
             },
         ],
@@ -353,7 +353,7 @@ const locale: typeof enUS = {
         abstract: '傳回日期在指定的工作日天數之前或之後的序號（使用參數指明週末有幾天並指明是哪幾天）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/workday-intl-function',
             },
         ],
@@ -369,7 +369,7 @@ const locale: typeof enUS = {
         abstract: '將序號轉換為年',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/year-function',
             },
         ],
@@ -382,7 +382,7 @@ const locale: typeof enUS = {
         abstract: '傳回代表 start_date 和 end_date 之間整天天數的年分數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/yearfrac-function',
             },
         ],

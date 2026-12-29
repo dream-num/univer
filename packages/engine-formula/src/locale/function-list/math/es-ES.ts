@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el valor absoluto de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/abs-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el arcocoseno de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/acos-function',
             },
         ],
@@ -48,7 +48,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el coseno hiperbólico inverso de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/acosh-function',
             },
         ],
@@ -61,7 +61,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el arcocotangente de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/acot-function',
             },
         ],
@@ -77,7 +77,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el arcocotangente hiperbólico de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/acoth-function',
             },
         ],
@@ -90,7 +90,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un agregado en una lista o base de datos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/aggregate-function',
             },
         ],
@@ -106,7 +106,7 @@ const locale: typeof enUS = {
         abstract: 'Convierte un número romano a arábigo, como un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/arabic-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el arcoseno de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/asin-function',
             },
         ],
@@ -132,7 +132,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el seno hiperbólico inverso de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/asinh-function',
             },
         ],
@@ -145,7 +145,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el arcotangente de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/atan-function',
             },
         ],
@@ -158,7 +158,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el arcotangente de las coordenadas x e y',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/atan2-function',
             },
         ],
@@ -172,7 +172,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la tangente hiperbólica inversa de un número. El número debe estar entre -1 y 1 (excluyendo -1 y 1). La tangente hiperbólica inversa es el valor cuya tangente hiperbólica es número , de modo que ATANH(TANH(número)) es igual a número .',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/atanh-function',
             },
         ],
@@ -185,7 +185,7 @@ const locale: typeof enUS = {
         abstract: 'Convierte un número en una representación de texto con la base dada.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/base-function',
             },
         ],
@@ -200,7 +200,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número al entero más cercano o al múltiplo más cercano de la cifra significativa',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/ceiling-function',
             },
         ],
@@ -214,7 +214,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia arriba, al entero más cercano o al múltiplo más cercano de la cifra significativa',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/ceiling-math-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número al entero más cercano o al múltiplo más cercano de la cifra significativa. Independientemente del signo del número, el número se redondea hacia arriba.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/ceiling-precise-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de combinaciones para un número dado de objetos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/combin-function',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de combinaciones con repeticiones para un número dado de elementos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/combina-function',
             },
         ],
@@ -271,7 +271,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el coseno de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/cos-function',
             },
         ],
@@ -284,7 +284,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el coseno hiperbólico de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/cosh-function',
             },
         ],
@@ -297,7 +297,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la cotangente de un ángulo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/cot-function',
             },
         ],
@@ -310,7 +310,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la cotangente hiperbólica de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/coth-function',
             },
         ],
@@ -323,7 +323,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la cosecante de un ángulo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/csc-function',
             },
         ],
@@ -336,7 +336,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la cosecante hiperbólica de un ángulo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/csch-function',
             },
         ],
@@ -349,7 +349,7 @@ const locale: typeof enUS = {
         abstract: 'Convierte una representación de texto de un número en una base dada en un número decimal',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/decimal-function',
             },
         ],
@@ -363,7 +363,7 @@ const locale: typeof enUS = {
         abstract: 'Convierte radianes a grados',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/degrees-function',
             },
         ],
@@ -376,7 +376,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia arriba al entero par más cercano',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/even-function',
             },
         ],
@@ -389,7 +389,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve e elevado a la potencia de un número dado',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/exp-function',
             },
         ],
@@ -402,7 +402,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el factorial de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/fact-function',
             },
         ],
@@ -415,7 +415,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el doble factorial de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/factdouble-function',
             },
         ],
@@ -428,7 +428,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia abajo, hacia cero',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/floor-function',
             },
         ],
@@ -442,7 +442,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia abajo, al entero más cercano o al múltiplo más cercano de la cifra significativa',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/floor-math-function',
             },
         ],
@@ -457,7 +457,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia abajo al entero más cercano o al múltiplo más cercano de la cifra significativa.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/floor-precise-function',
             },
         ],
@@ -471,7 +471,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el máximo común divisor',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/gcd-function',
             },
         ],
@@ -485,7 +485,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia abajo al entero más cercano',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/int-function',
             },
         ],
@@ -498,7 +498,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número redondeado hacia arriba al entero más cercano o al múltiplo más cercano de la cifra significativa',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/iso-ceiling-function',
             },
         ],
@@ -512,7 +512,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el mínimo común múltiplo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/lcm-function',
             },
         ],
@@ -526,7 +526,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el logaritmo natural de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/ln-function',
             },
         ],
@@ -539,7 +539,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el logaritmo de un número en una base especificada',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/log-function',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el logaritmo en base 10 de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/log10-function',
             },
         ],
@@ -566,7 +566,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el determinante matricial de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/mdeterm-function',
             },
         ],
@@ -579,7 +579,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la matriz inversa de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/minverse-function',
             },
         ],
@@ -592,7 +592,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el producto matricial de dos matrices',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/mmult-function',
             },
         ],
@@ -606,7 +606,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el resto de la división',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/mod-function',
             },
         ],
@@ -620,7 +620,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número redondeado al múltiplo deseado',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/mround-function',
             },
         ],
@@ -634,7 +634,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el multinomial de un conjunto de números',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/multinomial-function',
             },
         ],
@@ -648,7 +648,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la matriz unitaria o la dimensión especificada',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/munit-function',
             },
         ],
@@ -661,7 +661,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia arriba al entero impar más cercano',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/odd-function',
             },
         ],
@@ -674,7 +674,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el valor de pi',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/pi-function',
             },
         ],
@@ -686,7 +686,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el resultado de un número elevado a una potencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/power-function',
             },
         ],
@@ -700,7 +700,7 @@ const locale: typeof enUS = {
         abstract: 'Multiplica sus argumentos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/product-function',
             },
         ],
@@ -714,7 +714,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la parte entera de una división',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/quotient-function',
             },
         ],
@@ -728,7 +728,7 @@ const locale: typeof enUS = {
         abstract: 'Convierte grados a radianes',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/radians-function',
             },
         ],
@@ -741,7 +741,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número aleatorio entre 0 y 1',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/rand-function',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una matriz de números aleatorios entre 0 y 1.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/randarray-function',
             },
         ],
@@ -770,7 +770,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número aleatorio entre los números que especifique',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/randbetween-function',
             },
         ],
@@ -784,7 +784,7 @@ const locale: typeof enUS = {
         abstract: 'Convierte un número arábigo a romano, como texto',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/roman-function',
             },
         ],
@@ -798,7 +798,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número a un número especificado de dígitos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/round-function',
             },
         ],
@@ -812,7 +812,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número con redondeo bancario',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: '',
             },
         ],
@@ -826,7 +826,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia abajo, hacia cero',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/rounddown-function',
             },
         ],
@@ -840,7 +840,7 @@ const locale: typeof enUS = {
         abstract: 'Redondea un número hacia arriba, en dirección contraria a cero',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/roundup-function',
             },
         ],
@@ -854,7 +854,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la secante de un ángulo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sec-function',
             },
         ],
@@ -867,7 +867,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la secante hiperbólica de un ángulo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sech-function',
             },
         ],
@@ -880,7 +880,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la suma de una serie de potencias basada en la fórmula',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/seriessum-function',
             },
         ],
@@ -896,7 +896,7 @@ const locale: typeof enUS = {
         abstract: 'Genera una lista de números secuenciales en una matriz, como 1, 2, 3, 4',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sequence-function',
             },
         ],
@@ -912,7 +912,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el signo de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sign-function',
             },
         ],
@@ -925,7 +925,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el seno del ángulo dado',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sin-function',
             },
         ],
@@ -938,7 +938,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el seno hiperbólico de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sinh-function',
             },
         ],
@@ -951,7 +951,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una raíz cuadrada positiva',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sqrt-function',
             },
         ],
@@ -964,7 +964,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la raíz cuadrada de (número * pi)',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sqrtpi-function',
             },
         ],
@@ -977,7 +977,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un subtotal en una lista o base de datos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/subtotal-function',
             },
         ],
@@ -992,7 +992,7 @@ const locale: typeof enUS = {
         abstract: 'Suma sus argumentos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sum-function',
             },
         ],
@@ -1012,7 +1012,7 @@ const locale: typeof enUS = {
         abstract: 'Suma las celdas especificadas por un criterio dado',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumif-function',
             },
         ],
@@ -1036,7 +1036,7 @@ const locale: typeof enUS = {
         abstract: 'Suma todos sus argumentos que cumplen con múltiples criterios.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumifs-function',
             },
         ],
@@ -1053,7 +1053,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la suma de los productos de los componentes correspondientes de la matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumproduct-function',
             },
         ],
@@ -1067,7 +1067,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la suma de los cuadrados de los argumentos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumsq-function',
             },
         ],
@@ -1081,7 +1081,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la suma de la diferencia de cuadrados de los valores correspondientes en dos matrices',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumx2my2-function',
             },
         ],
@@ -1095,7 +1095,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la suma de la suma de cuadrados de los valores correspondientes en dos matrices',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumx2py2-function',
             },
         ],
@@ -1109,7 +1109,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la suma de los cuadrados de las diferencias de los valores correspondientes en dos matrices',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sumxmy2-function',
             },
         ],
@@ -1123,7 +1123,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la tangente de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/tan-function',
             },
         ],
@@ -1136,7 +1136,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la tangente hiperbólica de un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/tanh-function',
             },
         ],
@@ -1149,7 +1149,7 @@ const locale: typeof enUS = {
         abstract: 'Trunca un número a un entero',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/trunc-function',
             },
         ],

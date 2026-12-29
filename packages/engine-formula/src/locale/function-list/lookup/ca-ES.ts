@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una referència com a text a una única cel·la en un full de càlcul',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/address-function',
             },
         ],
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre d\'àrees en una referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/areas-function',
             },
         ],
@@ -67,7 +67,7 @@ const locale: typeof enUS = {
         abstract: 'Tria un valor d\'una llista de valors',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/choose-function',
             },
         ],
@@ -82,7 +82,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna les columnes especificades d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/choosecols-function',
             },
         ],
@@ -97,7 +97,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna les files especificades d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/chooserows-function',
             },
         ],
@@ -112,7 +112,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el número de columna d\'una referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/column-function',
             },
         ],
@@ -125,7 +125,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de columnes en una referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/columns-function',
             },
         ],
@@ -138,7 +138,7 @@ const locale: typeof enUS = {
         abstract: 'Exclou un nombre especificat de files o columnes des de l\'inici o el final d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/drop-function',
             },
         ],
@@ -153,7 +153,7 @@ const locale: typeof enUS = {
         abstract: 'Expandeix o omple una matriu a les dimensions de fila i columna especificades',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/expand-function',
             },
         ],
@@ -169,7 +169,7 @@ const locale: typeof enUS = {
         abstract: 'Filtra un rang de dades basant-se en els criteris que definiu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/filter-function',
             },
         ],
@@ -184,7 +184,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la fórmula a la referència donada com a text',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/formulatext-function',
             },
         ],
@@ -197,7 +197,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna dades emmagatzemades en un informe de taula dinàmica',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/getpivotdata-function',
             },
         ],
@@ -213,7 +213,7 @@ const locale: typeof enUS = {
         abstract: 'Busca a la fila superior d\'una matriu i retorna el valor de la cel·la indicada',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/hlookup-function',
             },
         ],
@@ -241,7 +241,7 @@ const locale: typeof enUS = {
         abstract: 'Afegeix matrius horitzontalment i en seqüència per retornar una matriu més gran',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/hstack-function',
             },
         ],
@@ -255,7 +255,7 @@ const locale: typeof enUS = {
         abstract: 'Crea un enllaç dins d\'una cel·la.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/3093313?hl=ca',
             },
         ],
@@ -269,7 +269,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una imatge d\'una font donada',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/image-function',
             },
         ],
@@ -286,7 +286,7 @@ const locale: typeof enUS = {
         abstract: 'Utilitza un índex per triar un valor d\'una referència o matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/index-function',
             },
         ],
@@ -302,7 +302,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una referència indicada per un valor de text',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/indirect-function',
             },
         ],
@@ -316,7 +316,7 @@ const locale: typeof enUS = {
         abstract: 'Busca valors en un vector o matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/lookup-function',
             },
         ],
@@ -340,7 +340,7 @@ const locale: typeof enUS = {
         abstract: 'Busca valors en una referència o matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/match-function',
             },
         ],
@@ -355,7 +355,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una referència desplaçada des d\'una referència donada',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/offset-function',
             },
         ],
@@ -372,7 +372,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el número de fila d\'una referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/row-function',
             },
         ],
@@ -385,7 +385,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de files en una referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/rows-function',
             },
         ],
@@ -398,7 +398,7 @@ const locale: typeof enUS = {
         abstract: 'Recupera dades en temps real d\'un programa que admet l\'automatització COM',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/rtd-function',
             },
         ],
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
         abstract: 'Ordena el contingut d\'un rang o matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sort-function',
             },
         ],
@@ -430,7 +430,7 @@ const locale: typeof enUS = {
         abstract: 'Ordena el contingut d\'un rang o matriu basant-se en els valors d\'un rang o matriu corresponent',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sortby-function',
             },
         ],
@@ -447,7 +447,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un nombre especificat de files o columnes contigües des de l\'inici o el final d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/take-function',
             },
         ],
@@ -462,7 +462,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la matriu en una sola columna',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/tocol-function',
             },
         ],
@@ -477,7 +477,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la matriu en una sola fila',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/torow-function',
             },
         ],
@@ -492,7 +492,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la transposada d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/transpose-function',
             },
         ],
@@ -505,7 +505,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una llista de valors únics en una llista o rang',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/unique-function',
             },
         ],
@@ -520,7 +520,7 @@ const locale: typeof enUS = {
         abstract: 'Busca a la primera columna d\'una matriu i es mou a través de la fila per retornar el valor d\'una cel·la',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/vlookup-function',
             },
         ],
@@ -548,7 +548,7 @@ const locale: typeof enUS = {
         abstract: 'Afegeix matrius verticalment i en seqüència per retornar una matriu més gran',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/vstack-function',
             },
         ],
@@ -562,7 +562,7 @@ const locale: typeof enUS = {
         abstract: 'Embolcalla la fila o columna de valors proporcionada per columnes després d\'un nombre específic d\'elements',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/wrapcols-function',
             },
         ],
@@ -577,7 +577,7 @@ const locale: typeof enUS = {
         abstract: 'Embolcalla la fila o columna de valors proporcionada per files després d\'un nombre específic d\'elements',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/wraprows-function',
             },
         ],
@@ -592,7 +592,7 @@ const locale: typeof enUS = {
         abstract: 'Cerca un rang o una matriu, i retorna un element corresponent a la primera coincidència que troba. Si no existeix una coincidència, llavors XLOOKUP pot retornar la coincidència més propera (aproximada).',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/xlookup-function',
             },
         ],
@@ -622,7 +622,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la posició relativa d\'un element en una matriu o rang de cel·les.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/xmatch-function',
             },
         ],

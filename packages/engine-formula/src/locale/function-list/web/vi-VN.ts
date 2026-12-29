@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm FILTERXML trả về dữ liệu cụ thể từ nội dung XML bằng cách sử dụng xpath đã xác định.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/filterxml-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm WEBSERVICE trả về dữ liệu từ một dịch vụ web trên Internet hoặc Intranet.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/webservice-function',
             },
         ],

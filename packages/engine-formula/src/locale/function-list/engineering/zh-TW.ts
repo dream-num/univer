@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回修正的貝賽耳函數 In(x)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/besseli-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: '傳回貝賽耳函數 Jn(x)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/besselj-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: '傳回修正的貝賽耳函數 Kn(x)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/besselk-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: '傳回貝賽耳函數 Yn(x)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bessely-function',
             },
         ],
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         abstract: '將二進位數轉換為十進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bin2dec-function',
             },
         ],
@@ -91,7 +91,7 @@ const locale: typeof enUS = {
         abstract: '將二進位數轉換為十六進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bin2hex-function',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: '將二進位數字轉換成八進位。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bin2oct-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩數的「位元 AND」',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bitand-function',
             },
         ],
@@ -133,7 +133,7 @@ const locale: typeof enUS = {
         abstract: '傳回左移 shift_amount 位元的計算值接收數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bitlshift-function',
             },
         ],
@@ -147,7 +147,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個數字的「位元或」',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bitor-function',
             },
         ],
@@ -161,7 +161,7 @@ const locale: typeof enUS = {
         abstract: '傳回右移 shift_amount 位元的計算值接收數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bitrshift-function',
             },
         ],
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩數的位元「互斥或」',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bitxor-function',
             },
         ],
@@ -189,7 +189,7 @@ const locale: typeof enUS = {
         abstract: '將實係數和虛係數轉換為複數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/complex-function',
             },
         ],
@@ -204,7 +204,7 @@ const locale: typeof enUS = {
         abstract: '將數字從一種度量系統轉換為另一種度量系統',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/convert-function',
             },
         ],
@@ -219,7 +219,7 @@ const locale: typeof enUS = {
         abstract: '將十進位數轉換為二進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dec2bin-function',
             },
         ],
@@ -233,7 +233,7 @@ const locale: typeof enUS = {
         abstract: '將十進位數轉換為十六進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dec2hex-function',
             },
         ],
@@ -247,7 +247,7 @@ const locale: typeof enUS = {
         abstract: '將十進位數轉換為八進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dec2oct-function',
             },
         ],
@@ -261,7 +261,7 @@ const locale: typeof enUS = {
         abstract: '檢驗兩個值是否相等',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/delta-function',
             },
         ],
@@ -275,7 +275,7 @@ const locale: typeof enUS = {
         abstract: '傳回誤差函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/erf-function',
             },
         ],
@@ -289,7 +289,7 @@ const locale: typeof enUS = {
         abstract: '傳回誤差函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/erf-precise-function',
             },
         ],
@@ -302,7 +302,7 @@ const locale: typeof enUS = {
         abstract: '傳回互補誤差函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/erfc-function',
             },
         ],
@@ -315,7 +315,7 @@ const locale: typeof enUS = {
         abstract: '傳回從 x 到無窮大積分的互補 ERF 函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/erfc-precise-function',
             },
         ],
@@ -328,7 +328,7 @@ const locale: typeof enUS = {
         abstract: '檢驗數字是否大於門檻',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gestep-function',
             },
         ],
@@ -342,7 +342,7 @@ const locale: typeof enUS = {
         abstract: '將十六進位數轉換為二進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hex2bin-function',
             },
         ],
@@ -356,7 +356,7 @@ const locale: typeof enUS = {
         abstract: '將十六進位數轉換為十進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hex2dec-function',
             },
         ],
@@ -369,7 +369,7 @@ const locale: typeof enUS = {
         abstract: '將十六進位數轉換為八進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hex2oct-function',
             },
         ],
@@ -383,7 +383,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的絕對值（模）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imabs-function',
             },
         ],
@@ -396,7 +396,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的虛係數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imaginary-function',
             },
         ],
@@ -409,7 +409,7 @@ const locale: typeof enUS = {
         abstract: '傳回參數 theta，即以弧度表示的角',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imargument-function',
             },
         ],
@@ -422,7 +422,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的共軛複數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imconjugate-function',
             },
         ],
@@ -435,7 +435,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的餘弦',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imcos-function',
             },
         ],
@@ -448,7 +448,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的雙曲餘弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imcosh-function',
             },
         ],
@@ -461,7 +461,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的餘切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imcot-function',
             },
         ],
@@ -487,7 +487,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的餘割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imcsc-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的雙曲餘割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imcsch-function',
             },
         ],
@@ -513,7 +513,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字格式為 x + yi 或 x + yj 的兩個複數的商數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imdiv-function',
             },
         ],
@@ -527,7 +527,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的指數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imexp-function',
             },
         ],
@@ -540,7 +540,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的自然對數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imln-function',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'IMLOG 函數會傳回指定複數的對數 (根據特定底數)。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/9366486?hl=zh-Hant',
             },
         ],
@@ -567,7 +567,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的以 10 為底的對數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imlog10-function',
             },
         ],
@@ -580,7 +580,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的以 2 為底的對數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imlog2-function',
             },
         ],
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的整數冪',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/impower-function',
             },
         ],
@@ -607,7 +607,7 @@ const locale: typeof enUS = {
         abstract: '傳回多個複數的乘積',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/improduct-function',
             },
         ],
@@ -621,7 +621,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的實係數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imreal-function',
             },
         ],
@@ -634,7 +634,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的正割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsec-function',
             },
         ],
@@ -647,7 +647,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的雙曲正割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsech-function',
             },
         ],
@@ -660,7 +660,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的正弦',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsin-function',
             },
         ],
@@ -673,7 +673,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的雙曲正弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsinh-function',
             },
         ],
@@ -686,7 +686,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的平方根',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsqrt-function',
             },
         ],
@@ -699,7 +699,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個複數的差',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsub-function',
             },
         ],
@@ -713,7 +713,7 @@ const locale: typeof enUS = {
         abstract: '傳回多個複數的和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imsum-function',
             },
         ],
@@ -727,7 +727,7 @@ const locale: typeof enUS = {
         abstract: '傳回複數的正切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/imtan-function',
             },
         ],
@@ -740,7 +740,7 @@ const locale: typeof enUS = {
         abstract: 'IMTANH 函數會傳回指定複數的雙曲正切值。 例如，指定值為複數「x+yi」，就會傳回「tanh(x+yi)」。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/9366655?hl=zh-Hant',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: '將八進位數轉換為二進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oct2bin-function',
             },
         ],
@@ -767,7 +767,7 @@ const locale: typeof enUS = {
         abstract: '將八進位數轉換為十進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oct2dec-function',
             },
         ],
@@ -780,7 +780,7 @@ const locale: typeof enUS = {
         abstract: '將八進位數轉換為十六進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oct2hex-function',
             },
         ],

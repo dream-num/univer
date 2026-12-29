@@ -22,13 +22,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la media delle deviazioni assolute dei valori rispetto alla loro media. MEDIA.DEV è una misura della variabilità in un set di dati.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/avedev-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la media delle deviazioni assolute. Anziché argomenti separati da punti e virgola, è possibile utilizzare una matrice o un riferimento a una matrice.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la media delle deviazioni assolute. Anziché argomenti separati da punti e virgola, è possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la media delle deviazioni assolute. Anziché argomenti separati da punti e virgola, è possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la media delle deviazioni assolute. Anziché argomenti separati da punti e virgola, è possibile utilizzare una matrice o un riferimento a una matrice.' },
         },
     },
     AVERAGE: {
@@ -36,13 +36,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la media aritmetica degli argomenti. Ad esempio, se l\'intervallo A1:A20 contiene numeri, la formula =MEDIA(A1:A20) restituisce la media di tali numeri.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/average-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo numero, riferimento di cella o intervallo di cui si desidera calcolare la media.' },
-            number2: { name: 'number2', detail: 'Opzionale. Altri numeri, riferimenti di cella o intervalli di cui si vuole calcolare la media, fino a un massimo di 255.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo numero, riferimento di cella o intervallo di cui si desidera calcolare la media.' },
+            number2: { name: 'num2', detail: 'Opzionale. Altri numeri, riferimenti di cella o intervalli di cui si vuole calcolare la media, fino a un massimo di 255.' },
         },
     },
     AVERAGE_WEIGHTED: {
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'La funzione AVERAGE.WEIGHTED calcola la media ponderata di un insieme di valori usando i valori e i rispettivi pesi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/9084098?hl=it',
             },
         ],
@@ -66,13 +66,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la media aritmetica dei valori nell\'elenco di argomenti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/averagea-function',
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
+            value1: { name: 'val1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
+            value2: { name: 'val2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
         },
     },
     AVERAGEIF: {
@@ -80,14 +80,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la media aritmetica di tutte le celle di un intervallo che soddisfano un criterio specificato.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/averageif-function',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Obbligatorio. Una o più celle, di cui calcolare la media, compresi numeri o nomi, matrici o riferimenti che contengono numeri.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Criteri in forma di numeri, espressioni, riferimenti di cella o testo che determinano le celle di cui verrà calcolata la media. Ad esempio, i criteri possono essere espressi come 32, "32", ">32", "mele" o B4.' },
-            averageRange: { name: 'average_range', detail: 'Opzionale. Insieme effettivo di celle di cui calcolare la media. Se omesso, viene usato il valore intervallo.' },
+            range: { name: 'intervallo', detail: 'Obbligatorio. Una o più celle, di cui calcolare la media, compresi numeri o nomi, matrici o riferimenti che contengono numeri.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Criteri in forma di numeri, espressioni, riferimenti di cella o testo che determinano le celle di cui verrà calcolata la media. Ad esempio, i criteri possono essere espressi come 32, "32", ">32", "mele" o B4.' },
+            averageRange: { name: 'intervallo_criteri', detail: 'Opzionale. Insieme effettivo di celle di cui calcolare la media. Se omesso, viene usato il valore intervallo.' },
         },
     },
     AVERAGEIFS: {
@@ -100,11 +100,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            averageRange: { name: 'average_range', detail: 'Obbligatorio. Una o più celle, di cui calcolare la media, compresi numeri o nomi, matrici o riferimenti che contengono numeri.' },
-            criteriaRange1: { name: 'criteria_range1', detail: 'Intervallo1_criteri è obbligatorio, mentre gli intervalli criteri successivi sono facoltativi. Indica da 1 a 127 intervalli in cui valutare i criteri associati.' },
-            criteria1: { name: 'criteria1', detail: 'Criteri1 è obbligatorio, i criteri successivi sono facoltativi. Indica da 1 a 127 criteri in forma di numeri, espressioni, riferimenti di cella o testo che determinano le celle di cui verrà calcolata la media. Ad esempio, i criteri possono essere espressi come 32, "32", ">32", "mele" o B4.' },
-            criteriaRange2: { name: 'criteria_range2', detail: 'Intervallo1_criteri è obbligatorio, mentre gli intervalli criteri successivi sono facoltativi. Indica da 1 a 127 intervalli in cui valutare i criteri associati.' },
-            criteria2: { name: 'criteria2', detail: 'Criteri1 è obbligatorio, i criteri successivi sono facoltativi. Indica da 1 a 127 criteri in forma di numeri, espressioni, riferimenti di cella o testo che determinano le celle di cui verrà calcolata la media. Ad esempio, i criteri possono essere espressi come 32, "32", ">32", "mele" o B4.' },
+            averageRange: { name: 'intervallo_criteri', detail: 'Obbligatorio. Una o più celle, di cui calcolare la media, compresi numeri o nomi, matrici o riferimenti che contengono numeri.' },
+            criteriaRange1: { name: 'intervallo_criteri1', detail: 'Intervallo1_criteri è obbligatorio, mentre gli intervalli criteri successivi sono facoltativi. Indica da 1 a 127 intervalli in cui valutare i criteri associati.' },
+            criteria1: { name: 'criteri1', detail: 'Criteri1 è obbligatorio, i criteri successivi sono facoltativi. Indica da 1 a 127 criteri in forma di numeri, espressioni, riferimenti di cella o testo che determinano le celle di cui verrà calcolata la media. Ad esempio, i criteri possono essere espressi come 32, "32", ">32", "mele" o B4.' },
+            criteriaRange2: { name: 'intervallo_criteri2', detail: 'Intervallo1_criteri è obbligatorio, mentre gli intervalli criteri successivi sono facoltativi. Indica da 1 a 127 intervalli in cui valutare i criteri associati.' },
+            criteria2: { name: 'criteri2', detail: 'Criteri1 è obbligatorio, i criteri successivi sono facoltativi. Indica da 1 a 127 criteri in forma di numeri, espressioni, riferimenti di cella o testo che determinano le celle di cui verrà calcolata la media. Ad esempio, i criteri possono essere espressi come 32, "32", ">32", "mele" o B4.' },
         },
     },
     BETA_DIST: {
@@ -118,9 +118,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore compreso tra A e B in cui calcolare la funzione.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro della distribuzione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro della distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro della distribuzione.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.BETA.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.BETA.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
             A: { name: 'A', detail: 'Optional. Valore per l\'estremo inferiore dell\'intervallo di x.' },
             B: { name: 'B', detail: 'Facoltativo. Valore per l\'estremo superiore dell\'intervallo di x.' },
         },
@@ -135,8 +135,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione beta.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro della distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione beta.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro della distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro della distribuzione.' },
             A: { name: 'A', detail: 'Optional. Valore per l\'estremo inferiore dell\'intervallo di x.' },
             B: { name: 'B', detail: 'Facoltativo. Valore per l\'estremo superiore dell\'intervallo di x.' },
@@ -152,10 +152,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberS: { name: 'number_s', detail: 'Obbligatorio. Numero di successi in prove.' },
-            trials: { name: 'trials', detail: 'Obbligatorio. Numero di prove indipendenti.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, si tratta di BINOM. DISTRIB.N restituisce la funzione distribuzione cumulativa, ovvero la probabilità che ci siano al massimo number_s successi; se è FALSO, restituirà la funzione massa di probabilità, ovvero la probabilità che siano presenti number_s successi.' },
+            numberS: { name: 'num_successi', detail: 'Obbligatorio. Numero di successi in prove.' },
+            trials: { name: 'prove', detail: 'Obbligatorio. Numero di prove indipendenti.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, si tratta di BINOM. DISTRIB.N restituisce la funzione distribuzione cumulativa, ovvero la probabilità che ci siano al massimo number_s successi; se è FALSO, restituirà la funzione massa di probabilità, ovvero la probabilità che siano presenti number_s successi.' },
         },
     },
     BINOM_DIST_RANGE: {
@@ -168,10 +168,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Obbligatorio. Numero di prove indipendenti. Deve essere maggiore o uguale a 0.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova. Deve essere maggiore o uguale a 0 e minore o uguale a 1.' },
-            numberS: { name: 'number_s', detail: 'Obbligatorio. Numero di successi nelle prove. Deve essere maggiore o uguale a 0 e minore o uguale all\'argomento prove.' },
-            numberS2: { name: 'number_s2', detail: 'Opzionale. Se lo si specifica, restituisce la probabilità che il numero di prove riuscite sia compreso tra num_successi e numero_s2. Deve essere maggiore o uguale all\'argomento num_successi e minore o uguale all\'argomento prove.' },
+            trials: { name: 'prove', detail: 'Obbligatorio. Numero di prove indipendenti. Deve essere maggiore o uguale a 0.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova. Deve essere maggiore o uguale a 0 e minore o uguale a 1.' },
+            numberS: { name: 'num_s', detail: 'Obbligatorio. Numero di successi nelle prove. Deve essere maggiore o uguale a 0 e minore o uguale all\'argomento prove.' },
+            numberS2: { name: 'num_s2', detail: 'Opzionale. Se lo si specifica, restituisce la probabilità che il numero di prove riuscite sia compreso tra num_successi e numero_s2. Deve essere maggiore o uguale all\'argomento num_successi e minore o uguale all\'argomento prove.' },
         },
     },
     BINOM_INV: {
@@ -179,14 +179,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il più piccolo valore per il quale la distribuzione cumulativa binomiale risulta maggiore o uguale a un valore di criterio.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/binom-inv-function',
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Obbligatorio. Numero delle prove di Bernoulli.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Valore di criterio.' },
+            trials: { name: 'prove', detail: 'Obbligatorio. Numero delle prove di Bernoulli.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Valore di criterio.' },
         },
     },
     CHISQ_DIST: {
@@ -194,14 +194,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la distribuzione del chi quadrato.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/chisq-dist-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui si desidera calcolare la distribuzione.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obbligatorio. Numero di gradi di libertà.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.CHI.QUAD restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Obbligatorio. Numero di gradi di libertà.' },
+            cumulative: { name: 'cumulativa', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.CHI.QUAD restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     CHISQ_DIST_RT: {
@@ -209,13 +209,13 @@ const locale: typeof enUS = {
         abstract: 'La distribuzione χ2 è associata al test χ2. Utilizzare il test χ2 per confrontare i valori osservati con i valori previsti. Ad esempio, sulla base di un esperimento genetico si potrebbe ipotizzare che la gamma di colori della prossima generazione di piante sarà diversa da quella attuale. Confrontando i risultati osservati con quelli previsti, sarà possibile stabilire la validità dell\'ipotesi formulata in origine.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/chisq-dist-rt-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui si desidera calcolare la distribuzione.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obbligatorio. Numero di gradi di libertà.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Obbligatorio. Numero di gradi di libertà.' },
         },
     },
     CHISQ_INV: {
@@ -223,13 +223,13 @@ const locale: typeof enUS = {
         abstract: 'La distribuzione del chi quadrato viene generalmente utilizzata per lo studio su campioni delle variazioni percentuali di un elemento o di una situazione qualsiasi, quale ad esempio il numero di ore che si trascorrono quotidianamente davanti al televisore.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/chisq-inv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione del chi quadrato.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obbligatorio. Numero di gradi di libertà.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione del chi quadrato.' },
+            degFreedom: { name: 'grado_libertà', detail: 'Obbligatorio. Numero di gradi di libertà.' },
         },
     },
     CHISQ_INV_RT: {
@@ -237,13 +237,13 @@ const locale: typeof enUS = {
         abstract: 'Se probabilità = DISTRIB.CHI.QUAD.DS(x;...), verrà restituito INV.CHI.QUAD.DS(probabilità;...) = x. Utilizzare questa funzione per confrontare i risultati osservati con quelli previsti per stabilire se l\'ipotesi formulata in origine è valida.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/chisq-inv-rt-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione del chi quadrato.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obbligatorio. Numero di gradi di libertà.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione del chi quadrato.' },
+            degFreedom: { name: 'grado_libertà', detail: 'Obbligatorio. Numero di gradi di libertà.' },
         },
     },
     CHISQ_TEST: {
@@ -251,13 +251,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il test per l\'indipendenza. La funzione TEST.CHI.QUAD restituisce il valore dalla distribuzione del chi quadrato (χ2) per un dato statistico e i gradi di libertà appropriati. È possibile utilizzare i test χ2 per stabilire se i risultati previsti vengono confermati mediante un esperimento.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/chisq-test-function',
             },
         ],
         functionParameter: {
-            actualRange: { name: 'actual_range', detail: 'Obbligatorio. Intervallo di dati che contiene le osservazioni da confrontare con i valori previsti.' },
-            expectedRange: { name: 'expected_range', detail: 'Obbligatorio. Intervallo di dati che contiene la proporzione del prodotto dei totali di riga e di colonna per il totale complessivo.' },
+            actualRange: { name: 'int_effettivo', detail: 'Obbligatorio. Intervallo di dati che contiene le osservazioni da confrontare con i valori previsti.' },
+            expectedRange: { name: 'int_previsto', detail: 'Obbligatorio. Intervallo di dati che contiene la proporzione del prodotto dei totali di riga e di colonna per il totale complessivo.' },
         },
     },
     CONFIDENCE_NORM: {
@@ -265,14 +265,14 @@ const locale: typeof enUS = {
         abstract: 'L\'intervallo di confidenza è un intervallo di valori x ± CONFIDENZA.NORM in cui x è la media campione al centro dell\'intervallo. Se ad esempio x è la media campione dei tempi di recapito per i prodotti ordinati tramite posta, x ± CONFIDENZA.NORM è un intervallo di medie della popolazione. Per qualsiasi media della popolazione μ0 compresa in questo intervallo, la probabilità di ottenere una media campione che si discosta maggiormente da μ0 che da x è maggiore di alfa. Per qualsiasi media della popolazione μ0 non compresa in questo intervallo, la probabilità di ottenere una media campione che si discosta maggiormente da μ0 che da x è minore di alfa. In altre parole, si supponga di utilizzare x, dev_standard, dimens per creare un test a due code al livello di significatività alfa dell\'ipotesi secondo cui la media della popolazione è μ0. Tale ipotesi non verrà quindi rifiutata se μ0 è compreso nell\'intervallo di confidenza, mentre verrà respinta se μ0 non è compreso nell\'intervallo di confidenza. L\'intervallo di confidenza non consente di dedurre che esiste una probabilità 1 – alfa che il pacchetto successivo richiederà un tempo di recapito compreso nell\'intervallo di confidenza.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/confidence-norm-function',
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Livello di significatività utilizzato per calcolare il livello di confidenza. Il livello di probabilità è uguale a 100*(1 - alfa)% o, in altre parole, un valore alfa di 0,05 indica un livello di probabilità del 95%.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della popolazione per l\'intervallo di dati e si presuppone che sia nota.' },
-            size: { name: 'size', detail: 'Obbligatorio. Dimensione del campione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Livello di significatività utilizzato per calcolare il livello di confidenza. Il livello di probabilità è uguale a 100*(1 - alfa)% o, in altre parole, un valore alfa di 0,05 indica un livello di probabilità del 95%.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della popolazione per l\'intervallo di dati e si presuppone che sia nota.' },
+            size: { name: 'dimensioni', detail: 'Obbligatorio. Dimensione del campione.' },
         },
     },
     CONFIDENCE_T: {
@@ -285,9 +285,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Livello di significatività utilizzato per calcolare il livello di confidenza. Il livello di probabilità è uguale a 100*(1 - alfa)% o, in altre parole, un valore alfa di 0,05 indica un livello di probabilità del 95%.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della popolazione per l\'intervallo di dati e si presuppone che sia nota.' },
-            size: { name: 'size', detail: 'Obbligatorio. Dimensione del campione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Livello di significatività utilizzato per calcolare il livello di confidenza. Il livello di probabilità è uguale a 100*(1 - alfa)% o, in altre parole, un valore alfa di 0,05 indica un livello di probabilità del 95%.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della popolazione per l\'intervallo di dati e si presuppone che sia nota.' },
+            size: { name: 'dimensioni', detail: 'Obbligatorio. Dimensione del campione.' },
         },
     },
     CORREL: {
@@ -300,8 +300,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Un intervallo di valori di cella.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Secondo intervallo di valori delle celle.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Un intervallo di valori di cella.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Secondo intervallo di valori delle celle.' },
         },
     },
     COUNT: {
@@ -314,8 +314,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value 1', detail: 'Obbligatorio. Primo elemento, riferimento di cella o intervallo in cui si desidera contare i numeri.' },
-            value2: { name: 'value 2', detail: 'Opzionale. Fino a 255 elementi, riferimenti di cella o intervalli aggiuntivi in cui contare i numeri.' },
+            value1: { name: 'val1', detail: 'Obbligatorio. Primo elemento, riferimento di cella o intervallo in cui si desidera contare i numeri.' },
+            value2: { name: 'val2', detail: 'Opzionale. Fino a 255 elementi, riferimenti di cella o intervalli aggiuntivi in cui contare i numeri.' },
         },
     },
     COUNTA: {
@@ -323,13 +323,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione CONTA.VALORI conta il numero di celle non vuote in un intervallo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/counta-function',
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Obbligatorio. Il primo elemento, riferimento di cella o intervallo di cui si desidera contare i valori non vuoti.' },
-            value2: { name: 'value2', detail: 'Facoltativo. Fino a 255 elementi, riferimenti di cella o intervalli aggiuntivi di cui si desidera contare i valori non vuoti.' },
+            value1: { name: 'val1', detail: 'Obbligatorio. Il primo elemento, riferimento di cella o intervallo di cui si desidera contare i valori non vuoti.' },
+            value2: { name: 'val2', detail: 'Facoltativo. Fino a 255 elementi, riferimenti di cella o intervalli aggiuntivi di cui si desidera contare i valori non vuoti.' },
         },
     },
     COUNTBLANK: {
@@ -337,12 +337,12 @@ const locale: typeof enUS = {
         abstract: 'Usare la funzione CONTA.VUOTE , una delle funzioni statistiche , per contare il numero di celle vuote in un intervallo di celle.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/countblank-function',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Obbligatorio. Intervallo a partire dal quale si desidera contare le celle vuote.' },
+            range: { name: 'intervallo', detail: 'Obbligatorio. Intervallo a partire dal quale si desidera contare le celle vuote.' },
         },
     },
     COUNTIF: {
@@ -350,13 +350,13 @@ const locale: typeof enUS = {
         abstract: 'Usare CONTA.SE, una delle funzioni statistiche , per contare il numero di celle che soddisfano un determinato criterio, ad esempio per contare il numero di volte in cui una particolare città compare in un elenco clienti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/use-the-countif-function-in-microsoft-excel',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Il gruppo di celle da contare. L\'intervallo può contenere numeri, matrici, un intervallo denominato o riferimenti che contengono numeri. Le celle vuote e i valori di testo vengono ignorati. Informazioni su come selezionare intervalli in un foglio di lavoro .' },
-            criteria: { name: 'criteria', detail: 'Numero, espressione, riferimento di cella o stringa di testo che determina quali celle verranno contate. Ad esempio, è possibile usare un numero come 32, un confronto come ">32", una cella come B4 o una parola come "mele". CONTA.SE usa un solo criterio. Se si vogliono usare più criteri, usare CONTA.PIÙ.SE .' },
+            range: { name: 'intervallo', detail: 'Il gruppo di celle da contare. L\'intervallo può contenere numeri, matrici, un intervallo denominato o riferimenti che contengono numeri. Le celle vuote e i valori di testo vengono ignorati. Informazioni su come selezionare intervalli in un foglio di lavoro .' },
+            criteria: { name: 'criteri', detail: 'Numero, espressione, riferimento di cella o stringa di testo che determina quali celle verranno contate. Ad esempio, è possibile usare un numero come 32, un confronto come ">32", una cella come B4 o una parola come "mele". CONTA.SE usa un solo criterio. Se si vogliono usare più criteri, usare CONTA.PIÙ.SE .' },
         },
     },
     COUNTIFS: {
@@ -364,15 +364,15 @@ const locale: typeof enUS = {
         abstract: 'La funzione CONTA.PIÙ.SE applica criteri alle celle di più intervalli e conta il numero di volte in cui tutti i criteri vengono soddisfatti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/countifs-function',
             },
         ],
         functionParameter: {
-            criteriaRange1: { name: 'criteria_range1', detail: 'Obbligatorio. Primo intervallo in cui valutare i criteri associati.' },
-            criteria1: { name: 'criteria1', detail: 'Obbligatorio. Criteri in forma di numero, espressione, riferimento di cella o testo che determinano quali celle verranno contate. Ad esempio, i criteri possono essere espressi come 32, ">32", B4, "mele" o "32".' },
-            criteriaRange2: { name: 'criteria_range2', detail: 'Opzionale. Ulteriori intervalli e criteri associati. È consentito un massimo di 127 coppie intervallo/criteri.' },
-            criteria2: { name: 'criteria2', detail: 'Opzionale. Ulteriori intervalli e criteri associati. È consentito un massimo di 127 coppie intervallo/criteri.' },
+            criteriaRange1: { name: 'intervallo_criteri1', detail: 'Obbligatorio. Primo intervallo in cui valutare i criteri associati.' },
+            criteria1: { name: 'criteri1', detail: 'Obbligatorio. Criteri in forma di numero, espressione, riferimento di cella o testo che determinano quali celle verranno contate. Ad esempio, i criteri possono essere espressi come 32, ">32", B4, "mele" o "32".' },
+            criteriaRange2: { name: 'intervallo_criteri2', detail: 'Opzionale. Ulteriori intervalli e criteri associati. È consentito un massimo di 127 coppie intervallo/criteri.' },
+            criteria2: { name: 'criteri2', detail: 'Opzionale. Ulteriori intervalli e criteri associati. È consentito un massimo di 127 coppie intervallo/criteri.' },
         },
     },
     COVARIANCE_P: {
@@ -380,13 +380,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la covarianza della popolazione, vale a dire la media dei prodotti delle deviazioni di ciascuna coppia di dati in due set di dati. La covarianza consente di determinare la relazione che sussiste tra due set di dati. È possibile ad esempio stabilire se a un reddito superiore corrispondano livelli di istruzione superiori.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/covariance-p-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Primo intervallo di celle costituito da interi.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Secondo intervallo di celle costituito da interi.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Primo intervallo di celle costituito da interi.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Secondo intervallo di celle costituito da interi.' },
         },
     },
     COVARIANCE_S: {
@@ -394,13 +394,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la covarianza del campione, ovvero la media dei prodotti delle deviazioni di ogni coppia di coordinate in due set di dati.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/covariance-s-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Primo intervallo di celle costituito da interi.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Secondo intervallo di celle costituito da interi.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Primo intervallo di celle costituito da interi.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Secondo intervallo di celle costituito da interi.' },
         },
     },
     DEVSQ: {
@@ -408,13 +408,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la somma dei quadrati delle deviazioni dei dati dalla relativa media campione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/devsq-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la somma delle deviazioni quadrate. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la somma delle deviazioni quadrate. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la somma delle deviazioni quadrate. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare la somma delle deviazioni quadrate. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
         },
     },
     EXPON_DIST: {
@@ -422,14 +422,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la distribuzione esponenziale. Utilizzare la funzione DISTRIB.EXP.N per calcolare il tempo che intercorre tra due eventi, quale il tempo impiegato da uno sportello automatico per fornire la somma in contanti richiesta. È possibile ad esempio utilizzare questa funzione per determinare la probabilità che questa operazione richieda al massimo un minuto.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/expon-dist-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore della funzione.' },
             lambda: { name: 'lambda', detail: 'Obbligatorio. Valore del parametro.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che indica la forma della funzione esponenziale. Se cumulativo è VERO, DISTRIB.EXP.N restituirà la funzione distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che indica la forma della funzione esponenziale. Se cumulativo è VERO, DISTRIB.EXP.N restituirà la funzione distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     F_DIST: {
@@ -437,15 +437,15 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la distribuzione di probabilità F. È possibile utilizzare questa funzione per determinare se due set di dati presentano gradi di diversità differenti. Ad esempio, è possibile esaminare i punteggi dei test per l\'ingresso di uomini e donne al liceo e determinare se la variabilità delle donne è diversa da quella riscontrata nei maschi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/f-dist-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIBF restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            degFreedom1: { name: 'grad_libertà1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
+            degFreedom2: { name: 'grad_libertà2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIBF restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     F_DIST_RT: {
@@ -459,8 +459,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
+            degFreedom1: { name: 'grad_libertà1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
+            degFreedom2: { name: 'grad_libertà2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
         },
     },
     F_INV: {
@@ -473,9 +473,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione cumulativa F.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione cumulativa F.' },
+            degFreedom1: { name: 'grad_libertà1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
+            degFreedom2: { name: 'grad_libertà2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
         },
     },
     F_INV_RT: {
@@ -488,9 +488,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione cumulativa F.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione cumulativa F.' },
+            degFreedom1: { name: 'grad_libertà1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
+            degFreedom2: { name: 'grad_libertà2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
         },
     },
     F_TEST: {
@@ -503,8 +503,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Prima matrice o primo intervallo di dati.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di dati.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Prima matrice o primo intervallo di dati.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di dati.' },
         },
     },
     FISHER: {
@@ -512,7 +512,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la trasformazione di Fisher a x. Questa trasformazione genera una funzione caratterizzata da una distribuzione più uniforme che asimmetrica. Utilizzare questa funzione per eseguire una verifica di ipotesi sul coefficiente di correlazione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/fisher-function',
             },
         ],
@@ -525,7 +525,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della trasformazione di Fisher. Utilizzare questa trasformazione durante l\'analisi delle correlazioni tra intervalli o matrici di dati. Se y = FISHER(x), si avrà INV.FISHER(y) = x.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/fisherinv-function',
             },
         ],
@@ -538,14 +538,14 @@ const locale: typeof enUS = {
         abstract: 'Calcolare o prevedere un valore futuro usando valori esistenti. Il valore futuro è un valore y per un valore x specificato. I valori esistenti sono valori x e y noti e il valore futuro viene previsto usando la regressione lineare. È possibile usare queste funzioni per prevedere le vendite future, i requisiti di inventario o le tendenze dei consumatori.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Coordinata di cui si desidera prevedere un valore.' },
-            knownYs: { name: 'known_y\'s', detail: 'Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: 'known_x\'s', detail: 'Matrice o intervallo di dati indipendente.' },
+            knownYs: { name: 'y_note', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'x_note', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     FORECAST_ETS: {
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'Prevede un valore futuro in base ai valori esistenti usando una versione AAA dell\'algoritmo di livellamento esponenziale ETS.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/forecast-ets-function',
             },
         ],
@@ -571,7 +571,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'intervallo di confidenza per un valore futuro previsto usando una versione AAA dell\'algoritmo ETS.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/forecast-ets-confint-function',
             },
         ],
@@ -590,7 +590,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la durata del modello stagionale rilevato dall\'algoritmo ETS.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/forecast-ets-seasonality-function',
             },
         ],
@@ -606,7 +606,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un valore statistico risultante dalla previsione di serie temporali usando una versione AAA dell\'algoritmo ETS.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/forecast-ets-stat-function',
             },
         ],
@@ -624,14 +624,14 @@ const locale: typeof enUS = {
         abstract: 'Calcolare o prevedere un valore futuro usando valori esistenti. Il valore futuro è un valore y per un valore x specificato. I valori esistenti sono valori x e y noti e il valore futuro viene previsto usando la regressione lineare. È possibile usare queste funzioni per prevedere le vendite future, i requisiti di inventario o le tendenze dei consumatori.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Coordinata di cui si desidera prevedere un valore.' },
-            knownYs: { name: 'known_y\'s', detail: 'Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: 'known_x\'s', detail: 'Matrice o intervallo di dati indipendente.' },
+            knownYs: { name: 'y_note', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'x_note', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     FREQUENCY: {
@@ -639,13 +639,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione FREQUENZA calcola la frequenza con cui i valori si verificano all\'interno di un intervallo di valori e quindi restituisce una matrice verticale di numeri. È ad esempio possibile usare FREQUENZA per contare il numero di test che ottengono un punteggio compreso in un dato intervallo. Dal momento che FREQUENZA restituisce una matrice, deve essere immessa come formula in forma di matrice.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/frequency-function',
             },
         ],
         functionParameter: {
-            dataArray: { name: 'data_array', detail: 'Obbligatorio. Matrice o riferimento a un insieme di valori di cui si desidera calcolare la frequenza. Se matrice_dati non contiene alcun valore, FREQUENZA restituirà una matrice di zeri.' },
-            binsArray: { name: 'bins_array', detail: 'Obbligatorio. Matrice o riferimento agli intervalli in cui si desidera raggruppare i valori contenuti in matrice_dati. Se matrice_classi non contiene alcun valore, FREQUENZA restituirà il numero degli elementi contenuti in matrice_dati.' },
+            dataArray: { name: 'matrice_dati', detail: 'Obbligatorio. Matrice o riferimento a un insieme di valori di cui si desidera calcolare la frequenza. Se matrice_dati non contiene alcun valore, FREQUENZA restituirà una matrice di zeri.' },
+            binsArray: { name: 'matrice_bin', detail: 'Obbligatorio. Matrice o riferimento agli intervalli in cui si desidera raggruppare i valori contenuti in matrice_dati. Se matrice_classi non contiene alcun valore, FREQUENZA restituirà il numero degli elementi contenuti in matrice_dati.' },
         },
     },
     GAMMA: {
@@ -658,7 +658,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Restituisce un numero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Restituisce un numero.' },
         },
     },
     GAMMA_DIST: {
@@ -672,9 +672,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui si desidera calcolare la distribuzione.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro per la distribuzione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro per la distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro per la distribuzione. Se beta = 1, DISTRIB.GAMMA.N restituirà la distribuzione gamma standard.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.GAMMA.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.GAMMA.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     GAMMA_INV: {
@@ -687,8 +687,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione gamma.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro per la distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione gamma.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro per la distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro per la distribuzione. Se beta = 1, INV.GAMMA.N restituirà la distribuzione gamma standard.' },
         },
     },
@@ -723,7 +723,7 @@ const locale: typeof enUS = {
         abstract: 'Calcola la probabilità che un membro di una popolazione normale standard sia compreso tra la deviazione media e la deviazione standard z rispetto alla media.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/gauss-function',
             },
         ],
@@ -736,13 +736,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la media geometrica di una matrice o di un intervallo di dati positivi. È possibile, ad esempio, utilizzare la funzione MEDIA.GEOMETRICA per calcolare il tasso di crescita media in base a un interesse composto con tassi variabili.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/geomean-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
         },
     },
     GROWTH: {
@@ -750,15 +750,15 @@ const locale: typeof enUS = {
         abstract: 'Calcola la crescita esponenziale prevista in base ai dati esistenti. CRESCITA restituisce i valori y corrispondenti a una serie di valori x nuovi, specificati in base a valori x e y esistenti. È inoltre possibile utilizzare la funzione del foglio di lavoro CRESCITA per adattare una curva esponenziale a valori x e y esistenti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/growth-function',
             },
         ],
         functionParameter: {
-            knownYs: { name: 'known_y\'s', detail: 'Obbligatorio. Insieme dei valori y già noti dalla relazione y = b*m^x. Se la matrice y_nota è in una singola colonna, ogni colonna di x_nota verrà interpretata come una variabile distinta. Se la matrice y_nota è in una singola riga, ogni riga di x_nota verrà interpretata come una variabile distinta. Se uno dei numeri in known_y è 0 o negativo, CRESCITA restituirà il #NUM! .' },
-            knownXs: { name: 'known_x\'s', detail: 'Opzionale. Insieme facoltativo di valori x che possono essere già noti dalla relazione y = b*m^x. La matrice x_nota può comprendere uno o più insiemi di variabili. Se viene utilizzata una sola variabile, y_note e x_note potranno essere intervalli di forma qualsiasi, purché con dimensioni uguali. Se vengono utilizzate più variabili, y_note dovrà essere un vettore, ovvero un intervallo con altezza di una riga o larghezza di una colonna. Se x_note è omesso, verrà considerato uguale alla matrice {1;2;3;...} che ha le stesse dimensioni di y_note.' },
-            newXs: { name: 'new_x\'s', detail: 'Opzionale. Nuovi valori x per i quali CRESCITA restituirà i valori y corrispondenti. Analogamente a x_nota, nuova_x deve includere una colonna (o una riga) per ciascuna variabile indipendente. Di conseguenza, se Y_nota è in una singola colonna, X_nota e Nuova_x dovrebbero avere lo stesso numero di colonne. Se y_nota è in una singola riga, x_nota e nuova_x dovrebbero avere lo stesso numero di righe. Se nuova_x è omesso, verrà considerato uguale a x_nota. Se entrambi x_nota e nuova_x sono omessi, verranno considerati uguali alla matrice {1;2;3;...} che ha le stesse dimensioni di y_nota.' },
-            constb: { name: 'const', detail: 'Opzionale. Valore logico che specifica se la costante b deve essere uguale a 1. Se cost è VERO o è omesso, b verrà calcolata secondo la normale procedura. Se cost è FALSO, b verrà impostata a 1 e i valori m verranno corretti in modo che y = m^x.' },
+            knownYs: { name: 'y_note', detail: 'Obbligatorio. Insieme dei valori y già noti dalla relazione y = b*m^x. Se la matrice y_nota è in una singola colonna, ogni colonna di x_nota verrà interpretata come una variabile distinta. Se la matrice y_nota è in una singola riga, ogni riga di x_nota verrà interpretata come una variabile distinta. Se uno dei numeri in known_y è 0 o negativo, CRESCITA restituirà il #NUM! .' },
+            knownXs: { name: 'x_note', detail: 'Opzionale. Insieme facoltativo di valori x che possono essere già noti dalla relazione y = b*m^x. La matrice x_nota può comprendere uno o più insiemi di variabili. Se viene utilizzata una sola variabile, y_note e x_note potranno essere intervalli di forma qualsiasi, purché con dimensioni uguali. Se vengono utilizzate più variabili, y_note dovrà essere un vettore, ovvero un intervallo con altezza di una riga o larghezza di una colonna. Se x_note è omesso, verrà considerato uguale alla matrice {1;2;3;...} che ha le stesse dimensioni di y_note.' },
+            newXs: { name: 'nuove_x', detail: 'Opzionale. Nuovi valori x per i quali CRESCITA restituirà i valori y corrispondenti. Analogamente a x_nota, nuova_x deve includere una colonna (o una riga) per ciascuna variabile indipendente. Di conseguenza, se Y_nota è in una singola colonna, X_nota e Nuova_x dovrebbero avere lo stesso numero di colonne. Se y_nota è in una singola riga, x_nota e nuova_x dovrebbero avere lo stesso numero di righe. Se nuova_x è omesso, verrà considerato uguale a x_nota. Se entrambi x_nota e nuova_x sono omessi, verranno considerati uguali alla matrice {1;2;3;...} che ha le stesse dimensioni di y_nota.' },
+            constb: { name: 'cost', detail: 'Opzionale. Valore logico che specifica se la costante b deve essere uguale a 1. Se cost è VERO o è omesso, b verrà calcolata secondo la normale procedura. Se cost è FALSO, b verrà impostata a 1 e i valori m verranno corretti in modo che y = m^x.' },
         },
     },
     HARMEAN: {
@@ -771,8 +771,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 argomenti di cui si desidera calcolare il valore medio. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una matrice o un riferimento a una matrice.' },
         },
     },
     HYPGEOM_DIST: {
@@ -780,16 +780,16 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la distribuzione ipergeometrica. DISTRIB.IPERGEOM.N restituisce la probabilità di un dato numero di successi campione in base alla dimensione del campione, ai successi e alla dimensione della popolazione. Usare la funzione DISTRIB.IPERGEOM.N per risolvere i problemi con una popolazione limitata, dove ciascuna osservazione può essere tanto un successo quanto un insuccesso e dove ciascun sottoinsieme di una data dimensione viene scelto con uguale probabilità.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/hypgeom-dist-function',
             },
         ],
         functionParameter: {
-            sampleS: { name: 'sample_s', detail: 'Obbligatorio. Numero di successi nel campione.' },
-            numberSample: { name: 'number_sample', detail: 'Obbligatorio. Dimensione del campione.' },
-            populationS: { name: 'population_s', detail: 'Obbligatorio. Numero di successi nella popolazione.' },
-            numberPop: { name: 'number_pop', detail: 'Obbligatorio. Dimensione della popolazione.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.IPERGEOM.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione massa di probabilità.' },
+            sampleS: { name: 's_campione', detail: 'Obbligatorio. Numero di successi nel campione.' },
+            numberSample: { name: 'num_campione', detail: 'Obbligatorio. Dimensione del campione.' },
+            populationS: { name: 's_pop', detail: 'Obbligatorio. Numero di successi nella popolazione.' },
+            numberPop: { name: 'num_pop', detail: 'Obbligatorio. Dimensione della popolazione.' },
+            cumulative: { name: 'cumulativa', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.IPERGEOM.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione massa di probabilità.' },
         },
     },
     INTERCEPT: {
@@ -797,13 +797,13 @@ const locale: typeof enUS = {
         abstract: 'Calcola il punto in cui una retta interseca l\'asse y utilizzando i valori x e y esistenti. Tale punto è basato su una retta di regressione lineare ottimale tracciata attraverso i valori x_nota e y_nota. Utilizzare la funzione INTERCETTA per determinare il valore della variabile dipendente nel caso in cui la variabile indipendente sia uguale a 0 (zero). Ad esempio, è possibile utilizzare la funzione INTERCETTA per stimare la resistenza elettrica di un metallo alla temperatura di 0° C nel caso in cui i dati disponibili siano stati rilevati a temperature ambiente e a temperature superiori.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/intercept-function',
             },
         ],
         functionParameter: {
-            knownYs: { name: 'known_y\'s', detail: 'Obbligatorio. Insieme dipendente di osservazioni o di dati.' },
-            knownXs: { name: 'known_x\'s', detail: 'Obbligatorio. Insieme indipendente di osservazioni o dati.' },
+            knownYs: { name: 'y_note', detail: 'Obbligatorio. Insieme dipendente di osservazioni o di dati.' },
+            knownXs: { name: 'x_note', detail: 'Obbligatorio. Insieme indipendente di osservazioni o dati.' },
         },
     },
     KURT: {
@@ -811,13 +811,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la curtosi di un set di dati.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/kurt-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Primo numero, riferimento di cella o intervallo di cui si desidera calcolare la curtosi.' },
-            number2: { name: 'number2', detail: 'Numeri, riferimenti di cella o intervalli aggiuntivi di cui si desidera calcolare la curtosi, fino a un massimo di 255.' },
+            number1: { name: 'num1', detail: 'Primo numero, riferimento di cella o intervallo di cui si desidera calcolare la curtosi.' },
+            number2: { name: 'num2', detail: 'Numeri, riferimenti di cella o intervalli aggiuntivi di cui si desidera calcolare la curtosi, fino a un massimo di 255.' },
         },
     },
     LARGE: {
@@ -830,7 +830,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati di cui si desidera determinare il k-esimo valore più grande.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati di cui si desidera determinare il k-esimo valore più grande.' },
             k: { name: 'k', detail: 'Obbligatorio. Posizione, partendo dal valore più grande, nella matrice o nell\'intervallo di celle dei dati da restituire.' },
         },
     },
@@ -844,10 +844,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'known_y\'s', detail: 'Obbligatorio. Insieme dei valori y già noti nella relazione y = mx + b. Se l\'intervallo di known_y si trova in una singola colonna, ogni colonna di known_x viene interpretata come una variabile distinta. Se l\'intervallo di known_y è contenuto in una singola riga, ogni riga di known_x viene interpretata come una variabile distinta.' },
-            knownXs: { name: 'known_x\'s', detail: 'Opzionale. Insieme dei valori x che possono essere già noti nella relazione y = mx + b. L\'intervallo di known_x può includere uno o più set di variabili. Se viene usata una sola variabile, known_y e known_x possono essere intervalli di qualsiasi forma, purché abbiano dimensioni uguali. Se vengono utilizzate più variabili, known_y deve essere un vettore, ovvero un intervallo con altezza di una riga o larghezza di una colonna. Se known_x\'s viene omesso, verrà considerato uguale alla matrice {1,2,3,...} che ha le stesse dimensioni di known_y .' },
-            constb: { name: 'const', detail: 'Opzionale. Valore logico che specifica se la costante b deve essere uguale a 0. Se cost è VERO o è omesso, b verrà calcolata normalmente. Se cost è FALSO, b verrà impostata su 0 e i valori m verranno adattati a y = mx.' },
-            stats: { name: 'stats', detail: 'Opzionale. Valore logico che specifica se restituire statistiche aggiuntive di regressione. Se stat è VERO, REGR.LIN restituirà le statistiche aggiuntive di regressione; di conseguenza, la matrice restituita è {mn,mn-1,...,m1,b; sen,sen-1,...,se1,seb; r 2 , sey; F;gdl; ssreg,ssresid} . Se stat è FALSO o è omesso, REGR.LIN restituirà solo i coefficienti m e la costante b. Le statistiche aggiuntive di regressione sono le seguenti:' },
+            knownYs: { name: 'y_note', detail: 'Obbligatorio. Insieme dei valori y già noti nella relazione y = mx + b. Se l\'intervallo di known_y si trova in una singola colonna, ogni colonna di known_x viene interpretata come una variabile distinta. Se l\'intervallo di known_y è contenuto in una singola riga, ogni riga di known_x viene interpretata come una variabile distinta.' },
+            knownXs: { name: 'x_note', detail: 'Opzionale. Insieme dei valori x che possono essere già noti nella relazione y = mx + b. L\'intervallo di known_x può includere uno o più set di variabili. Se viene usata una sola variabile, known_y e known_x possono essere intervalli di qualsiasi forma, purché abbiano dimensioni uguali. Se vengono utilizzate più variabili, known_y deve essere un vettore, ovvero un intervallo con altezza di una riga o larghezza di una colonna. Se known_x\'s viene omesso, verrà considerato uguale alla matrice {1,2,3,...} che ha le stesse dimensioni di known_y .' },
+            constb: { name: 'cost', detail: 'Opzionale. Valore logico che specifica se la costante b deve essere uguale a 0. Se cost è VERO o è omesso, b verrà calcolata normalmente. Se cost è FALSO, b verrà impostata su 0 e i valori m verranno adattati a y = mx.' },
+            stats: { name: 'stat', detail: 'Opzionale. Valore logico che specifica se restituire statistiche aggiuntive di regressione. Se stat è VERO, REGR.LIN restituirà le statistiche aggiuntive di regressione; di conseguenza, la matrice restituita è {mn,mn-1,...,m1,b; sen,sen-1,...,se1,seb; r 2 , sey; F;gdl; ssreg,ssresid} . Se stat è FALSO o è omesso, REGR.LIN restituirà solo i coefficienti m e la costante b. Le statistiche aggiuntive di regressione sono le seguenti:' },
         },
     },
     LOGEST: {
@@ -860,10 +860,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'known_y\'s', detail: 'Obbligatorio. Insieme dei valori y già noti dalla relazione y = b*m^x. Se la matrice y_nota è in una singola colonna, ogni colonna di x_nota verrà interpretata come una variabile distinta. Se la matrice y_note è in una singola riga, ogni riga di x_note verrà interpretata come una variabile distinta.' },
-            knownXs: { name: 'known_x\'s', detail: 'Opzionale. Insieme facoltativo di valori x che possono essere già noti dalla relazione y = b*m^x. La matrice x_nota può comprendere uno o più insiemi di variabili. Se viene utilizzata una sola variabile, y_nota e x_nota potranno essere intervalli di forma qualsiasi, purché con dimensioni uguali. Se vengono utilizzate più variabili, y_nota dovrà essere un intervallo di celle con altezza di una riga o larghezza di una colonna, denominato anche vettore. Se x_nota è omesso, verrà considerato uguale alla matrice {1;2;3;...} che ha le stesse dimensioni di y_nota.' },
-            constb: { name: 'const', detail: 'Opzionale. Valore logico che specifica se la costante b deve essere uguale a 1. Se cost è VERO o è omesso, b verrà calcolata secondo la normale procedura. Se cost è FALSO, b verrà impostata a 1 e i valori m verranno corretti in modo che y = m^x.' },
-            stats: { name: 'stats', detail: 'Opzionale. Valore logico che specifica se restituire statistiche aggiuntive di regressione. Se stat è VERO, REGR.LOG restituirà le statistiche aggiuntive di regressione. Di conseguenza, la matrice restituita sarà {mn;mn-1;...;m1;b\\sn;sn-1;...;s1;sb\\r 2;sy\\ F;gdl\\sqreg;sqres}. Se stat è FALSO o è omesso, REGR.LOG restituirà solo i coefficienti m e la costante b.' },
+            knownYs: { name: 'y_note', detail: 'Obbligatorio. Insieme dei valori y già noti dalla relazione y = b*m^x. Se la matrice y_nota è in una singola colonna, ogni colonna di x_nota verrà interpretata come una variabile distinta. Se la matrice y_note è in una singola riga, ogni riga di x_note verrà interpretata come una variabile distinta.' },
+            knownXs: { name: 'x_note', detail: 'Opzionale. Insieme facoltativo di valori x che possono essere già noti dalla relazione y = b*m^x. La matrice x_nota può comprendere uno o più insiemi di variabili. Se viene utilizzata una sola variabile, y_nota e x_nota potranno essere intervalli di forma qualsiasi, purché con dimensioni uguali. Se vengono utilizzate più variabili, y_nota dovrà essere un intervallo di celle con altezza di una riga o larghezza di una colonna, denominato anche vettore. Se x_nota è omesso, verrà considerato uguale alla matrice {1;2;3;...} che ha le stesse dimensioni di y_nota.' },
+            constb: { name: 'cost', detail: 'Opzionale. Valore logico che specifica se la costante b deve essere uguale a 1. Se cost è VERO o è omesso, b verrà calcolata secondo la normale procedura. Se cost è FALSO, b verrà impostata a 1 e i valori m verranno corretti in modo che y = m^x.' },
+            stats: { name: 'stat', detail: 'Opzionale. Valore logico che specifica se restituire statistiche aggiuntive di regressione. Se stat è VERO, REGR.LOG restituirà le statistiche aggiuntive di regressione. Di conseguenza, la matrice restituita sarà {mn;mn-1;...;m1;b\\sn;sn-1;...;s1;sb\\r 2;sy\\ F;gdl\\sqreg;sqres}. Se stat è FALSO o è omesso, REGR.LOG restituirà solo i coefficienti m e la costante b.' },
         },
     },
     LOGNORM_DIST: {
@@ -877,9 +877,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media di ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard di ln(x).' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.LOGNORM.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media di ln(x).' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard di ln(x).' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.LOGNORM.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     LOGNORM_INV: {
@@ -887,14 +887,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della distribuzione lognormale cumulativa.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/lognorm-inv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Probabilità corrispondente alla distribuzione lognormale.' },
-            mean: { name: 'mean', detail: 'Media aritmetica della distribuzione.' },
-            standardDev: { name: 'standard_dev', detail: 'Deviazione standard della distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Probabilità corrispondente alla distribuzione lognormale.' },
+            mean: { name: 'media', detail: 'Media aritmetica della distribuzione.' },
+            standardDev: { name: 'dev_standard', detail: 'Deviazione standard della distribuzione.' },
         },
     },
     MARGINOFERROR: {
@@ -902,12 +902,12 @@ const locale: typeof enUS = {
         abstract: 'Questa funzione calcola il margine di errore da un intervallo di valori e da un livello di confidenza.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/12487850?hl=it',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Intervallo di valori usato per calcolare il margine di errore.' },
+            range: { name: 'intervallo', detail: 'Intervallo di valori usato per calcolare il margine di errore.' },
             confidence: { name: 'confidence', detail: 'Livello di confidenza desiderato compreso tra 0 e 1.' },
         },
     },
@@ -921,8 +921,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore massimo.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore massimo.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore massimo.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore massimo.' },
         },
     },
     MAXA: {
@@ -930,13 +930,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il valore più grande di un elenco di argomenti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/maxa-function',
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Obbligatorio. Il primo argomento numerico di quelli tra cui si desidera individuare il più grande.' },
-            value2: { name: 'value2', detail: 'Opzionale. Argomenti numerici da 2 a 255 tra cui si desidera individuare il più grande.' },
+            value1: { name: 'val1', detail: 'Obbligatorio. Il primo argomento numerico di quelli tra cui si desidera individuare il più grande.' },
+            value2: { name: 'val2', detail: 'Opzionale. Argomenti numerici da 2 a 255 tra cui si desidera individuare il più grande.' },
         },
     },
     MAXIFS: {
@@ -949,11 +949,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            maxRange: { name: 'sum_range', detail: 'L\'intervallo effettivo di celle in cui verrà determinato il valore massimo.' },
-            criteriaRange1: { name: 'criteria_range1', detail: 'Il set di celle da valutare con i criteri.' },
-            criteria1: { name: 'criteria1', detail: 'I criteri sotto forma di numero, espressione o testo che definiscono quali celle valutare come massimo. Lo stesso set di criteri è supportato per le funzioni MIN.PIÙ.SE , SOMMA.PIÙ.SE e MEDIA.PIÙ.SE .' },
-            criteriaRange2: { name: 'criteriaRange2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
-            criteria2: { name: 'criteria2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
+            maxRange: { name: 'int_somma', detail: 'L\'intervallo effettivo di celle in cui verrà determinato il valore massimo.' },
+            criteriaRange1: { name: 'intervallo_criteri1', detail: 'Il set di celle da valutare con i criteri.' },
+            criteria1: { name: 'criteri1', detail: 'I criteri sotto forma di numero, espressione o testo che definiscono quali celle valutare come massimo. Lo stesso set di criteri è supportato per le funzioni MIN.PIÙ.SE , SOMMA.PIÙ.SE e MEDIA.PIÙ.SE .' },
+            criteriaRange2: { name: 'intervallo_criteri2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
+            criteria2: { name: 'criteri2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
         },
     },
     MEDIAN: {
@@ -961,13 +961,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la mediana dei numeri specificati. La mediana è il numero che occupa la posizione centrale di un insieme di numeri.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/median-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri per cui si desidera calcolare il valore mediano.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri per cui si desidera calcolare il valore mediano.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri per cui si desidera calcolare il valore mediano.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 numeri per cui si desidera calcolare il valore mediano.' },
         },
     },
     MIN: {
@@ -975,13 +975,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il numero più piccolo di un insieme di valori.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/min-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è facoltativo, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore minimo.' },
-            number2: { name: 'number2', detail: 'Num1 è facoltativo, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore minimo.' },
+            number1: { name: 'num1', detail: 'Num1 è facoltativo, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore minimo.' },
+            number2: { name: 'num2', detail: 'Num1 è facoltativo, i numeri successivi sono facoltativi. Da 1 a 255 numeri tra cui si desidera individuare il valore minimo.' },
         },
     },
     MINA: {
@@ -989,13 +989,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il valore più piccolo di un elenco di argomenti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/mina-function',
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori tra cui si desidera individuare il più piccolo.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori tra cui si desidera individuare il più piccolo.' },
+            value1: { name: 'val1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori tra cui si desidera individuare il più piccolo.' },
+            value2: { name: 'val2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori tra cui si desidera individuare il più piccolo.' },
         },
     },
     MINIFS: {
@@ -1009,10 +1009,10 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             minRange: { name: 'min_range', detail: 'L\'intervallo effettivo di celle in cui verrà determinato il valore minimo.' },
-            criteriaRange1: { name: 'criteria_range1', detail: 'Il set di celle da valutare con i criteri.' },
-            criteria1: { name: 'criteria1', detail: 'I criteri sotto forma di numero, espressione o testo che definiscono quali celle valutare come minimo. Lo stesso set di criteri è supportato per le funzioni MAX.PIÙ.SE , SOMMA.PIÙ.SE e MEDIA.PIÙ.SE .' },
-            criteriaRange2: { name: 'criteria_range2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
-            criteria2: { name: 'criteria2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
+            criteriaRange1: { name: 'intervallo_criteri1', detail: 'Il set di celle da valutare con i criteri.' },
+            criteria1: { name: 'criteri1', detail: 'I criteri sotto forma di numero, espressione o testo che definiscono quali celle valutare come minimo. Lo stesso set di criteri è supportato per le funzioni MAX.PIÙ.SE , SOMMA.PIÙ.SE e MEDIA.PIÙ.SE .' },
+            criteriaRange2: { name: 'intervallo_criteri2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
+            criteria2: { name: 'criteri2', detail: 'Altri intervalli e criteri associati. È possibile immettere fino a 126 coppie di intervalli/criteri.' },
         },
     },
     MODE_MULT: {
@@ -1020,13 +1020,13 @@ const locale: typeof enUS = {
         abstract: 'Se sono presenti più mode, verranno restituiti più risultati. Dal momento che questa funzione restituisce una matrice di valori, deve essere immessa come una formula della matrice.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/mode-mult-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico di cui si desidera calcolare la moda.' },
-            number2: { name: 'number2', detail: 'Opzionale. Argomenti numerici da 2 a 254 di cui si desidera calcolare la moda. È inoltre possibile utilizzare un\'unica matrice o un riferimento a una matrice anziché argomenti separati da punti e virgola.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico di cui si desidera calcolare la moda.' },
+            number2: { name: 'num2', detail: 'Opzionale. Argomenti numerici da 2 a 254 di cui si desidera calcolare la moda. È inoltre possibile utilizzare un\'unica matrice o un riferimento a una matrice anziché argomenti separati da punti e virgola.' },
         },
     },
     MODE_SNGL: {
@@ -1039,8 +1039,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento di cui si desidera calcolare la moda.' },
-            number2: { name: 'number2', detail: 'Opzionale. Argomenti da 2 a 254 di cui si desidera calcolare la moda. È inoltre possibile utilizzare un\'unica matrice o un riferimento a una matrice anziché argomenti separati da punti e virgola.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento di cui si desidera calcolare la moda.' },
+            number2: { name: 'num2', detail: 'Opzionale. Argomenti da 2 a 254 di cui si desidera calcolare la moda. È inoltre possibile utilizzare un\'unica matrice o un riferimento a una matrice anziché argomenti separati da punti e virgola.' },
         },
     },
     NEGBINOM_DIST: {
@@ -1053,10 +1053,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberF: { name: 'number_f', detail: 'Obbligatorio. Numero degli insuccessi.' },
-            numberS: { name: 'number_s', detail: 'Obbligatorio. Numero di soglia per i successi.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di ottenere un successo.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.BINOM.NEG.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            numberF: { name: 'num_insuccessi', detail: 'Obbligatorio. Numero degli insuccessi.' },
+            numberS: { name: 'num_successi', detail: 'Obbligatorio. Numero di soglia per i successi.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di ottenere un successo.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.BINOM.NEG.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     NORM_DIST: {
@@ -1070,9 +1070,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore per il quale si vuole calcolare la distribuzione.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, NORM. DISTRIB.N restituisce la funzione di distribuzione cumulativa; se è FALSO restituirà la funzione densità di probabilità.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, NORM. DISTRIB.N restituisce la funzione di distribuzione cumulativa; se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     NORM_INV: {
@@ -1085,9 +1085,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
         },
     },
     NORM_S_DIST: {
@@ -1095,13 +1095,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione NORM. La funzione DISTRIB.S.N di Excel restituisce la distribuzione normale standard , ovvero ha una media uguale a zero e una deviazione standard di uno . È possibile usare questa funzione al posto di una tabella delle aree della curva normale standard.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/norm-s-dist-function',
             },
         ],
         functionParameter: {
             z: { name: 'z', detail: 'Obbligatorio. Questo è il valore per il quale si desidera la distribuzione.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. L\'argomento cumulativo può essere VERO o FALSO . Questo valore logico determina la forma della funzione. Se cumulativo è VERO, la funzione NORM. DISTRIB.S.N restituisce la funzione di distribuzione cumulativa . Se è FALSO, restituirà la funzione massa di probabilità .' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. L\'argomento cumulativo può essere VERO o FALSO . Questo valore logico determina la forma della funzione. Se cumulativo è VERO, la funzione NORM. DISTRIB.S.N restituisce la funzione di distribuzione cumulativa . Se è FALSO, restituirà la funzione massa di probabilità .' },
         },
     },
     NORM_S_INV: {
@@ -1114,7 +1114,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
         },
     },
     PEARSON: {
@@ -1122,13 +1122,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il coefficiente di correlazione del momento prodotto di Pearson, r, un indice adimensionale compreso tra -1 e 1 inclusi che riflette l\'estensione di una relazione lineare tra due set di dati.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/pearson-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Insieme di valori indipendenti.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Insieme di valori dipendenti.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Insieme di valori indipendenti.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Insieme di valori dipendenti.' },
         },
     },
     PERCENTILE_EXC: {
@@ -1141,7 +1141,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati che definisce la condizione relativa.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati che definisce la condizione relativa.' },
             k: { name: 'k', detail: 'Obbligatorio. Valore percentile nell\'intervallo 0 < k < 1.' },
         },
     },
@@ -1150,12 +1150,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il k-esimo dato percentile dei valori in un intervallo, dove k è compreso nell\'intervallo da 0 a 1, inclusi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/percentile-inc-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati che definisce la condizione relativa.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati che definisce la condizione relativa.' },
             k: { name: 'k', detail: 'Obbligatorio. Valore percentile nell\'intervallo compreso tra 0 e 1 inclusi.' },
         },
     },
@@ -1164,14 +1164,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il rango di un valore in un set di dati come percentuale (0..1, estremi esclusi) del set di dati.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/percentrank-exc-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati con valori numerici che definisce la condizione relativa.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati con valori numerici che definisce la condizione relativa.' },
             x: { name: 'x', detail: 'Obbligatorio. Valore del quale si desidera conoscere il rango.' },
-            significance: { name: 'significance', detail: 'Opzionale. Valore che identifica il numero di cifre significative per la percentuale restituita. Se questo argomento viene omesso, ESC.PERCENT.RANGO utilizzerà tre cifre (0,xxx).' },
+            significance: { name: 'significato', detail: 'Opzionale. Valore che identifica il numero di cifre significative per la percentuale restituita. Se questo argomento viene omesso, ESC.PERCENT.RANGO utilizzerà tre cifre (0,xxx).' },
         },
     },
     PERCENTRANK_INC: {
@@ -1179,14 +1179,14 @@ const locale: typeof enUS = {
         abstract: 'Questa funzione può essere utilizzata per calcolare la condizione relativa di un valore in un set di dati. È ad esempio possibile utilizzare INC.PERCENT.RANGO per calcolare la condizione di un punteggio di un test attitudinale rispetto a tutti gli altri punteggi dello stesso test.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/percentrank-inc-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati con valori numerici che definisce la condizione relativa.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati con valori numerici che definisce la condizione relativa.' },
             x: { name: 'x', detail: 'Obbligatorio. Valore del quale si desidera conoscere il rango.' },
-            significance: { name: 'significance', detail: 'Opzionale. Valore che identifica il numero di cifre significative per la percentuale restituita. Se questo argomento viene omesso, INC.PERCENT.RANGO utilizzerà tre cifre (0,xxx).' },
+            significance: { name: 'significato', detail: 'Opzionale. Valore che identifica il numero di cifre significative per la percentuale restituita. Se questo argomento viene omesso, INC.PERCENT.RANGO utilizzerà tre cifre (0,xxx).' },
         },
     },
     PERMUT: {
@@ -1194,13 +1194,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il numero delle permutazioni per un numero assegnato di oggetti che è possibile selezionare da oggetti numerici. Una permutazione è un qualsiasi insieme o sottoinsieme di oggetti o eventi il cui ordine interno sia significativo. Le permutazioni sono diverse dalle combinazioni il cui ordine interno non è significativo. Utilizzare questa funzione per i calcoli delle probabilità, tipo quelli che si eseguono per le lotterie.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/permut-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Intero che descrive il numero di oggetti.' },
-            numberChosen: { name: 'number_chosen', detail: 'Obbligatorio. Intero che descrive il numero di oggetti per ogni permutazione.' },
+            number: { name: 'num', detail: 'Obbligatorio. Intero che descrive il numero di oggetti.' },
+            numberChosen: { name: 'classe', detail: 'Obbligatorio. Intero che descrive il numero di oggetti per ogni permutazione.' },
         },
     },
     PERMUTATIONA: {
@@ -1213,8 +1213,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Intero che descrive il numero totale di oggetti.' },
-            numberChosen: { name: 'number_chosen', detail: 'Obbligatorio. Intero che descrive il numero di oggetti in ogni permutazione.' },
+            number: { name: 'num', detail: 'Obbligatorio. Intero che descrive il numero totale di oggetti.' },
+            numberChosen: { name: 'classe', detail: 'Obbligatorio. Intero che descrive il numero di oggetti in ogni permutazione.' },
         },
     },
     PHI: {
@@ -1241,8 +1241,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Numero degli eventi.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Valore numerico previsto.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma della distribuzione di probabilità restituita. Se cumulativo è VERO, POISSON. DISTRIB.N restituisce la probabilità cumulativa di Poisson che il numero di eventi casuali sia compreso tra zero e x inclusi; se è FALSO, restituirà la funzione massa di probabilità di Poisson che il numero di eventi che si verificano sarà esattamente x.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Valore numerico previsto.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma della distribuzione di probabilità restituita. Se cumulativo è VERO, POISSON. DISTRIB.N restituisce la probabilità cumulativa di Poisson che il numero di eventi casuali sia compreso tra zero e x inclusi; se è FALSO, restituirà la funzione massa di probabilità di Poisson che il numero di eventi che si verificano sarà esattamente x.' },
         },
     },
     PROB: {
@@ -1255,10 +1255,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            xRange: { name: 'x_range', detail: 'Obbligatorio. Intervallo dei valori numerici per x a cui sono associate delle probabilità.' },
-            probRange: { name: 'prob_range', detail: 'Obbligatorio. Insieme delle probabilità associate ai valori di int_x.' },
-            lowerLimit: { name: 'lower_limit', detail: 'Opzionale. Limite inferiore del valore per il quale si desidera calcolare la probabilità.' },
-            upperLimit: { name: 'upper_limit', detail: 'Opzionale. Limite superiore del valore per il quale si desidera calcolare la probabilità.' },
+            xRange: { name: 'int_x', detail: 'Obbligatorio. Intervallo dei valori numerici per x a cui sono associate delle probabilità.' },
+            probRange: { name: 'prob_int', detail: 'Obbligatorio. Insieme delle probabilità associate ai valori di int_x.' },
+            lowerLimit: { name: 'limite_inf', detail: 'Opzionale. Limite inferiore del valore per il quale si desidera calcolare la probabilità.' },
+            upperLimit: { name: 'limite_sup', detail: 'Opzionale. Limite superiore del valore per il quale si desidera calcolare la probabilità.' },
         },
     },
     QUARTILE_EXC: {
@@ -1266,13 +1266,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il quartile del set di dati, in base ai valori percentili compresi tra 0 e 1, esclusi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/quartile-exc-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di celle di valori numerici per cui si desidera calcolare il valore quartile.' },
-            quart: { name: 'quart', detail: 'Obbligatorio. Indica il valore da restituire.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di celle di valori numerici per cui si desidera calcolare il valore quartile.' },
+            quart: { name: 'quarto', detail: 'Obbligatorio. Indica il valore da restituire.' },
         },
     },
     QUARTILE_INC: {
@@ -1285,8 +1285,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di celle di valori numerici per cui si desidera calcolare il valore quartile.' },
-            quart: { name: 'quart', detail: 'Obbligatorio. Valore da restituire.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di celle di valori numerici per cui si desidera calcolare il valore quartile.' },
+            quart: { name: 'quarto', detail: 'Obbligatorio. Valore da restituire.' },
         },
     },
     RANK_AVG: {
@@ -1294,14 +1294,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il rango di un numero in un elenco di numeri, ovvero la sua dimensione rispetto agli altri valori dell\'elenco. Se più valori hanno lo stesso rango, viene restituito il rango medio.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/rank-avg-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero di cui si desidera trovare il rango.' },
-            ref: { name: 'ref', detail: 'Obbligatorio. Matrice di numeri o riferimento a un elenco di numeri. I valori in Rif che non sono di tipo numerico vengono ignorati.' },
-            order: { name: 'order', detail: 'Opzionale. Numero che specifica come classificare num.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero di cui si desidera trovare il rango.' },
+            ref: { name: 'rif', detail: 'Obbligatorio. Matrice di numeri o riferimento a un elenco di numeri. I valori in Rif che non sono di tipo numerico vengono ignorati.' },
+            order: { name: 'ordine', detail: 'Opzionale. Numero che specifica come classificare num.' },
         },
     },
     RANK_EQ: {
@@ -1309,14 +1309,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il rango di un numero in un elenco di numeri.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/rank-eq-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Numero di cui si desidera trovare il rango.' },
-            ref: { name: 'ref', detail: 'Riferimento a un elenco di numeri. I valori non numerici in ref vengono ignorati.' },
-            order: { name: 'order', detail: 'Numero che specifica come classificare number. Se è 0 o omesso, viene usato un ordine decrescente; qualsiasi valore diverso da zero usa l\'ordine crescente.' },
+            number: { name: 'num', detail: 'Numero di cui si desidera trovare il rango.' },
+            ref: { name: 'rif', detail: 'Riferimento a un elenco di numeri. I valori non numerici in ref vengono ignorati.' },
+            order: { name: 'ordine', detail: 'Numero che specifica come classificare number. Se è 0 o omesso, viene usato un ordine decrescente; qualsiasi valore diverso da zero usa l\'ordine crescente.' },
         },
     },
     RSQ: {
@@ -1324,13 +1324,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il quadrato del coefficiente di correlazione del momento prodotto di Pearson.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/rsq-function',
             },
         ],
         functionParameter: {
-            knownYs: { name: "known_y's", detail: 'Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: "known_x's", detail: 'Matrice o intervallo di dati indipendente.' },
+            knownYs: { name: 'y_note', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'x_note', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     SKEW: {
@@ -1338,13 +1338,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'asimmetria di una distribuzione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/skew-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Primo numero, riferimento di cella o intervallo di cui si desidera calcolare l\'asimmetria.' },
-            number2: { name: 'number2', detail: 'Numeri, riferimenti di cella o intervalli aggiuntivi di cui si desidera calcolare l\'asimmetria, fino a un massimo di 255.' },
+            number1: { name: 'num1', detail: 'Primo numero, riferimento di cella o intervallo di cui si desidera calcolare l\'asimmetria.' },
+            number2: { name: 'num2', detail: 'Numeri, riferimenti di cella o intervalli aggiuntivi di cui si desidera calcolare l\'asimmetria, fino a un massimo di 255.' },
         },
     },
     SKEW_P: {
@@ -1352,13 +1352,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'asimmetria di una distribuzione in base a un\'intera popolazione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/skew-p-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Primo numero, riferimento di cella o intervallo di cui si desidera calcolare l\'asimmetria.' },
-            number2: { name: 'number2', detail: 'Numeri, riferimenti di cella o intervalli aggiuntivi di cui si desidera calcolare l\'asimmetria, fino a un massimo di 255.' },
+            number1: { name: 'num1', detail: 'Primo numero, riferimento di cella o intervallo di cui si desidera calcolare l\'asimmetria.' },
+            number2: { name: 'num2', detail: 'Numeri, riferimenti di cella o intervalli aggiuntivi di cui si desidera calcolare l\'asimmetria, fino a un massimo di 255.' },
         },
     },
     SLOPE: {
@@ -1366,13 +1366,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la pendenza della retta di regressione lineare.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/slope-function',
             },
         ],
         functionParameter: {
-            knownYs: { name: "known_y's", detail: 'Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: "known_x's", detail: 'Matrice o intervallo di dati indipendente.' },
+            knownYs: { name: 'y_note', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'x_note', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     SMALL: {
@@ -1385,7 +1385,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati numerici di cui si desidera determinare il k-esimo valore più piccolo.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati numerici di cui si desidera determinare il k-esimo valore più piccolo.' },
             k: { name: 'k', detail: 'Obbligatorio. Posizione del valore da restituire, partendo dal più piccolo, nella matrice o nell\'intervallo.' },
         },
     },
@@ -1400,8 +1400,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore che si desidera normalizzare.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
         },
     },
     STDEV_P: {
@@ -1414,8 +1414,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a una popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a una popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
         },
     },
     STDEV_S: {
@@ -1428,8 +1428,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a un campione di popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a un campione di popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
         },
     },
     STDEVA: {
@@ -1437,13 +1437,13 @@ const locale: typeof enUS = {
         abstract: 'Stima la deviazione standard in base a un campione, includendo numeri, testo e valori logici.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/stdeva-function',
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Primo argomento valore corrispondente a un campione di popolazione. In alternativa agli argomenti separati da virgole, è possibile usare una singola matrice o un riferimento a una matrice.' },
-            value2: { name: 'value2', detail: 'Argomenti valore da 2 a 254 corrispondenti a un campione di popolazione. In alternativa, è possibile usare una singola matrice o un riferimento a una matrice.' },
+            value1: { name: 'val1', detail: 'Primo argomento valore corrispondente a un campione di popolazione. In alternativa agli argomenti separati da virgole, è possibile usare una singola matrice o un riferimento a una matrice.' },
+            value2: { name: 'val2', detail: 'Argomenti valore da 2 a 254 corrispondenti a un campione di popolazione. In alternativa, è possibile usare una singola matrice o un riferimento a una matrice.' },
         },
     },
     STDEVPA: {
@@ -1456,8 +1456,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori corrispondenti a una popolazione. Anziché argomenti separati dal punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori corrispondenti a una popolazione. Anziché argomenti separati dal punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            value1: { name: 'val1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori corrispondenti a una popolazione. Anziché argomenti separati dal punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            value2: { name: 'val2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 valori corrispondenti a una popolazione. Anziché argomenti separati dal punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
         },
     },
     STEYX: {
@@ -1465,13 +1465,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'errore standard del valore y previsto per ogni valore x nella regressione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/steyx-function',
             },
         ],
         functionParameter: {
-            knownYs: { name: "known_y's", detail: 'Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: "known_x's", detail: 'Matrice o intervallo di dati indipendente.' },
+            knownYs: { name: 'y_note', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'x_note', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     T_DIST: {
@@ -1485,8 +1485,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore numerico in cui calcolare la distribuzione.' },
-            degFreedom: { name: 'degFreedom', detail: 'Obbligatorio. Intero che indica il numero di gradi di libertà.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.T.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Obbligatorio. Intero che indica il numero di gradi di libertà.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.T.N restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     T_DIST_2T: {
@@ -1494,13 +1494,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la probabilità per la distribuzione t di Student (a due code).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/t-dist-2t-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Valore numerico in corrispondenza del quale valutare la distribuzione.' },
-            degFreedom: { name: 'degFreedom', detail: 'Intero che indica il numero di gradi di libertà.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Intero che indica il numero di gradi di libertà.' },
         },
     },
     T_DIST_RT: {
@@ -1508,13 +1508,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la probabilità per la distribuzione t di Student (a una coda destra).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/t-dist-rt-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Valore numerico in corrispondenza del quale valutare la distribuzione.' },
-            degFreedom: { name: 'degFreedom', detail: 'Intero che indica il numero di gradi di libertà.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Intero che indica il numero di gradi di libertà.' },
         },
     },
     T_INV: {
@@ -1522,13 +1522,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della probabilità per la distribuzione t di Student.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/t-inv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Probabilità associata alla distribuzione t di Student.' },
-            degFreedom: { name: 'degFreedom', detail: 'Intero che indica il numero di gradi di libertà.' },
+            probability: { name: 'probabilità', detail: 'Probabilità associata alla distribuzione t di Student.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Intero che indica il numero di gradi di libertà.' },
         },
     },
     T_INV_2T: {
@@ -1536,13 +1536,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della probabilità per la distribuzione t di Student (a due code).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/t-inv-2t-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Probabilità associata alla distribuzione t di Student.' },
-            degFreedom: { name: 'degFreedom', detail: 'Intero che indica il numero di gradi di libertà.' },
+            probability: { name: 'probabilità', detail: 'Probabilità associata alla distribuzione t di Student.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Intero che indica il numero di gradi di libertà.' },
         },
     },
     T_TEST: {
@@ -1550,15 +1550,15 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la probabilità associata a un test t di Student.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/t-test-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Prima matrice o intervallo di dati.' },
-            array2: { name: 'array2', detail: 'Seconda matrice o intervallo di dati.' },
-            tails: { name: 'tails', detail: 'Specifica il numero di code della distribuzione. Se è 1, TEST.T usa la distribuzione a una coda; se è 2, quella a due code.' },
-            type: { name: 'type', detail: 'Tipo di test t da eseguire.' },
+            array1: { name: 'matrice1', detail: 'Prima matrice o intervallo di dati.' },
+            array2: { name: 'matrice2', detail: 'Seconda matrice o intervallo di dati.' },
+            tails: { name: 'coda', detail: 'Specifica il numero di code della distribuzione. Se è 1, TEST.T usa la distribuzione a una coda; se è 2, quella a due code.' },
+            type: { name: 'tipo', detail: 'Tipo di test t da eseguire.' },
         },
     },
     TREND: {
@@ -1571,10 +1571,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'known_y\'s', detail: 'Insieme dei valori y già noti nella relazione y = mx + b. Se la matrice y_note è in una singola colonna, ogni colonna di x_note verrà interpretata come una variabile distinta. Se la matrice y_note è in una singola riga, ogni riga di x_note verrà interpretata come una variabile distinta.' },
-            knownXs: { name: 'known_x\'s', detail: 'Insieme facoltativo di valori x che possono essere già noti dalla relazione y = mx + b La matrice x_note può comprendere uno o più insiemi di variabili. Se viene utilizzata una sola variabile, y_note e x_note potranno essere intervalli di forma qualsiasi, purché con dimensioni uguali. Se vengono utilizzate più variabili, y_note dovrà essere un vettore, ovvero un intervallo con altezza di una riga o larghezza di una colonna. Se x_note è omesso, verrà considerato uguale alla matrice {1;2;3;...} che ha le stesse dimensioni di y_note.' },
-            newXs: { name: 'new_x\'s', detail: 'Nuovi valori x per i quali TENDENZA restituirà i valori y corrispondenti. Analogamente a X_nota, Nuova_x deve includere una colonna (o una riga) per ciascuna variabile indipendente. Di conseguenza, se Y_nota è in una singola colonna, X_nota e Nuova_x dovrebbero avere lo stesso numero di colonne. Se Y_nota è in una singola riga, X_nota e Nuova_x dovrebbero avere lo stesso numero di righe. Se Nuova_x è omesso, verrà considerato uguale a X_nota. Se entrambi X_nota e Nuova_x sono omessi, verranno considerati uguali alla matrice {1;2;3;...} che ha le stesse dimensioni di Y_nota.' },
-            constb: { name: 'const', detail: 'Valore logico che specifica se la costante b deve essere uguale a 0. Se cost è VERO o è omesso, b verrà calcolata secondo la normale procedura. Se cost è FALSO, b verrà impostata a 0 e i valori m verranno corretti in modo che y = mx.' },
+            knownYs: { name: 'y_note', detail: 'Insieme dei valori y già noti nella relazione y = mx + b. Se la matrice y_note è in una singola colonna, ogni colonna di x_note verrà interpretata come una variabile distinta. Se la matrice y_note è in una singola riga, ogni riga di x_note verrà interpretata come una variabile distinta.' },
+            knownXs: { name: 'x_note', detail: 'Insieme facoltativo di valori x che possono essere già noti dalla relazione y = mx + b La matrice x_note può comprendere uno o più insiemi di variabili. Se viene utilizzata una sola variabile, y_note e x_note potranno essere intervalli di forma qualsiasi, purché con dimensioni uguali. Se vengono utilizzate più variabili, y_note dovrà essere un vettore, ovvero un intervallo con altezza di una riga o larghezza di una colonna. Se x_note è omesso, verrà considerato uguale alla matrice {1;2;3;...} che ha le stesse dimensioni di y_note.' },
+            newXs: { name: 'nuove_x', detail: 'Nuovi valori x per i quali TENDENZA restituirà i valori y corrispondenti. Analogamente a X_nota, Nuova_x deve includere una colonna (o una riga) per ciascuna variabile indipendente. Di conseguenza, se Y_nota è in una singola colonna, X_nota e Nuova_x dovrebbero avere lo stesso numero di colonne. Se Y_nota è in una singola riga, X_nota e Nuova_x dovrebbero avere lo stesso numero di righe. Se Nuova_x è omesso, verrà considerato uguale a X_nota. Se entrambi X_nota e Nuova_x sono omessi, verranno considerati uguali alla matrice {1;2;3;...} che ha le stesse dimensioni di Y_nota.' },
+            constb: { name: 'cost', detail: 'Valore logico che specifica se la costante b deve essere uguale a 0. Se cost è VERO o è omesso, b verrà calcolata secondo la normale procedura. Se cost è FALSO, b verrà impostata a 0 e i valori m verranno corretti in modo che y = mx.' },
         },
     },
     TRIMMEAN: {
@@ -1587,8 +1587,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di valori da troncare e di cui calcolare la media.' },
-            percent: { name: 'percent', detail: 'Obbligatorio. Numero frazionario di coordinate da escludere dal calcolo. Se ad esempio percento = 0,2, verranno esclusi 4 punti da un set di dati di 20 punti (20 x 0,2), ovvero 2 punti dalla parte superiore e 2 dalla parte inferiore del set.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di valori da troncare e di cui calcolare la media.' },
+            percent: { name: 'percento', detail: 'Obbligatorio. Numero frazionario di coordinate da escludere dal calcolo. Se ad esempio percento = 0,2, verranno esclusi 4 punti da un set di dati di 20 punti (20 x 0,2), ovvero 2 punti dalla parte superiore e 2 dalla parte inferiore del set.' },
         },
     },
     VAR_P: {
@@ -1601,8 +1601,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a una popolazione.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a una popolazione.' },
         },
     },
     VAR_S: {
@@ -1615,13 +1615,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a un campione di popolazione.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 2 a 254 argomenti numerici corrispondenti a un campione di popolazione.' },
         },
     },
     VARA: {
-        description: 'Stima la varianza sulla base di un campione.',
-        abstract: 'Stima la varianza sulla base di un campione.',
+        description: 'Restituisce una stima della varianza sulla base di un campione, inclusi valori logici e testo. Il testo e il valore FALSO vengono valutati come 0, il valore VERO come 1.',
+        abstract: 'Restituisce una stima della varianza sulla base di un campione, inclusi valori logici e testo.',
         links: [
             {
                 title: 'Istruzioni',
@@ -1629,13 +1629,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a un campione di popolazione.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a un campione di popolazione.' },
+            value1: { name: 'val1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a un campione di popolazione.' },
+            value2: { name: 'val2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a un campione di popolazione.' },
         },
     },
     VARPA: {
-        description: 'Restituisce la varianza sulla base dell\'intera popolazione.',
-        abstract: 'Restituisce la varianza sulla base dell\'intera popolazione.',
+        description: "Calcola la varianza sulla base dell'intera popolazione, inclusi valori logici e testo. Il testo e il valore FALSO vengono valutati come 0, il valore VERO come 1.",
+        abstract: "Calcola la varianza sulla base dell'intera popolazione, inclusi valori logici e testo.",
         links: [
             {
                 title: 'Istruzioni',
@@ -1643,8 +1643,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a una popolazione.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a una popolazione.' },
+            value1: { name: 'val1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a una popolazione.' },
+            value2: { name: 'val2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 argomenti di valori corrispondenti a una popolazione.' },
         },
     },
     WEIBULL_DIST: {
@@ -1658,9 +1658,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro per la distribuzione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro per la distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro per la distribuzione.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Determina la forma assunta dalla funzione.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Determina la forma assunta dalla funzione.' },
         },
     },
     Z_TEST: {
@@ -1673,7 +1673,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati in base al quale verificare x' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati in base al quale verificare x' },
             x: { name: 'x', detail: 'Obbligatorio. Valore da verificare.' },
             sigma: { name: 'sigma', detail: 'Opzionale. Deviazione standard della popolazione (nota). Se questo argomento viene omesso, verrà utilizzata la deviazione standard campione.' },
         },

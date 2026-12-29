@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回定期支付利息的債券的應計利息',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/accrint-function',
             },
         ],
@@ -42,7 +42,7 @@ const locale: typeof enUS = {
         abstract: '傳回在到期日支付利息的債券的應計利息',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/accrintm-function',
             },
         ],
@@ -59,7 +59,7 @@ const locale: typeof enUS = {
         abstract: '使用折舊係數傳回每個記帳期間的折舊值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/amordegrc-function',
             },
         ],
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         abstract: '傳回每個記帳期間的折舊值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/amorlinc-function',
             },
         ],
@@ -97,7 +97,7 @@ const locale: typeof enUS = {
         abstract: '傳回從票息期間開始到結算日之間的天數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/coupdaybs-function',
             },
         ],
@@ -113,7 +113,7 @@ const locale: typeof enUS = {
         abstract: '傳回包含結算日的票息期天數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/coupdays-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: '傳回從結算日到下一票息支付日之間的天數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/coupdaysnc-function',
             },
         ],
@@ -145,7 +145,7 @@ const locale: typeof enUS = {
         abstract: '傳回結算日之後的下一個票息支付日',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/coupncd-function',
             },
         ],
@@ -161,7 +161,7 @@ const locale: typeof enUS = {
         abstract: '傳回結算日與到期日之間可支付的票息數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/coupnum-function',
             },
         ],
@@ -177,7 +177,7 @@ const locale: typeof enUS = {
         abstract: '傳回結算日之前的上一票息支付日',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/couppcd-function',
             },
         ],
@@ -193,7 +193,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個付款期之間累積支付的利息',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cumipmt-function',
             },
         ],
@@ -211,7 +211,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個付款期之間為貸款累積支付的本金',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cumprinc-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: '使用固定餘額遞減法，傳回一筆資產在給定期間內的折舊值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/db-function',
             },
         ],
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
         abstract: '使用雙倍餘額遞減法或其他指定方法，傳回一筆資產在給定期間內的折舊值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ddb-function',
             },
         ],
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         abstract: '傳回債券的折現率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/disc-function',
             },
         ],
@@ -280,7 +280,7 @@ const locale: typeof enUS = {
         abstract: '將以分數表示的價格轉換為以小數表示的價格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dollarde-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: '將以小數表示的價格轉換為以分數表示的價格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dollarfr-function',
             },
         ],
@@ -308,7 +308,7 @@ const locale: typeof enUS = {
         abstract: '傳回定期支付利息的債券的每年期限',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/duration-function',
             },
         ],
@@ -326,7 +326,7 @@ const locale: typeof enUS = {
         abstract: '傳回年有效利率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/effect-function',
             },
         ],
@@ -340,7 +340,7 @@ const locale: typeof enUS = {
         abstract: '傳回一筆投資的未來值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fv-function',
             },
         ],
@@ -357,7 +357,7 @@ const locale: typeof enUS = {
         abstract: '傳回初始資金在套用一系列複利率之後的未來值。 使用 FVSCHEDULE 以變動或可調整的利率來計算投資的未來值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fvschedule-function',
             },
         ],
@@ -371,7 +371,7 @@ const locale: typeof enUS = {
         abstract: '傳回完整投資證券的利率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/intrate-function',
             },
         ],
@@ -388,7 +388,7 @@ const locale: typeof enUS = {
         abstract: '傳回一筆投資在給定期間內支付的利息',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ipmt-function',
             },
         ],
@@ -406,7 +406,7 @@ const locale: typeof enUS = {
         abstract: '傳回一系列現金流的內部報酬率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/irr-function',
             },
         ],
@@ -420,7 +420,7 @@ const locale: typeof enUS = {
         abstract: '計算特定投資期間內要支付的利息',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ispmt-function',
             },
         ],
@@ -436,7 +436,7 @@ const locale: typeof enUS = {
         abstract: '傳回假設面值為 $100 的有價證券的 Macauley 修正期限',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mduration-function',
             },
         ],
@@ -454,7 +454,7 @@ const locale: typeof enUS = {
         abstract: '傳回正和負現金流以不同利率進行計算的內部報酬率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mirr-function',
             },
         ],
@@ -469,7 +469,7 @@ const locale: typeof enUS = {
         abstract: '傳回年度的名目利率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/nominal-function',
             },
         ],
@@ -483,7 +483,7 @@ const locale: typeof enUS = {
         abstract: '傳回投資的期數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/nper-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: '傳回以一系列定期的現金流量和折現率計算的投資的淨現值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/npv-function',
             },
         ],
@@ -515,7 +515,7 @@ const locale: typeof enUS = {
         abstract: '傳回每張票面為 $100 且第一期為奇數的債券的現價',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oddfprice-function',
             },
         ],
@@ -536,7 +536,7 @@ const locale: typeof enUS = {
         abstract: '傳回第一期為奇數的債券的收益',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oddfyield-function',
             },
         ],
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         abstract: '傳回每張票面為 $100 且最後一期為奇數的債券的現價',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oddlprice-function',
             },
         ],
@@ -577,7 +577,7 @@ const locale: typeof enUS = {
         abstract: '傳回最後一期為奇數的債券的收益',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/oddlyield-function',
             },
         ],
@@ -597,7 +597,7 @@ const locale: typeof enUS = {
         abstract: '傳回投資到達指定值所需的期數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pduration-function',
             },
         ],
@@ -612,7 +612,7 @@ const locale: typeof enUS = {
         abstract: '傳回年金的定期支付金額',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pmt-function',
             },
         ],
@@ -629,7 +629,7 @@ const locale: typeof enUS = {
         abstract: '傳回一筆投資在給定期間內償還的本金',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ppmt-function',
             },
         ],
@@ -647,7 +647,7 @@ const locale: typeof enUS = {
         abstract: '傳回每張票面為 $100 且定期支付利息的債券的現價',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/price-function',
             },
         ],
@@ -666,7 +666,7 @@ const locale: typeof enUS = {
         abstract: '傳回每張票面為 $100 的已折現債券的現價',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pricedisc-function',
             },
         ],
@@ -683,7 +683,7 @@ const locale: typeof enUS = {
         abstract: '傳回每張票面為 $100 且在到期日支付利息的債券的現價',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pricemat-function',
             },
         ],
@@ -701,7 +701,7 @@ const locale: typeof enUS = {
         abstract: '傳回投資的現值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pv-function',
             },
         ],
@@ -718,7 +718,7 @@ const locale: typeof enUS = {
         abstract: '傳回年金的各期利率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rate-function',
             },
         ],
@@ -736,7 +736,7 @@ const locale: typeof enUS = {
         abstract: '傳回完全投資型債券在到期日收回的金額',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/received-function',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: '傳回某項投資成長的等效利率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rri-function',
             },
         ],
@@ -768,7 +768,7 @@ const locale: typeof enUS = {
         abstract: '傳回固定資產的每期線性折舊費',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sln-function',
             },
         ],
@@ -783,7 +783,7 @@ const locale: typeof enUS = {
         abstract: '傳回某項固定資產以年限總和折舊法計算的每期折舊金額',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/syd-function',
             },
         ],
@@ -799,7 +799,7 @@ const locale: typeof enUS = {
         abstract: '傳回國庫券的等價債券收益',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tbilleq-function',
             },
         ],
@@ -814,7 +814,7 @@ const locale: typeof enUS = {
         abstract: '傳回面額 $100 的國庫券的價格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tbillprice-function',
             },
         ],
@@ -829,7 +829,7 @@ const locale: typeof enUS = {
         abstract: '傳回國庫券的收益率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tbillyield-function',
             },
         ],
@@ -844,7 +844,7 @@ const locale: typeof enUS = {
         abstract: '使用餘額遞減法，傳回一筆資產在給定期間或部分期間內的折舊值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/vdb-function',
             },
         ],
@@ -863,7 +863,7 @@ const locale: typeof enUS = {
         abstract: '傳回一組現金流的內部報酬率，這些現金流不一定會定期發生',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/xirr-function',
             },
         ],
@@ -878,7 +878,7 @@ const locale: typeof enUS = {
         abstract: '傳回一組現金流的淨現值，這些現金流不一定會定期發生',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/xnpv-function',
             },
         ],
@@ -892,7 +892,7 @@ const locale: typeof enUS = {
         description: '傳回定期支付利息的債券的收益',
         abstract: '傳回定期支付利息的債券的收益',
         links: [{
-            title: '教導',
+            title: '教學',
             url: 'https://support.microsoft.com/zh-tw/excel/functions/yield-function',
         }],
         functionParameter: {
@@ -910,7 +910,7 @@ const locale: typeof enUS = {
         abstract: '傳回已折現債券的年收益；例如，短期國庫券',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/yielddisc-function',
             },
         ],
@@ -927,7 +927,7 @@ const locale: typeof enUS = {
         abstract: '傳回在到期日支付利息的債券的年收益',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/yieldmat-function',
             },
         ],

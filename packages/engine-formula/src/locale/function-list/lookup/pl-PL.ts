@@ -44,7 +44,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Wymagane. Odwołanie do komórki lub zakresu komórek i może odwoływać się do wielu obszarów. Jeśli chcesz określić kilka odwołań jako jeden argument, musisz dołączyć dodatkowe zestawy nawiasów, aby program Microsoft Excel nie interpretował przecinka jako separatora pola. Zobacz poniższy przykład.' },
+            reference: { name: 'odwołanie', detail: 'Wymagane. Odwołanie do komórki lub zakresu komórek i może odwoływać się do wielu obszarów. Jeśli chcesz określić kilka odwołań jako jeden argument, musisz dołączyć dodatkowe zestawy nawiasów, aby program Microsoft Excel nie interpretował przecinka jako separatora pola. Zobacz poniższy przykład.' },
         },
     },
     CHOOSE: {
@@ -57,9 +57,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            indexNum: { name: 'index_num', detail: 'Określa, który argument wartości zostanie wybrany. index_num musi być liczbą od 1 do 254 albo formułą lub odwołaniem do komórki zawierającej taką liczbę.\nJeśli index_num wynosi 1, CHOOSE zwraca value1; jeśli 2, zwraca value2 itd.\nJeśli index_num jest mniejsze niż 1 lub większe niż numer ostatniej wartości na liście, CHOOSE zwraca błąd #VALUE!.\nJeśli index_num jest ułamkiem, przed użyciem zostaje obcięty do najniższej liczby całkowitej.' },
-            value1: { name: 'value1', detail: 'CHOOSE wybiera wartość lub działanie do wykonania na podstawie index_num. Argumentami mogą być liczby, odwołania do komórek, nazwy zdefiniowane, formuły, funkcje lub tekst.' },
-            value2: { name: 'value2', detail: 'Od 1 do 254 argumentów wartości.' },
+            indexNum: { name: 'nr_arg', detail: 'Określa, który argument wartości zostanie wybrany. index_num musi być liczbą od 1 do 254 albo formułą lub odwołaniem do komórki zawierającej taką liczbę.\nJeśli index_num wynosi 1, CHOOSE zwraca value1; jeśli 2, zwraca value2 itd.\nJeśli index_num jest mniejsze niż 1 lub większe niż numer ostatniej wartości na liście, CHOOSE zwraca błąd #VALUE!.\nJeśli index_num jest ułamkiem, przed użyciem zostaje obcięty do najniższej liczby całkowitej.' },
+            value1: { name: 'wartość1', detail: 'CHOOSE wybiera wartość lub działanie do wykonania na podstawie index_num. Argumentami mogą być liczby, odwołania do komórek, nazwy zdefiniowane, formuły, funkcje lub tekst.' },
+            value2: { name: 'wartość2', detail: 'Od 1 do 254 argumentów wartości.' },
         },
     },
     CHOOSECOLS: {
@@ -72,9 +72,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica zawierająca kolumny, które mają zostać zwrócone w nowej tablicy. Argument wymagany.' },
-            colNum1: { name: 'col_num1', detail: 'Pierwsza kolumna do zwrócenia. Argument wymagany.' },
-            colNum2: { name: 'col_num2', detail: 'Dodatkowe kolumny do zwrócenia. Argument opcjonalny.' },
+            array: { name: 'tablica', detail: 'Tablica zawierająca kolumny, które mają zostać zwrócone w nowej tablicy. Argument wymagany.' },
+            colNum1: { name: 'nr_kolumny1', detail: 'Pierwsza kolumna do zwrócenia. Argument wymagany.' },
+            colNum2: { name: 'nr_kolumny2', detail: 'Dodatkowe kolumny do zwrócenia. Argument opcjonalny.' },
         },
     },
     CHOOSEROWS: {
@@ -87,9 +87,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica zawierająca kolumny, które mają zostać zwrócone w nowej tablicy. Argument wymagany.' },
-            rowNum1: { name: 'row_num1', detail: 'Numer pierwszego wiersza, który ma zostać zwrócony. Argument wymagany.' },
-            rowNum2: { name: 'row_num2', detail: 'Dodatkowe numery wierszy do zwrócenia. Argument opcjonalny.' },
+            array: { name: 'tablica', detail: 'Tablica zawierająca kolumny, które mają zostać zwrócone w nowej tablicy. Argument wymagany.' },
+            rowNum1: { name: 'nr_wiersza1', detail: 'Numer pierwszego wiersza, który ma zostać zwrócony. Argument wymagany.' },
+            rowNum2: { name: 'nr_wiersza2', detail: 'Dodatkowe numery wierszy do zwrócenia. Argument opcjonalny.' },
         },
     },
     COLUMN: {
@@ -102,7 +102,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Komórka lub zakres komórek, dla których chcesz zwrócić numer kolumny.' },
+            reference: { name: 'odwołanie', detail: 'Komórka lub zakres komórek, dla których chcesz zwrócić numer kolumny.' },
         },
     },
     COLUMNS: {
@@ -115,7 +115,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica lub formuła tablicowa albo odwołanie do zakresu komórek, dla którego ma zostać wybrana liczba kolumn.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica lub formuła tablicowa albo odwołanie do zakresu komórek, dla którego ma zostać wybrana liczba kolumn.' },
         },
     },
     DROP: {
@@ -128,9 +128,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica, z której mają być upuszczanie wierszy lub kolumn.' },
-            rows: { name: 'rows', detail: 'Liczba wierszy do upuszczenia. Wartość ujemna powoduje przeniesienie z końca tablicy.' },
-            columns: { name: 'columns', detail: 'Liczba kolumn do wykluczenia. Wartość ujemna powoduje przeniesienie z końca tablicy.' },
+            array: { name: 'tablica', detail: 'Tablica, z której mają być upuszczanie wierszy lub kolumn.' },
+            rows: { name: 'wiersze', detail: 'Liczba wierszy do upuszczenia. Wartość ujemna powoduje przeniesienie z końca tablicy.' },
+            columns: { name: 'kolumny', detail: 'Liczba kolumn do wykluczenia. Wartość ujemna powoduje przeniesienie z końca tablicy.' },
         },
     },
     EXPAND: {
@@ -143,10 +143,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica do rozwinięcia.' },
-            rows: { name: 'rows', detail: 'Liczba wierszy w rozwiniętej tablicy. Jeśli go brakuje, wiersze nie zostaną rozwinięte.' },
-            columns: { name: 'columns', detail: 'Liczba kolumn w rozwiniętej tablicy. Jeśli go brakuje, kolumny nie zostaną rozwinięte.' },
-            padWith: { name: 'pad_with', detail: 'Wartość, za pomocą której ma zostać dopełnienie. Wartość domyślna to #N/D.' },
+            array: { name: 'tablica', detail: 'Tablica do rozwinięcia.' },
+            rows: { name: 'wiersze', detail: 'Liczba wierszy w rozwiniętej tablicy. Jeśli go brakuje, wiersze nie zostaną rozwinięte.' },
+            columns: { name: 'kolumny', detail: 'Liczba kolumn w rozwiniętej tablicy. Jeśli go brakuje, kolumny nie zostaną rozwinięte.' },
+            padWith: { name: 'wartość_do_dopełniania', detail: 'Wartość, za pomocą której ma zostać dopełnienie. Wartość domyślna to #N/D.' },
         },
     },
     FILTER: {
@@ -159,9 +159,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica lub zakres do sortowania' },
-            include: { name: 'include', detail: 'Tablicę logiczną, której wysokość lub szerokość jest taka sama jak tablicy' },
-            ifEmpty: { name: 'if_empty', detail: 'Wartość zwracana, jeśli wszystkie wartości w załączonej tablicy są puste (filtr nic nie zwróci)' },
+            array: { name: 'tablica', detail: 'Tablica lub zakres do sortowania' },
+            include: { name: 'uwzględnienie', detail: 'Tablicę logiczną, której wysokość lub szerokość jest taka sama jak tablicy' },
+            ifEmpty: { name: 'jeśli_puste', detail: 'Wartość zwracana, jeśli wszystkie wartości w załączonej tablicy są puste (filtr nic nie zwróci)' },
         },
     },
     FORMULATEXT: {
@@ -174,7 +174,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Wymagane. Odwołanie do komórki lub zakresu komórek.' },
+            reference: { name: 'odwołanie', detail: 'Wymagane. Odwołanie do komórki lub zakresu komórek.' },
         },
     },
     GETPIVOTDATA: {
@@ -187,10 +187,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dataField: { name: 'dataField', detail: 'Nazwa pola tabeli przestawnej zawierającego dane, które chcesz pobrać. Nazwa musi być ujęta w cudzysłów. Przykład: =WEŹDANETABELI("Sprzedaż";A3). W tym miejscu "Sprzedaż" jest polem Wartości, które chcemy pobrać. Ponieważ nie określono żadnego innego pola, funkcja WEŹDANETABELI zwraca całkowitą kwotę sprzedaży.' },
-            pivotTable: { name: 'pivotTable', detail: 'Odwołanie do dowolnej komórki, zakresu komórek lub nazwanego zakresu komórek w tabeli przestawnej. Te informacje służą do określenia, która tabela przestawna zawiera dane do pobrania. Przykład: =WEŹDANETABELI("Sprzedaż";A3). W tym miejscu komórka A3 jest odwołaniem wewnątrz tabeli przestawnej i informuje formułę, której tabeli przestawnej użyć.' },
-            field1: { name: 'field1', detail: 'Od 1 do 126 par nazw pól i nazw elementów, które opisują dane do pobrania. Pary mogą mieć dowolną kolejność. Nazwy pól oraz nazwy elementów innych niż daty i liczby muszą być ujęte w cudzysłów. Przykład: =WEŹDANETABELI("Sprzedaż";A3;"Miesiąc";"Mar"). W tym miejscu pole to "Miesiąc", a elementem jest "Mar". Aby określić wiele elementów dla pola, ujmij je w nawiasy klamrowe (na przykład: {"Mar", "Kwi"}). W przypadku tabel przestawnych OLAP elementy mogą zawierać nazwę źródłową wymiaru, a także nazwę źródłową elementu. Para pola i elementu w przypadku tabeli przestawnej OLAP może wyglądać następująco: "[Produkt]";"[Produkt].[Wszystkie Produkty].[Artykuły spożywcze].[Pieczywo]"' },
-            item1: { name: 'item1', detail: 'Od 1 do 126 par nazw pól i nazw elementów, które opisują dane do pobrania. Pary mogą mieć dowolną kolejność. Nazwy pól oraz nazwy elementów innych niż daty i liczby muszą być ujęte w cudzysłów. Przykład: =WEŹDANETABELI("Sprzedaż";A3;"Miesiąc";"Mar"). W tym miejscu pole to "Miesiąc", a elementem jest "Mar". Aby określić wiele elementów dla pola, ujmij je w nawiasy klamrowe (na przykład: {"Mar", "Kwi"}). W przypadku tabel przestawnych OLAP elementy mogą zawierać nazwę źródłową wymiaru, a także nazwę źródłową elementu. Para pola i elementu w przypadku tabeli przestawnej OLAP może wyglądać następująco: "[Produkt]";"[Produkt].[Wszystkie Produkty].[Artykuły spożywcze].[Pieczywo]"' },
+            dataField: { name: 'pole_danych', detail: 'Nazwa pola tabeli przestawnej zawierającego dane, które chcesz pobrać. Nazwa musi być ujęta w cudzysłów. Przykład: =WEŹDANETABELI("Sprzedaż";A3). W tym miejscu "Sprzedaż" jest polem Wartości, które chcemy pobrać. Ponieważ nie określono żadnego innego pola, funkcja WEŹDANETABELI zwraca całkowitą kwotę sprzedaży.' },
+            pivotTable: { name: 'tabela_przestawna', detail: 'Odwołanie do dowolnej komórki, zakresu komórek lub nazwanego zakresu komórek w tabeli przestawnej. Te informacje służą do określenia, która tabela przestawna zawiera dane do pobrania. Przykład: =WEŹDANETABELI("Sprzedaż";A3). W tym miejscu komórka A3 jest odwołaniem wewnątrz tabeli przestawnej i informuje formułę, której tabeli przestawnej użyć.' },
+            field1: { name: 'pole1', detail: 'Od 1 do 126 par nazw pól i nazw elementów, które opisują dane do pobrania. Pary mogą mieć dowolną kolejność. Nazwy pól oraz nazwy elementów innych niż daty i liczby muszą być ujęte w cudzysłów. Przykład: =WEŹDANETABELI("Sprzedaż";A3;"Miesiąc";"Mar"). W tym miejscu pole to "Miesiąc", a elementem jest "Mar". Aby określić wiele elementów dla pola, ujmij je w nawiasy klamrowe (na przykład: {"Mar", "Kwi"}). W przypadku tabel przestawnych OLAP elementy mogą zawierać nazwę źródłową wymiaru, a także nazwę źródłową elementu. Para pola i elementu w przypadku tabeli przestawnej OLAP może wyglądać następująco: "[Produkt]";"[Produkt].[Wszystkie Produkty].[Artykuły spożywcze].[Pieczywo]"' },
+            item1: { name: 'element1', detail: 'Od 1 do 126 par nazw pól i nazw elementów, które opisują dane do pobrania. Pary mogą mieć dowolną kolejność. Nazwy pól oraz nazwy elementów innych niż daty i liczby muszą być ujęte w cudzysłów. Przykład: =WEŹDANETABELI("Sprzedaż";A3;"Miesiąc";"Mar"). W tym miejscu pole to "Miesiąc", a elementem jest "Mar". Aby określić wiele elementów dla pola, ujmij je w nawiasy klamrowe (na przykład: {"Mar", "Kwi"}). W przypadku tabel przestawnych OLAP elementy mogą zawierać nazwę źródłową wymiaru, a także nazwę źródłową elementu. Para pola i elementu w przypadku tabeli przestawnej OLAP może wyglądać następująco: "[Produkt]";"[Produkt].[Wszystkie Produkty].[Artykuły spożywcze].[Pieczywo]"' },
         },
     },
     HLOOKUP: {
@@ -203,10 +203,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Wymagane. Wartość, którą należy znaleźć w pierwszym wierszu tabeli. Szukana_wartość może być wartością, odwołaniem lub ciągiem tekstowym.' },
-            tableArray: { name: 'table_array', detail: 'Wymagane. Tabela zawierająca informacje, w której są poszukiwane dane. Należy używać odwołania do zakresu lub nazwy zakresu. Wartości w pierwszym wierszu tablicy określonej przez argument tabela_tablica mogą być tekstem, liczbami lub wartościami logicznymi. Jeśli argument przeszukiwany_zakres ma wartość PRAWDA, wartości w pierwszym wierszu tablicy określonej przez argument tabela_tablica muszą być umieszczone w kolejności rosnącej: ...-2, -1, 0, 1, 2,... , A-Z, FAŁSZ, PRAWDA; w przeciwnym przypadku funkcja WYSZUKAJ.POZIOMO może nie podać poprawnej wartości. Jeśli argument przeszukiwany_zakres ma wartość FAŁSZ, nie ma potrzeby sortowania argumentu tabela_tablica. Teksty pisane dużymi i małymi literami są równoważne. Wartości są sortowane w kolejności rosnącej, od lewej do prawej. Aby uzyskać więcej informacji, zobacz Sortowanie danych w zakresie lub tabeli .' },
-            rowIndexNum: { name: 'row_index_num', detail: 'Wymagane. Numer wiersza w table_array, z którego zostanie zwrócona zgodna wartość. Row_index_num 1 zwraca wartość pierwszego wiersza w table_array, row_index_num 2 zwraca drugą wartość wiersza w table_array itd. Jeśli row_index_num jest mniejsza niż 1, funkcja WYSZUKAJ.POZIOMO zwraca #VALUE! wartość błędu; jeśli row_index_num jest większa niż liczba wierszy na table_array, funkcja WYSZUKAJ.POZIOMO zwraca #REF! wartość błędu #ADR!.' },
-            rangeLookup: { name: 'range_lookup', detail: 'Opcjonalne. Wartość logiczna określająca, czy funkcja WYSZUKAJ.POZIOMO ma znaleźć dokładne czy przybliżone dopasowanie. Jeśli tą wartością jest PRAWDA bądź argument został pominięty, zwracane jest przybliżone dopasowanie. Innymi słowy, jeśli nie zostanie znalezione dokładne dopasowanie, zwracana jest następna największa wartość, która jest mniejsza niż argument szukana_wartość. Jeśli tą wartością jest FAŁSZ, funkcja WYSZUKAJ.POZIOMO wyszuka dokładne dopasowanie. Jeśli nie zostanie znalezione, zwracana jest wartość błędu #N/D!.' },
+            lookupValue: { name: 'szukana_wartość', detail: 'Wymagane. Wartość, którą należy znaleźć w pierwszym wierszu tabeli. Szukana_wartość może być wartością, odwołaniem lub ciągiem tekstowym.' },
+            tableArray: { name: 'tablica', detail: 'Wymagane. Tabela zawierająca informacje, w której są poszukiwane dane. Należy używać odwołania do zakresu lub nazwy zakresu. Wartości w pierwszym wierszu tablicy określonej przez argument tabela_tablica mogą być tekstem, liczbami lub wartościami logicznymi. Jeśli argument przeszukiwany_zakres ma wartość PRAWDA, wartości w pierwszym wierszu tablicy określonej przez argument tabela_tablica muszą być umieszczone w kolejności rosnącej: ...-2, -1, 0, 1, 2,... , A-Z, FAŁSZ, PRAWDA; w przeciwnym przypadku funkcja WYSZUKAJ.POZIOMO może nie podać poprawnej wartości. Jeśli argument przeszukiwany_zakres ma wartość FAŁSZ, nie ma potrzeby sortowania argumentu tabela_tablica. Teksty pisane dużymi i małymi literami są równoważne. Wartości są sortowane w kolejności rosnącej, od lewej do prawej. Aby uzyskać więcej informacji, zobacz Sortowanie danych w zakresie lub tabeli .' },
+            rowIndexNum: { name: 'nr_wiersza', detail: 'Wymagane. Numer wiersza w table_array, z którego zostanie zwrócona zgodna wartość. Row_index_num 1 zwraca wartość pierwszego wiersza w table_array, row_index_num 2 zwraca drugą wartość wiersza w table_array itd. Jeśli row_index_num jest mniejsza niż 1, funkcja WYSZUKAJ.POZIOMO zwraca #VALUE! wartość błędu; jeśli row_index_num jest większa niż liczba wierszy na table_array, funkcja WYSZUKAJ.POZIOMO zwraca #REF! wartość błędu #ADR!.' },
+            rangeLookup: { name: 'wiersz', detail: 'Opcjonalne. Wartość logiczna określająca, czy funkcja WYSZUKAJ.POZIOMO ma znaleźć dokładne czy przybliżone dopasowanie. Jeśli tą wartością jest PRAWDA bądź argument został pominięty, zwracane jest przybliżone dopasowanie. Innymi słowy, jeśli nie zostanie znalezione dokładne dopasowanie, zwracana jest następna największa wartość, która jest mniejsza niż argument szukana_wartość. Jeśli tą wartością jest FAŁSZ, funkcja WYSZUKAJ.POZIOMO wyszuka dokładne dopasowanie. Jeśli nie zostanie znalezione, zwracana jest wartość błędu #N/D!.' },
         },
     },
     HSTACK: {
@@ -219,8 +219,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Tablice do dołączenia.' },
-            array2: { name: 'array', detail: 'Tablice do dołączenia.' },
+            array1: { name: 'tablica', detail: 'Tablice do dołączenia.' },
+            array2: { name: 'tablica', detail: 'Tablice do dołączenia.' },
         },
     },
     HYPERLINK: {
@@ -228,12 +228,12 @@ const locale: typeof enUS = {
         abstract: 'Tworzy hiperłącze w komórce.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3093313?hl=pl',
             },
         ],
         functionParameter: {
-            url: { name: 'url', detail: 'Pełny adres URL miejsca docelowego łącza w cudzysłowie albo odwołanie do komórki zawierającej taki adres URL. Dozwolone są tylko określone typy łączy: http://, https://, mailto:, aim:, ftp://, gopher://, telnet:// i news://. Jeśli podano inny protokół, link_label będzie wyświetlany w komórce bez hiperłącza. Jeśli nie podano protokołu, zakłada się http:// i dodaje go przed url.' },
+            url: { name: 'adres_url', detail: 'Pełny adres URL miejsca docelowego łącza w cudzysłowie albo odwołanie do komórki zawierającej taki adres URL. Dozwolone są tylko określone typy łączy: http://, https://, mailto:, aim:, ftp://, gopher://, telnet:// i news://. Jeśli podano inny protokół, link_label będzie wyświetlany w komórce bez hiperłącza. Jeśli nie podano protokołu, zakłada się http:// i dodaje go przed url.' },
             linkLabel: { name: 'link_label', detail: '[ OPCJONALNE — domyślnie url ] — Tekst wyświetlany w komórce jako łącze, ujęty w cudzysłów, albo odwołanie do komórki zawierającej taki tekst. Jeśli link_label odwołuje się do pustej komórki, url zostanie wyświetlony jako łącze, jeśli jest prawidłowy, w przeciwnym razie jako zwykły tekst. Jeśli link_label jest pustym ciągiem (""), komórka będzie wyglądała na pustą, ale łącze nadal będzie dostępne.' },
         },
     },
@@ -247,11 +247,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            source: { name: 'source', detail: 'Ścieżka URL pliku obrazu używająca protokołu „https”.' },
-            altText: { name: 'alt_text', detail: 'Tekst alternatywny opisujący obraz na potrzeby dostępności.' },
-            sizing: { name: 'sizing', detail: 'Określa wymiary obrazu.' },
-            height: { name: 'height', detail: 'Niestandardowa wysokość obrazu w pikselach.' },
-            width: { name: 'width', detail: 'Niestandardowa szerokość obrazu w pikselach.' },
+            source: { name: 'źródło', detail: 'Ścieżka URL pliku obrazu używająca protokołu „https”.' },
+            altText: { name: 'tekst_alternatywny', detail: 'Tekst alternatywny opisujący obraz na potrzeby dostępności.' },
+            sizing: { name: 'wymiary', detail: 'Określa wymiary obrazu.' },
+            height: { name: 'wysokość', detail: 'Niestandardowa wysokość obrazu w pikselach.' },
+            width: { name: 'szerokość', detail: 'Niestandardowa szerokość obrazu w pikselach.' },
         },
     },
     INDEX: {
@@ -259,15 +259,15 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość elementu w tabeli lub tablicy, wybranego przez indeksy numerów kolumn i wierszy.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/index-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Odwołanie do co najmniej jednego zakresu komórek.' },
-            rowNum: { name: 'row_num', detail: 'Numer wiersza w reference, z którego ma zostać zwrócone odwołanie.' },
-            columnNum: { name: 'column_num', detail: 'Numer kolumny w reference, z której ma zostać zwrócone odwołanie.' },
-            areaNum: { name: 'area_num', detail: 'Wybiera zakres w reference, z którego ma zostać zwrócone przecięcie row_num i column_num.' },
+            reference: { name: 'odwołanie', detail: 'Odwołanie do co najmniej jednego zakresu komórek.' },
+            rowNum: { name: 'nr_wiersza', detail: 'Numer wiersza w reference, z którego ma zostać zwrócone odwołanie.' },
+            columnNum: { name: 'nr_kolumny', detail: 'Numer kolumny w reference, z której ma zostać zwrócone odwołanie.' },
+            areaNum: { name: 'nr_obszaru', detail: 'Wybiera zakres w reference, z którego ma zostać zwrócone przecięcie row_num i column_num.' },
         },
     },
     INDIRECT: {
@@ -275,12 +275,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca odwołanie wyznaczone przez ciąg tekstowy. Odwołania są obliczane natychmiast, aby wyświetlić ich zawartość. Należy skorzystać z funkcji ADR.POŚR, aby zmienić odwołanie do komórki w formule bez zmieniania samej formuły.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/indirect-function',
             },
         ],
         functionParameter: {
-            refText: { name: 'ref_text', detail: 'Wymagane. Odwołanie do komórki zawierającej odwołanie w stylu A1, odwołanie w stylu R1C1, nazwę zdefiniowaną jako odwołanie lub odwołanie do komórki jako ciąg tekstowy. Jeśli argument adres_tekst nie jest prawidłowym odwołaniem do komórki, funkcja ADR.POŚR zwraca błąd #ADR! wartość błędu #ADR!. Jeśli ref_text odwołuje się do innego skoroszytu (odwołanie zewnętrzne), drugi skoroszyt musi być otwarty. Jeśli skoroszyt źródłowy nie jest otwarty, funkcja ADR.POŚR zwraca błąd #ADR! wartość błędu #ADR!. Uwaga Odwołania zewnętrzne nie są obsługiwane w aplikacji internetowej Excel. Jeśli argument adres_tekst odwołuje się do zakresu komórek poza limitem 1 048 576 wierszy lub limitem 16 384 kolumn (XFD), funkcja ADR.POŚR zwraca błąd #ADR! #ZABLOKOWANE!.' },
+            refText: { name: 'adres_tekst', detail: 'Wymagane. Odwołanie do komórki zawierającej odwołanie w stylu A1, odwołanie w stylu R1C1, nazwę zdefiniowaną jako odwołanie lub odwołanie do komórki jako ciąg tekstowy. Jeśli argument adres_tekst nie jest prawidłowym odwołaniem do komórki, funkcja ADR.POŚR zwraca błąd #ADR! wartość błędu #ADR!. Jeśli ref_text odwołuje się do innego skoroszytu (odwołanie zewnętrzne), drugi skoroszyt musi być otwarty. Jeśli skoroszyt źródłowy nie jest otwarty, funkcja ADR.POŚR zwraca błąd #ADR! wartość błędu #ADR!. Uwaga Odwołania zewnętrzne nie są obsługiwane w aplikacji internetowej Excel. Jeśli argument adres_tekst odwołuje się do zakresu komórek poza limitem 1 048 576 wierszy lub limitem 16 384 kolumn (XFD), funkcja ADR.POŚR zwraca błąd #ADR! #ZABLOKOWANE!.' },
             a1: { name: 'a1', detail: 'Opcjonalne. Wartość logiczna określająca, jaki typ odwołania znajduje się w komórce adres_tekst. Jeśli wartością argumentu a1 jest PRAWDA lub jest on pominięty, argument adres_tekst jest interpretowany jako odwołanie typu A1. Jeśli wartością argumentu a1 jest FAŁSZ, argument adres_tekst jest interpretowany jako odwołanie typu W1K1.' },
         },
     },
@@ -294,9 +294,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Wartość wyszukiwana przez LOOKUP w pierwszym wektorze. lookup_value może być liczbą, tekstem, wartością logiczną, nazwą lub odwołaniem wskazującym wartość.' },
+            lookupValue: { name: 'szukana_wartość', detail: 'Wartość wyszukiwana przez LOOKUP w pierwszym wektorze. lookup_value może być liczbą, tekstem, wartością logiczną, nazwą lub odwołaniem wskazującym wartość.' },
             lookupVectorOrArray: { name: 'lookup_vectorOrArray', detail: 'Zakres zawierający tylko jeden wiersz albo jedną kolumnę.' },
-            resultVector: { name: 'result_vector', detail: 'Zakres zawierający tylko jeden wiersz albo jedną kolumnę. result_vector musi mieć taki sam rozmiar jak lookup_vector.' },
+            resultVector: { name: 'wektor_wynikowy', detail: 'Zakres zawierający tylko jeden wiersz albo jedną kolumnę. result_vector musi mieć taki sam rozmiar jak lookup_vector.' },
         },
     },
     MATCH: {
@@ -309,9 +309,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Wartość, którą chcesz dopasować w lookup_array.' },
-            lookupArray: { name: 'lookup_array', detail: 'Przeszukiwany zakres komórek.' },
-            matchType: { name: 'match_type', detail: 'Liczba -1, 0 lub 1 określająca sposób dopasowywania wartości lookup_value (1: największa wartość <= lookup_value w kolejności rosnącej; 0: dokładne dopasowanie; -1: najmniejsza wartość >= lookup_value w kolejności malejącej).' },
+            lookupValue: { name: 'szukana_wartość', detail: 'Wartość, którą chcesz dopasować w lookup_array.' },
+            lookupArray: { name: 'przeszukiwana_tab', detail: 'Przeszukiwany zakres komórek.' },
+            matchType: { name: 'typ_porównania', detail: 'Liczba -1, 0 lub 1 określająca sposób dopasowywania wartości lookup_value (1: największa wartość <= lookup_value w kolejności rosnącej; 0: dokładne dopasowanie; -1: najmniejsza wartość >= lookup_value w kolejności malejącej).' },
         },
     },
     OFFSET: {
@@ -324,11 +324,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Wymagane. Odwołanie, od którego wyznacza się przesunięcie. Odwołanie musi określać komórkę lub zakres sąsiadujących komórek. W przeciwnym wypadku funkcja PRZESUNIĘCIE zwróci wartość błędu #ARG!.' },
-            rows: { name: 'rows', detail: 'Wymagane. Liczba wierszy w górę lub w dół, o które należy przesunąć lewą górną komórkę. Podanie wartości 5 jako argumentu wiersze oznacza, że lewa górna komórka odwołania jest pięć wierszy poniżej odwołania określonego przez argument odwołanie. Argument wiersze może być dodatni (co oznacza przesunięcie w dół) lub ujemny (co oznacza przesunięcie w górę).' },
-            cols: { name: 'columns', detail: 'Wymagane. Liczba kolumn w lewo lub w prawo, o które należy przesunąć lewą górną komórkę wynikową. Podanie wartości 5 jako argumentu kolumny oznacza, że lewa górna komórka odwołania jest pięć kolumn na prawo od odwołania określonego przez argument odwołanie. Argument kolumny może być dodatni (co oznacza przesunięcie w prawo) lub ujemny (co oznacza przesunięcie w lewo).' },
-            height: { name: 'height', detail: 'Opcjonalne. Wysokość, jako liczba wierszy, którą ma mieć zwracane odwołanie. Wysokość musi być liczbą dodatnią.' },
-            width: { name: 'width', detail: 'Opcjonalne. Szerokość, jako liczba kolumn, którą ma mieć zwracane odwołanie. Szerokość musi być liczbą dodatnią.' },
+            reference: { name: 'odwołanie', detail: 'Wymagane. Odwołanie, od którego wyznacza się przesunięcie. Odwołanie musi określać komórkę lub zakres sąsiadujących komórek. W przeciwnym wypadku funkcja PRZESUNIĘCIE zwróci wartość błędu #ARG!.' },
+            rows: { name: 'wiersze', detail: 'Wymagane. Liczba wierszy w górę lub w dół, o które należy przesunąć lewą górną komórkę. Podanie wartości 5 jako argumentu wiersze oznacza, że lewa górna komórka odwołania jest pięć wierszy poniżej odwołania określonego przez argument odwołanie. Argument wiersze może być dodatni (co oznacza przesunięcie w dół) lub ujemny (co oznacza przesunięcie w górę).' },
+            cols: { name: 'kolumny', detail: 'Wymagane. Liczba kolumn w lewo lub w prawo, o które należy przesunąć lewą górną komórkę wynikową. Podanie wartości 5 jako argumentu kolumny oznacza, że lewa górna komórka odwołania jest pięć kolumn na prawo od odwołania określonego przez argument odwołanie. Argument kolumny może być dodatni (co oznacza przesunięcie w prawo) lub ujemny (co oznacza przesunięcie w lewo).' },
+            height: { name: 'wysokość', detail: 'Opcjonalne. Wysokość, jako liczba wierszy, którą ma mieć zwracane odwołanie. Wysokość musi być liczbą dodatnią.' },
+            width: { name: 'szerokość', detail: 'Opcjonalne. Szerokość, jako liczba kolumn, którą ma mieć zwracane odwołanie. Szerokość musi być liczbą dodatnią.' },
         },
     },
     ROW: {
@@ -341,7 +341,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Opcjonalne. Komórka lub zakres komórek, dla których ma zostać określony numer wiersza. Jeśli argument odwołanie zostanie pominięty, przyjmuje się, że jest to odwołanie do komórki, w której pojawia się funkcja WIERSZ. Jeśli argument odwołanie jest zakresem komórek i jeśli argument WIERSZ jest wprowadzany jako tablica pionowa, funkcja WIERSZ zwraca numery wierszy odwołania jako tablicę pionową. Odwołanie nie może odnosić się do wielu obszarów.' },
+            reference: { name: 'odwołanie', detail: 'Opcjonalne. Komórka lub zakres komórek, dla których ma zostać określony numer wiersza. Jeśli argument odwołanie zostanie pominięty, przyjmuje się, że jest to odwołanie do komórki, w której pojawia się funkcja WIERSZ. Jeśli argument odwołanie jest zakresem komórek i jeśli argument WIERSZ jest wprowadzany jako tablica pionowa, funkcja WIERSZ zwraca numery wierszy odwołania jako tablicę pionową. Odwołanie nie może odnosić się do wielu obszarów.' },
         },
     },
     ROWS: {
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica, formuła tablicowa lub odwołanie do zakresu komórek, dla którego ma zostać wybrana liczba wierszy.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica, formuła tablicowa lub odwołanie do zakresu komórek, dla którego ma zostać wybrana liczba wierszy.' },
         },
     },
     RTD: {
@@ -367,10 +367,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            progId: { name: 'progId', detail: 'Wymagane. Nazwa identyfikatora ProgID zarejestrowanego dodatku automatyzacji COM zainstalowanego na komputerze lokalnym. Nazwa musi być ujęta w cudzysłów.' },
-            server: { name: 'server', detail: 'Wymagane. Nazwa serwera, na którym dodatek ma zostać uruchomiony. Jeśli nie ma serwera, a program jest uruchamiany lokalnie, należy pozostawić ten argument pusty. W przeciwnym razie należy ująć nazwę serwera w cudzysłów (""). Gdy funkcja DANE.CZASU.RZECZ jest używana w języku Visual Basic for Applications (VBA), dla serwera jest wymagany podwójny cudzysłów lub właściwość VBA NullString , nawet jeśli serwer jest uruchamiany lokalnie.' },
-            topic1: { name: 'topic1', detail: 'Temat1 jest wymagany, pozostałe tematy są opcjonalne. Od 1 do 253 parametrów, które wspólnie reprezentują unikatowy zestaw danych czasu rzeczywistego.' },
-            topic2: { name: 'topic2', detail: 'Temat1 jest wymagany, pozostałe tematy są opcjonalne. Od 1 do 253 parametrów, które wspólnie reprezentują unikatowy zestaw danych czasu rzeczywistego.' },
+            progId: { name: 'progID', detail: 'Wymagane. Nazwa identyfikatora ProgID zarejestrowanego dodatku automatyzacji COM zainstalowanego na komputerze lokalnym. Nazwa musi być ujęta w cudzysłów.' },
+            server: { name: 'serwer', detail: 'Wymagane. Nazwa serwera, na którym dodatek ma zostać uruchomiony. Jeśli nie ma serwera, a program jest uruchamiany lokalnie, należy pozostawić ten argument pusty. W przeciwnym razie należy ująć nazwę serwera w cudzysłów (""). Gdy funkcja DANE.CZASU.RZECZ jest używana w języku Visual Basic for Applications (VBA), dla serwera jest wymagany podwójny cudzysłów lub właściwość VBA NullString , nawet jeśli serwer jest uruchamiany lokalnie.' },
+            topic1: { name: 'temat1', detail: 'Temat1 jest wymagany, pozostałe tematy są opcjonalne. Od 1 do 253 parametrów, które wspólnie reprezentują unikatowy zestaw danych czasu rzeczywistego.' },
+            topic2: { name: 'temat2', detail: 'Temat1 jest wymagany, pozostałe tematy są opcjonalne. Od 1 do 253 parametrów, które wspólnie reprezentują unikatowy zestaw danych czasu rzeczywistego.' },
         },
     },
     SORT: {
@@ -383,10 +383,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Zakres lub tablica do posortowania' },
-            sortIndex: { name: 'sort_index', detail: 'Liczba wskazująca wiersz lub kolumnę według których mają zostać posortowane dane' },
-            sortOrder: { name: 'sort_order', detail: 'Liczba wskazująca żądaną kolejność sortowania; 1 dla kolejności rosnącej (domyślnie), -1 dla kolejności malejącej' },
-            byCol: { name: 'by_col', detail: 'Wartość logiczna wskazująca żądaną kolejność sortowania; FAŁSZ, aby sortować wg wierszy (domyślnie); PRAWDA, aby sortować wg kolumn' },
+            array: { name: 'tablica', detail: 'Zakres lub tablica do posortowania' },
+            sortIndex: { name: 'indeks_sortowania', detail: 'Liczba wskazująca wiersz lub kolumnę według których mają zostać posortowane dane' },
+            sortOrder: { name: 'kolejność_sortowania', detail: 'Liczba wskazująca żądaną kolejność sortowania; 1 dla kolejności rosnącej (domyślnie), -1 dla kolejności malejącej' },
+            byCol: { name: 'według_kolumny', detail: 'Wartość logiczna wskazująca żądaną kolejność sortowania; FAŁSZ, aby sortować wg wierszy (domyślnie); PRAWDA, aby sortować wg kolumn' },
         },
     },
     SORTBY: {
@@ -399,11 +399,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica lub zakres do sortowania' },
-            byArray1: { name: 'by_array1', detail: 'Tablica lub zakres do sortowania według' },
-            sortOrder1: { name: 'sort_order1', detail: 'Kolejność sortowania. 1 dla rosnącej, -1 dla malejącej. Wartość domyślna to rosnąco.' },
-            byArray2: { name: 'by_array2', detail: 'Tablica lub zakres do sortowania według' },
-            sortOrder2: { name: 'sort_order2', detail: 'Kolejność sortowania. 1 dla rosnącej, -1 dla malejącej. Wartość domyślna to rosnąco.' },
+            array: { name: 'tablica', detail: 'Tablica lub zakres do sortowania' },
+            byArray1: { name: 'według_tablicy1', detail: 'Tablica lub zakres do sortowania według' },
+            sortOrder1: { name: 'kolejność_sortowania1', detail: 'Kolejność sortowania. 1 dla rosnącej, -1 dla malejącej. Wartość domyślna to rosnąco.' },
+            byArray2: { name: 'według_tablicy2', detail: 'Tablica lub zakres do sortowania według' },
+            sortOrder2: { name: 'kolejność_sortowania2', detail: 'Kolejność sortowania. 1 dla rosnącej, -1 dla malejącej. Wartość domyślna to rosnąco.' },
         },
     },
     TAKE: {
@@ -416,9 +416,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica, z której mają zostać pobrane wiersze lub kolumny.' },
-            rows: { name: 'rows', detail: 'Liczba wierszy do wykonania. Wartość ujemna pobiera z końca tablicy.' },
-            columns: { name: 'columns', detail: 'Liczba kolumn do podjęcia. Wartość ujemna pobiera z końca tablicy.' },
+            array: { name: 'tablica', detail: 'Tablica, z której mają zostać pobrane wiersze lub kolumny.' },
+            rows: { name: 'wiersze', detail: 'Liczba wierszy do wykonania. Wartość ujemna pobiera z końca tablicy.' },
+            columns: { name: 'kolumny', detail: 'Liczba kolumn do podjęcia. Wartość ujemna pobiera z końca tablicy.' },
         },
     },
     TOCOL: {
@@ -431,9 +431,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica lub odwołanie, które ma zostać zwrócone jako kolumna.' },
-            ignore: { name: 'ignore', detail: 'Określa, czy ignorować określone typy wartości. Domyślnie żadne wartości nie są ignorowane:\n0 Zachowaj wszystkie wartości (domyślnie)\n1 Ignoruj puste komórki\n2 Ignoruj błędy\n3 Ignoruj puste komórki i błędy' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Skanuje tablicę według kolumn. Domyślnie tablica jest skanowana według wierszy. Skanowanie określa, czy wartości są uporządkowane według wierszy, czy kolumn.' },
+            array: { name: 'tablica', detail: 'Tablica lub odwołanie, które ma zostać zwrócone jako kolumna.' },
+            ignore: { name: 'ignoruj', detail: 'Określa, czy ignorować określone typy wartości. Domyślnie żadne wartości nie są ignorowane:\n0 Zachowaj wszystkie wartości (domyślnie)\n1 Ignoruj puste komórki\n2 Ignoruj błędy\n3 Ignoruj puste komórki i błędy' },
+            scanByColumn: { name: 'skanuj_według_kolumn', detail: 'Skanuje tablicę według kolumn. Domyślnie tablica jest skanowana według wierszy. Skanowanie określa, czy wartości są uporządkowane według wierszy, czy kolumn.' },
         },
     },
     TOROW: {
@@ -446,9 +446,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica lub odwołanie, które ma zostać zwrócone jako wiersz.' },
-            ignore: { name: 'ignore', detail: 'Określa, czy ignorować określone typy wartości. Domyślnie żadne wartości nie są ignorowane:\n0 Zachowaj wszystkie wartości (domyślnie)\n1 Ignoruj puste komórki\n2 Ignoruj błędy\n3 Ignoruj puste komórki i błędy' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Skanuje tablicę według kolumn. Domyślnie tablica jest skanowana według wierszy. Skanowanie określa, czy wartości są uporządkowane według wierszy, czy kolumn.' },
+            array: { name: 'tablica', detail: 'Tablica lub odwołanie, które ma zostać zwrócone jako wiersz.' },
+            ignore: { name: 'ignoruj', detail: 'Określa, czy ignorować określone typy wartości. Domyślnie żadne wartości nie są ignorowane:\n0 Zachowaj wszystkie wartości (domyślnie)\n1 Ignoruj puste komórki\n2 Ignoruj błędy\n3 Ignoruj puste komórki i błędy' },
+            scanByColumn: { name: 'skanuj_według_kolumn', detail: 'Skanuje tablicę według kolumn. Domyślnie tablica jest skanowana według wierszy. Skanowanie określa, czy wartości są uporządkowane według wierszy, czy kolumn.' },
         },
     },
     TRANSPOSE: {
@@ -461,7 +461,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Zakres komórek lub tablica w arkuszu.' },
+            array: { name: 'tablica', detail: 'Zakres komórek lub tablica w arkuszu.' },
         },
     },
     UNIQUE: {
@@ -474,9 +474,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Zakres tablicy, z którego powinny zostać zwrócone unikalne rzędy lub kolumny' },
-            byCol: { name: 'by_col', detail: 'Argument by_col jest wartością logiczną wskazującą sposób porównywania. PRAWDA porówna kolumny ze sobą i zwróci unikatowe kolumny FAŁSZ (lub pominięte) porówna wiersze ze sobą i zwróci unikatowe wiersze' },
-            exactlyOnce: { name: 'exactly_once', detail: 'Argument exactly_once jest wartością logiczną, która zwraca wiersze lub kolumny występujące dokładnie raz w zakresie lub tablicy. Jest to koncepcja bazy danych dotycząca unikatowości. PRAWDA zwróci wszystkie odrębne wiersze lub kolumny, które występują dokładnie raz z zakresie lub tablicy FAŁSZ (lub pominięte) zwróci wszystkie odrębne wiersze lub kolumny z zakresie lub tablicy' },
+            array: { name: 'tablica', detail: 'Zakres tablicy, z którego powinny zostać zwrócone unikalne rzędy lub kolumny' },
+            byCol: { name: 'według_kolumny', detail: 'Argument by_col jest wartością logiczną wskazującą sposób porównywania. PRAWDA porówna kolumny ze sobą i zwróci unikatowe kolumny FAŁSZ (lub pominięte) porówna wiersze ze sobą i zwróci unikatowe wiersze' },
+            exactlyOnce: { name: 'dokładnie_raz', detail: 'Argument exactly_once jest wartością logiczną, która zwraca wiersze lub kolumny występujące dokładnie raz w zakresie lub tablicy. Jest to koncepcja bazy danych dotycząca unikatowości. PRAWDA zwróci wszystkie odrębne wiersze lub kolumny, które występują dokładnie raz z zakresie lub tablicy FAŁSZ (lub pominięte) zwróci wszystkie odrębne wiersze lub kolumny z zakresie lub tablicy' },
         },
     },
     VLOOKUP: {
@@ -489,10 +489,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Wartość, której chcesz szukać. Musi znajdować się w pierwszej kolumnie zakresu komórek określonego w argumencie table_array.' },
-            tableArray: { name: 'table_array', detail: 'Zakres komórek, w którym VLOOKUP szuka lookup_value i wartości zwracanej. Możesz użyć nazwanego zakresu lub tabeli oraz nazw zamiast odwołań do komórek.' },
-            colIndexNum: { name: 'col_index_num', detail: 'Numer kolumny zawierającej wartość zwracaną, zaczynając od 1 dla skrajnie lewej kolumny table_array.' },
-            rangeLookup: { name: 'range_lookup', detail: 'Wartość logiczna określająca, czy VLOOKUP ma znaleźć przybliżone czy dokładne dopasowanie: przybliżone — 1/TRUE, dokładne — 0/FALSE.' },
+            lookupValue: { name: 'szukana_wartość', detail: 'Wartość, której chcesz szukać. Musi znajdować się w pierwszej kolumnie zakresu komórek określonego w argumencie table_array.' },
+            tableArray: { name: 'tablica', detail: 'Zakres komórek, w którym VLOOKUP szuka lookup_value i wartości zwracanej. Możesz użyć nazwanego zakresu lub tabeli oraz nazw zamiast odwołań do komórek.' },
+            colIndexNum: { name: 'nr_indeksu_kolumny', detail: 'Numer kolumny zawierającej wartość zwracaną, zaczynając od 1 dla skrajnie lewej kolumny table_array.' },
+            rangeLookup: { name: 'wiersz', detail: 'Wartość logiczna określająca, czy VLOOKUP ma znaleźć przybliżone czy dokładne dopasowanie: przybliżone — 1/TRUE, dokładne — 0/FALSE.' },
         },
     },
     VSTACK: {
@@ -505,8 +505,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Tablice do dołączenia.' },
-            array2: { name: 'array', detail: 'Tablice do dołączenia.' },
+            array1: { name: 'tablica', detail: 'Tablice do dołączenia.' },
+            array2: { name: 'tablica', detail: 'Tablice do dołączenia.' },
         },
     },
     WRAPCOLS: {
@@ -519,9 +519,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Wektor lub odwołanie do zawijania.' },
-            wrapCount: { name: 'wrap_count', detail: 'Maksymalna liczba wartości dla każdej kolumny.' },
-            padWith: { name: 'pad_with', detail: 'Wartość, za pomocą której ma zostać dopełnienie. Wartość domyślna to #N/D.' },
+            vector: { name: 'wektor', detail: 'Wektor lub odwołanie do zawijania.' },
+            wrapCount: { name: 'liczba_zawijania', detail: 'Maksymalna liczba wartości dla każdej kolumny.' },
+            padWith: { name: 'wartość_do_dopełniania', detail: 'Wartość, za pomocą której ma zostać dopełnienie. Wartość domyślna to #N/D.' },
         },
     },
     WRAPROWS: {
@@ -534,9 +534,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Wektor lub odwołanie do zawijania.' },
-            wrapCount: { name: 'wrap_count', detail: 'Maksymalna liczba wartości dla każdego wiersza.' },
-            padWith: { name: 'pad_with', detail: 'Wartość, za pomocą której ma zostać dopełnienie. Wartość domyślna to #N/D.' },
+            vector: { name: 'wektor', detail: 'Wektor lub odwołanie do zawijania.' },
+            wrapCount: { name: 'liczba_zawijania', detail: 'Maksymalna liczba wartości dla każdego wiersza.' },
+            padWith: { name: 'wartość_do_dopełniania', detail: 'Wartość, za pomocą której ma zostać dopełnienie. Wartość domyślna to #N/D.' },
         },
     },
     XLOOKUP: {
@@ -549,12 +549,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Wartość do wyszukania *W przypadku pominięcia funkcja X.WYSZUKAJ zwraca puste komórki, które znajduje w lookup_array .' },
-            lookupArray: { name: 'lookup_array', detail: 'Tablica lub zakres do przeszukania' },
-            returnArray: { name: 'return_array', detail: 'Tablica lub zakres do zwrócenia' },
-            ifNotFound: { name: 'if_not_found', detail: 'Jeśli prawidłowe dopasowanie nie zostanie znalezione, zwrócony zostanie podany tekst [jeżeli_nie_znaleziono]. Jeśli nie znaleziono prawidłowego dopasowania i brakuje [jeżeli_nie_znaleziono], zwracany jest błąd #N/D .' },
-            matchMode: { name: 'match_mode', detail: 'Określ typ dopasowania: 0 — Dokładne dopasowanie. Jeśli nie znaleziono żadnego elementu, zwróć błąd #N/D. To jest domyślne ustawienie. -1 — Dokładne dopasowanie. Jeśli nie znaleziono żadnego elementu, zwróć następny mniejszy element. 1 — Dokładne dopasowanie. Jeśli nie znaleziono żadnego elementu, zwróć następny większy element. 2— dopasowanie z symbolem wieloznacznym, gdzie znaki *, ? i ~ mają specjalne znaczenie .' },
-            searchMode: { name: 'search_mode', detail: 'Określ tryb wyszukiwania, którego chcesz użyć: 1 — Wyszukiwanie rozpoczyna się od pierwszego elementu. To jest domyślne ustawienie. -1 — Wyszukiwanie odwrotne rozpoczyna się od ostatniego elementu. 2 — Wyszukiwanie binarne polegające na sortowaniu tablicy szukana_tablica w kolejności rosnącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki. -2 — wyszukiwanie binarne polegające na sortowaniu elementu szukana_tablica w kolejności malejącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki.' },
+            lookupValue: { name: 'szukana_wartość', detail: 'Wartość do wyszukania *W przypadku pominięcia funkcja X.WYSZUKAJ zwraca puste komórki, które znajduje w lookup_array .' },
+            lookupArray: { name: 'szukana_tablica', detail: 'Tablica lub zakres do przeszukania' },
+            returnArray: { name: 'zwracana_tablica', detail: 'Tablica lub zakres do zwrócenia' },
+            ifNotFound: { name: 'jeżeli_nie_znaleziono', detail: 'Jeśli prawidłowe dopasowanie nie zostanie znalezione, zwrócony zostanie podany tekst [jeżeli_nie_znaleziono]. Jeśli nie znaleziono prawidłowego dopasowania i brakuje [jeżeli_nie_znaleziono], zwracany jest błąd #N/D .' },
+            matchMode: { name: 'tryb_dopasowywania', detail: 'Określ typ dopasowania: 0 — Dokładne dopasowanie. Jeśli nie znaleziono żadnego elementu, zwróć błąd #N/D. To jest domyślne ustawienie. -1 — Dokładne dopasowanie. Jeśli nie znaleziono żadnego elementu, zwróć następny mniejszy element. 1 — Dokładne dopasowanie. Jeśli nie znaleziono żadnego elementu, zwróć następny większy element. 2— dopasowanie z symbolem wieloznacznym, gdzie znaki *, ? i ~ mają specjalne znaczenie .' },
+            searchMode: { name: 'tryb_wyszukiwania', detail: 'Określ tryb wyszukiwania, którego chcesz użyć: 1 — Wyszukiwanie rozpoczyna się od pierwszego elementu. To jest domyślne ustawienie. -1 — Wyszukiwanie odwrotne rozpoczyna się od ostatniego elementu. 2 — Wyszukiwanie binarne polegające na sortowaniu tablicy szukana_tablica w kolejności rosnącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki. -2 — wyszukiwanie binarne polegające na sortowaniu elementu szukana_tablica w kolejności malejącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki.' },
         },
     },
     XMATCH: {
@@ -567,10 +567,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Szukana wartość' },
-            lookupArray: { name: 'lookup_array', detail: 'Tablica lub zakres do przeszukania' },
-            matchMode: { name: 'match_mode', detail: 'Określ typ dopasowania: 0 — dokładne dopasowanie (domyślne) -1 — dokładne dopasowanie lub następny najmniejszy element 1 — dokładne dopasowanie lub następny największy element 2— dopasowanie z symbolem wieloznacznym, gdzie znaki *, ? i ~ mają specjalne znaczenie .' },
-            searchMode: { name: 'search_mode', detail: 'Określ typ wyszukiwania: 1 — wyszukiwanie od pierwszego do ostatniego (domyślne) -1 — wyszukiwanie od ostatniego do pierwszego (wyszukiwanie odwrócone) 2 — Wyszukiwanie binarne polegające na sortowaniu tablicy szukana_tablica w kolejności rosnącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki. -2 — wyszukiwanie binarne polegające na sortowaniu elementu szukana_tablica w kolejności malejącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki.' },
+            lookupValue: { name: 'szukana_wartość', detail: 'Szukana wartość' },
+            lookupArray: { name: 'szukana_tablica', detail: 'Tablica lub zakres do przeszukania' },
+            matchMode: { name: 'tryb_dopasowywania', detail: 'Określ typ dopasowania: 0 — dokładne dopasowanie (domyślne) -1 — dokładne dopasowanie lub następny najmniejszy element 1 — dokładne dopasowanie lub następny największy element 2— dopasowanie z symbolem wieloznacznym, gdzie znaki *, ? i ~ mają specjalne znaczenie .' },
+            searchMode: { name: 'tryb_wyszukiwania', detail: 'Określ typ wyszukiwania: 1 — wyszukiwanie od pierwszego do ostatniego (domyślne) -1 — wyszukiwanie od ostatniego do pierwszego (wyszukiwanie odwrócone) 2 — Wyszukiwanie binarne polegające na sortowaniu tablicy szukana_tablica w kolejności rosnącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki. -2 — wyszukiwanie binarne polegające na sortowaniu elementu szukana_tablica w kolejności malejącej . Jeśli sortowanie nie zostanie wykonane, zostaną zwrócone nieprawidłowe wyniki.' },
         },
     },
 };

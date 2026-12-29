@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: '숫자를 중국어 문자열로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
@@ -706,7 +706,7 @@ const locale: typeof enUS = {
         abstract: '동적 링크 라이브러리 또는 코드 리소스에서 프로시저를 호출합니다. 이 함수에는 두 가지 구문 형식이 있습니다. REGISTER 함수의 인수를 사용하는 이전에 등록된 코드 리소스에서만 구문 1을 사용합니다. 구문 2a 또는 2b를 사용하여 코드 리소스를 동시에 등록하고 호출합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/call-function',
             },
         ],
@@ -722,7 +722,7 @@ const locale: typeof enUS = {
         abstract: '숫자를 유로화로, 유로화에서 유로 회원국 통화로 또는 유로화를 매개 통화로 사용하여 숫자를 현재 유로 회원국 통화에서 다른 유로 회원국 통화로 변환(3각 변환)합니다. 변환할 수 있는 통화는 유로화를 채택한 유럽 연합(EU) 회원국들의 통화입니다. 이 함수는 EU에서 설정한 고정 변환율을 사용합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/euroconvert-function',
             },
         ],
@@ -739,7 +739,7 @@ const locale: typeof enUS = {
         abstract: '지정한 DLL(동적 연결 라이브러리) 또는 이전에 등록한 코드 리소스의 레지스터 ID를 반환합니다. DLL이나 코드 리소스가 등록되지 않았으면 DLL이나 코드 리소스를 등록한 후 레지스터 ID를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/register-id-function',
             },
         ],

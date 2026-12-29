@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der Text oder der Bezug auf eine Zelle, die den Text enthält, den Sie ändern möchten. Enthält dieser Text keinen Buchstaben normaler Breite, so wird er nicht geändert.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der Text oder der Bezug auf eine Zelle, die den Text enthält, den Sie ändern möchten. Enthält dieser Text keinen Buchstaben normaler Breite, so wird er nicht geändert.' },
         },
     },
     ARRAYTOTEXT: {
@@ -40,8 +40,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Die Matrix, die als Text zurückgegeben werden soll. Erforderlich.' },
-            format: { name: 'format', detail: 'Das Format der zurückgegebenen Daten. Optional. Es kann sich um einen von zwei Werten handeln: 0 Standardwert. Übersichtliches Format, das einfach zu lesen ist. Der zurückgegebene Text ist derselbe wie der Text, der in einer Zelle dargestellt wird, auf die die allgemeine Formatierung angewendet wurde. 1 Strenges Format, das Escapezeichen und Zeilentrennzeichen enthält. Generiert eine Zeichenfolge, die in der Bearbeitungsleiste eingegeben werden kann. Kapselt zurückgegebene Zeichenfolgen in Anführungszeichen mit Ausnahme von booleschen Werten, Zahlen und Fehlern.' },
+            array: { name: 'Matrix', detail: 'Die Matrix, die als Text zurückgegeben werden soll. Erforderlich.' },
+            format: { name: 'Format', detail: 'Das Format der zurückgegebenen Daten. Optional. Es kann sich um einen von zwei Werten handeln: 0 Standardwert. Übersichtliches Format, das einfach zu lesen ist. Der zurückgegebene Text ist derselbe wie der Text, der in einer Zelle dargestellt wird, auf die die allgemeine Formatierung angewendet wurde. 1 Strenges Format, das Escapezeichen und Zeilentrennzeichen enthält. Generiert eine Zeichenfolge, die in der Bearbeitungsleiste eingegeben werden kann. Kapselt zurückgegebene Zeichenfolgen in Anführungszeichen mit Ausnahme von booleschen Werten, Zahlen und Fehlern.' },
         },
     },
     BAHTTEXT: {
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine Zahl, die Sie in Text konvertieren möchten, oder ein Bezug auf eine Zelle, die eine Zahl enthält, oder eine Formel, deren Ergebnis eine Zahl ist.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine Zahl, die Sie in Text konvertieren möchten, oder ein Bezug auf eine Zelle, die eine Zahl enthält, oder eine Formel, deren Ergebnis eine Zahl ist.' },
         },
     },
     CHAR: {
@@ -67,7 +67,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine Zahl von 1 bis 255, die das von Ihnen gewünschte Zeichen angibt. Das jeweilige Zeichen ist Bestandteil des Zeichensatzes, der auf Ihrem Computer verwendet wird. Hinweis Excel für das Web unterstützt nur CHAR(9), CHAR(10), CHAR(13) und CHAR(32) und höher.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine Zahl von 1 bis 255, die das von Ihnen gewünschte Zeichen angibt. Das jeweilige Zeichen ist Bestandteil des Zeichensatzes, der auf Ihrem Computer verwendet wird. Hinweis Excel für das Web unterstützt nur CHAR(9), CHAR(10), CHAR(13) und CHAR(32) und höher.' },
         },
     },
     CLEAN: {
@@ -80,7 +80,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Beliebige Arbeitsblattinformation, aus der Sie die nicht druckbaren Zeichen entfernen möchten.' },
+            text: { name: 'Text', detail: 'Erforderlich. Beliebige Arbeitsblattinformation, aus der Sie die nicht druckbaren Zeichen entfernen möchten.' },
         },
     },
     CODE: {
@@ -93,7 +93,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der Text, für den Sie die Codezahl des ersten Zeichens bestimmen möchten.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der Text, für den Sie die Codezahl des ersten Zeichens bestimmen möchten.' },
         },
     },
     CONCAT: {
@@ -106,8 +106,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Das zu verkettende Textelement. Eine Zeichenfolge oder ein Array von Zeichenfolgen, wie z. B. ein Zellbereich.' },
-            text2: { name: 'text2', detail: 'Weitere zu verkettende Textelemente. Für die Textelemente sind maximal 253 Textargumente zulässig. Dabei kann es sich jeweils um eine Zeichenfolge oder ein Array von Zeichenfolgen, wie z. B. um einen Zellbereich, handeln.' },
+            text1: { name: 'Text1', detail: 'Das zu verkettende Textelement. Eine Zeichenfolge oder ein Array von Zeichenfolgen, wie z. B. ein Zellbereich.' },
+            text2: { name: 'Text2', detail: 'Weitere zu verkettende Textelemente. Für die Textelemente sind maximal 253 Textargumente zulässig. Dabei kann es sich jeweils um eine Zeichenfolge oder ein Array von Zeichenfolgen, wie z. B. um einen Zellbereich, handeln.' },
         },
     },
     CONCATENATE: {
@@ -120,8 +120,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Das erste zu verknüpfende Element. Es kann ein Textwert, eine Zahl oder ein Zellbezug sein.' },
-            text2: { name: 'text2', detail: 'Weitere zu verknüpfende Textelemente. Sie können bis zu 255 Elemente mit insgesamt bis zu 8.192 Zeichen verwenden.' },
+            text1: { name: 'Text1', detail: 'Das erste zu verknüpfende Element. Es kann ein Textwert, eine Zahl oder ein Zellbezug sein.' },
+            text2: { name: 'Text2', detail: 'Weitere zu verknüpfende Textelemente. Sie können bis zu 255 Elemente mit insgesamt bis zu 8.192 Zeichen verwenden.' },
         },
     },
     DBCS: {
@@ -134,7 +134,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der Text oder der Bezug auf eine Zelle, die den Text enthält, den Sie ändern möchten. Enthält dieser Text keine lateinischen Buchstaben oder Katakana halber Breite, so wird er nicht geändert.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der Text oder der Bezug auf eine Zelle, die den Text enthält, den Sie ändern möchten. Enthält dieser Text keine lateinischen Buchstaben oder Katakana halber Breite, so wird er nicht geändert.' },
         },
     },
     DOLLAR: {
@@ -147,8 +147,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine Zahl, ein Bezug auf eine Zelle, die eine Zahl enthält, oder eine Formel, die zu einer Zahl ausgewertet wird.' },
-            decimals: { name: 'decimals', detail: 'Optional. Die Anzahl der Ziffern rechts vom Dezimalkomma Wenn dies negativ ist, wird die Zahl links vom Dezimaltrennzeichen gerundet. Fehlt das Argument Dezimalstellen, wird es als 2 angenommen.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine Zahl, ein Bezug auf eine Zelle, die eine Zahl enthält, oder eine Formel, die zu einer Zahl ausgewertet wird.' },
+            decimals: { name: 'Dezimalstellen', detail: 'Optional. Die Anzahl der Ziffern rechts vom Dezimalkomma Wenn dies negativ ist, wird die Zahl links vom Dezimaltrennzeichen gerundet. Fehlt das Argument Dezimalstellen, wird es als 2 angenommen.' },
         },
     },
     EXACT: {
@@ -161,8 +161,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Erforderlich. Die erste Zeichenfolge.' },
-            text2: { name: 'text2', detail: 'Erforderlich. Die zweite Zeichenfolge.' },
+            text1: { name: 'Text1', detail: 'Erforderlich. Die erste Zeichenfolge.' },
+            text2: { name: 'Text2', detail: 'Erforderlich. Die zweite Zeichenfolge.' },
         },
     },
     FIND: {
@@ -170,14 +170,14 @@ const locale: typeof enUS = {
         abstract: 'Sucht eine Textzeichenfolge innerhalb einer anderen (Groß-/Kleinschreibung wird beachtet).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/this-article-has-been-retired',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Der Text, den Sie suchen möchten.' },
-            withinText: { name: 'within_text', detail: 'Der Text, der den zu suchenden Text enthält.' },
-            startNum: { name: 'start_num', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
+            findText: { name: 'Suchtext', detail: 'Der Text, den Sie suchen möchten.' },
+            withinText: { name: 'Text', detail: 'Der Text, der den zu suchenden Text enthält.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
         },
     },
     FINDB: {
@@ -185,14 +185,14 @@ const locale: typeof enUS = {
         abstract: 'Sucht eine Textzeichenfolge innerhalb einer anderen (Groß-/Kleinschreibung wird beachtet).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/this-article-has-been-retired',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Der Text, den Sie suchen möchten.' },
-            withinText: { name: 'within_text', detail: 'Der Text, der den zu suchenden Text enthält.' },
-            startNum: { name: 'start_num', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
+            findText: { name: 'Suchtext', detail: 'Der Text, den Sie suchen möchten.' },
+            withinText: { name: 'Text', detail: 'Der Text, der den zu suchenden Text enthält.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
         },
     },
     FIXED: {
@@ -205,9 +205,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, die Sie runden und in Text umwandeln möchten' },
-            decimals: { name: 'decimals', detail: 'Optional. Die Anzahl der Ziffern rechts vom Dezimalkomma' },
-            noCommas: { name: 'no_commas', detail: 'Optional. Ein logischer Wert, der bei TRUE verhindert, dass FIXED Kommas in den zurückgegebenen Text einschließt.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, die Sie runden und in Text umwandeln möchten' },
+            decimals: { name: 'Dezimalstellen', detail: 'Optional. Die Anzahl der Ziffern rechts vom Dezimalkomma' },
+            noCommas: { name: 'Keine_Punkte', detail: 'Optional. Ein logischer Wert, der bei TRUE verhindert, dass FIXED Kommas in den zurückgegebenen Text einschließt.' },
         },
     },
     LEFT: {
@@ -215,13 +215,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt die am weitesten links stehenden Zeichen eines Textwerts zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/left-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
-            numChars: { name: 'num_chars', detail: 'Gibt die Anzahl der Zeichen an, die LEFT extrahieren soll.' },
+            text: { name: 'Text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
+            numChars: { name: 'Anzahl_Zeichen', detail: 'Gibt die Anzahl der Zeichen an, die LEFT extrahieren soll.' },
         },
     },
     LEFTB: {
@@ -229,13 +229,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt die am weitesten links stehenden Zeichen eines Textwerts zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/left-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
-            numBytes: { name: 'num_bytes', detail: 'Gibt die Anzahl der Zeichen an, die LEFTB auf Bytebasis extrahieren soll.' },
+            text: { name: 'Text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
+            numBytes: { name: 'Anzahl_Bytes', detail: 'Gibt die Anzahl der Zeichen an, die LEFTB auf Bytebasis extrahieren soll.' },
         },
     },
     LEN: {
@@ -243,12 +243,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Anzahl der Zeichen in einer Textzeichenfolge zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/len-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, dessen Länge Sie ermitteln möchten. Leerzeichen zählen als Zeichen.' },
+            text: { name: 'Text', detail: 'Der Text, dessen Länge Sie ermitteln möchten. Leerzeichen zählen als Zeichen.' },
         },
     },
     LENB: {
@@ -256,12 +256,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Anzahl der Bytes zurück, mit denen die Zeichen in einer Textzeichenfolge dargestellt werden.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/len-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, dessen Länge Sie ermitteln möchten. Leerzeichen zählen als Zeichen.' },
+            text: { name: 'Text', detail: 'Der Text, dessen Länge Sie ermitteln möchten. Leerzeichen zählen als Zeichen.' },
         },
     },
     LOWER: {
@@ -274,7 +274,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der Text, den Sie in Kleinbuchstaben umwandeln möchten. "KLEIN" nimmt an Zeichen des Texts, die keine Buchstaben sind, keine Änderungen vor.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der Text, den Sie in Kleinbuchstaben umwandeln möchten. "KLEIN" nimmt an Zeichen des Texts, die keine Buchstaben sind, keine Änderungen vor.' },
         },
     },
     MID: {
@@ -282,14 +282,14 @@ const locale: typeof enUS = {
         abstract: 'Gibt eine bestimmte Anzahl von Zeichen aus einer Textzeichenfolge zurück, beginnend an der angegebenen Position.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/mid-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
-            startNum: { name: 'start_num', detail: 'Die Position des ersten Zeichens in text, das Sie extrahieren möchten.' },
-            numChars: { name: 'num_chars', detail: 'Gibt die Anzahl der Zeichen an, die MID extrahieren soll.' },
+            text: { name: 'Text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Die Position des ersten Zeichens in text, das Sie extrahieren möchten.' },
+            numChars: { name: 'Anzahl_Zeichen', detail: 'Gibt die Anzahl der Zeichen an, die MID extrahieren soll.' },
         },
     },
     MIDB: {
@@ -297,14 +297,14 @@ const locale: typeof enUS = {
         abstract: 'Gibt eine bestimmte Anzahl von Zeichen aus einer Textzeichenfolge zurück, beginnend an der angegebenen Position.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/mid-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
-            startNum: { name: 'start_num', detail: 'Die Position des ersten Zeichens in text, das Sie extrahieren möchten.' },
-            numBytes: { name: 'num_bytes', detail: 'Gibt die Anzahl der Zeichen an, die MIDB auf Bytebasis extrahieren soll.' },
+            text: { name: 'Text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Die Position des ersten Zeichens in text, das Sie extrahieren möchten.' },
+            numBytes: { name: 'Anzahl_Bytes', detail: 'Gibt die Anzahl der Zeichen an, die MIDB auf Bytebasis extrahieren soll.' },
         },
     },
     NUMBERSTRING: {
@@ -312,13 +312,13 @@ const locale: typeof enUS = {
         abstract: 'Konvertiert Zahlen in chinesische Zeichenfolgen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Der Wert, der in eine chinesische Zeichenfolge umgewandelt wird.' },
-            type: { name: 'type', detail: 'Der Typ des zurückgegebenen Ergebnisses. \n1. Chinesische Kleinbuchstaben \n2. Chinesische Großbuchstaben \n3. Chinesische Schriftzeichen zum Lesen und Schreiben' },
+            number: { name: 'Zahl', detail: 'Der Wert, der in eine chinesische Zeichenfolge umgewandelt wird.' },
+            type: { name: 'Typ', detail: 'Der Typ des zurückgegebenen Ergebnisses. \n1. Chinesische Kleinbuchstaben \n2. Chinesische Großbuchstaben \n3. Chinesische Schriftzeichen zum Lesen und Schreiben' },
         },
     },
     NUMBERVALUE: {
@@ -331,9 +331,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der in eine Zahl zu konvertierende Text.' },
-            decimalSeparator: { name: 'decimal_separator', detail: 'Optional. Das Zeichen, das zum Trennen der ganzen Zahl von den Nachkommastellen des Ergebnisses verwendet wird.' },
-            groupSeparator: { name: 'group_separator', detail: 'Optional. Das Zeichen, das zum Trennen von Zahlengruppen verwendet wird, z. B. zwischen Tausender und Hunderter oder zwischen Millionen und Tausender.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der in eine Zahl zu konvertierende Text.' },
+            decimalSeparator: { name: 'Dezimaltrennzeichen', detail: 'Optional. Das Zeichen, das zum Trennen der ganzen Zahl von den Nachkommastellen des Ergebnisses verwendet wird.' },
+            groupSeparator: { name: 'Gruppentrennzeichen', detail: 'Optional. Das Zeichen, das zum Trennen von Zahlengruppen verwendet wird, z. B. zwischen Tausender und Hunderter oder zwischen Millionen und Tausender.' },
         },
     },
     PHONETIC: {
@@ -359,7 +359,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. In Anführungszeichen eingeschlossener Text, eine Formel, die Text zurückgibt, oder ein Bezug auf eine Zelle, die den Text enthält, den Sie teilweise groß schreiben möchten' },
+            text: { name: 'Text', detail: 'Erforderlich. In Anführungszeichen eingeschlossener Text, eine Formel, die Text zurückgibt, oder ein Bezug auf eine Zelle, die den Text enthält, den Sie teilweise groß schreiben möchten' },
         },
     },
     REGEXEXTRACT: {
@@ -367,12 +367,12 @@ const locale: typeof enUS = {
         abstract: 'Extrahiert die erste Teilzeichenfolge, die einem regulären Ausdruck entspricht.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3098244?hl=de',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Eingabetext.' },
+            text: { name: 'Text', detail: 'Der Eingabetext.' },
             regularExpression: { name: 'regular_expression', detail: 'Der erste Teil von text, der diesem Ausdruck entspricht, wird zurückgegeben.' },
         },
     },
@@ -381,12 +381,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt zurück, ob ein Text einem regulären Ausdruck entspricht.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3098292?hl=de',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, der mit dem regulären Ausdruck geprüft werden soll.' },
+            text: { name: 'Text', detail: 'Der Text, der mit dem regulären Ausdruck geprüft werden soll.' },
             regularExpression: { name: 'regular_expression', detail: 'Der reguläre Ausdruck, mit dem der Text geprüft wird.' },
         },
     },
@@ -395,14 +395,14 @@ const locale: typeof enUS = {
         abstract: 'Ersetzt mithilfe regulärer Ausdrücke einen Teil einer Textzeichenfolge durch eine andere Textzeichenfolge.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3098245?hl=de',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, von dem ein Teil ersetzt wird.' },
+            text: { name: 'Text', detail: 'Der Text, von dem ein Teil ersetzt wird.' },
             regularExpression: { name: 'regular_expression', detail: 'Der reguläre Ausdruck. Alle passenden Vorkommen in text werden ersetzt.' },
-            replacement: { name: 'replacement', detail: 'Der Text, der in den ursprünglichen Text eingefügt wird.' },
+            replacement: { name: 'ersatz_text', detail: 'Der Text, der in den ursprünglichen Text eingefügt wird.' },
         },
     },
     REPLACE: {
@@ -410,15 +410,15 @@ const locale: typeof enUS = {
         abstract: 'Ersetzt Zeichen innerhalb eines Texts.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: 'old_text', detail: 'Text, in dem Sie einige Zeichen ersetzen möchten.' },
-            startNum: { name: 'start_num', detail: 'Die Position des Zeichens in old_text, das Sie durch new_text ersetzen möchten.' },
-            numChars: { name: 'num_chars', detail: 'Die Anzahl der Zeichen in old_text, die REPLACE durch new_text ersetzen soll.' },
-            newText: { name: 'new_text', detail: 'Der Text, der Zeichen in old_text ersetzt.' },
+            oldText: { name: 'Alter_Text', detail: 'Text, in dem Sie einige Zeichen ersetzen möchten.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Die Position des Zeichens in old_text, das Sie durch new_text ersetzen möchten.' },
+            numChars: { name: 'Anzahl_Zeichen', detail: 'Die Anzahl der Zeichen in old_text, die REPLACE durch new_text ersetzen soll.' },
+            newText: { name: 'Neuer_Text', detail: 'Der Text, der Zeichen in old_text ersetzt.' },
         },
     },
     REPLACEB: {
@@ -426,15 +426,15 @@ const locale: typeof enUS = {
         abstract: 'Ersetzt Zeichen innerhalb eines Texts.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: 'old_text', detail: 'Text, in dem Sie einige Zeichen ersetzen möchten.' },
-            startNum: { name: 'start_num', detail: 'Die Position des Zeichens in old_text, das Sie durch new_text ersetzen möchten.' },
-            numBytes: { name: 'num_bytes', detail: 'Die Anzahl der Bytes in old_text, die REPLACEB durch new_text ersetzen soll.' },
-            newText: { name: 'new_text', detail: 'Der Text, der Zeichen in old_text ersetzt.' },
+            oldText: { name: 'Alter_Text', detail: 'Text, in dem Sie einige Zeichen ersetzen möchten.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Die Position des Zeichens in old_text, das Sie durch new_text ersetzen möchten.' },
+            numBytes: { name: 'Anzahl_Bytes', detail: 'Die Anzahl der Bytes in old_text, die REPLACEB durch new_text ersetzen soll.' },
+            newText: { name: 'Neuer_Text', detail: 'Der Text, der Zeichen in old_text ersetzt.' },
         },
     },
     REPT: {
@@ -447,8 +447,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der Text, den Sie wiederholen möchten' },
-            numberTimes: { name: 'number_times', detail: 'Erforderlich. Eine positive Zahl, die angibt, wie oft "Text" wiederholt werden soll' },
+            text: { name: 'Text', detail: 'Erforderlich. Der Text, den Sie wiederholen möchten' },
+            numberTimes: { name: 'Multiplikator', detail: 'Erforderlich. Eine positive Zahl, die angibt, wie oft "Text" wiederholt werden soll' },
         },
     },
     RIGHT: {
@@ -456,13 +456,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt die am weitesten rechts stehenden Zeichen eines Textwerts zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/right-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
-            numChars: { name: 'num_chars', detail: 'Gibt die Anzahl der Zeichen an, die RIGHT extrahieren soll.' },
+            text: { name: 'Text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
+            numChars: { name: 'Anzahl_Zeichen', detail: 'Gibt die Anzahl der Zeichen an, die RIGHT extrahieren soll.' },
         },
     },
     RIGHTB: {
@@ -470,13 +470,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt die am weitesten rechts stehenden Zeichen eines Textwerts zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/right-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
-            numBytes: { name: 'num_bytes', detail: 'Gibt die Anzahl der Zeichen an, die RIGHTB auf Bytebasis extrahieren soll.' },
+            text: { name: 'Text', detail: 'Die Textzeichenfolge mit den Zeichen, die Sie extrahieren möchten.' },
+            numBytes: { name: 'Anzahl_Bytes', detail: 'Gibt die Anzahl der Zeichen an, die RIGHTB auf Bytebasis extrahieren soll.' },
         },
     },
     SEARCH: {
@@ -484,14 +484,14 @@ const locale: typeof enUS = {
         abstract: 'Sucht eine Textzeichenfolge innerhalb einer anderen (Groß-/Kleinschreibung wird nicht beachtet).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/search-function',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Der Text, den Sie suchen möchten.' },
-            withinText: { name: 'within_text', detail: 'Der Text, der den zu suchenden Text enthält.' },
-            startNum: { name: 'start_num', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
+            findText: { name: 'Suchtext', detail: 'Der Text, den Sie suchen möchten.' },
+            withinText: { name: 'Text', detail: 'Der Text, der den zu suchenden Text enthält.' },
+            startNum: { name: 'Erstes_Zeichen', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
         },
     },
     SEARCHB: {
@@ -499,13 +499,13 @@ const locale: typeof enUS = {
         abstract: 'Sucht eine Textzeichenfolge innerhalb einer anderen (Groß-/Kleinschreibung wird nicht beachtet).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/search-function',
             },
         ],
         functionParameter: {
             findText: { name: 'find_text', detail: 'Der Text, den Sie suchen möchten.' },
-            withinText: { name: 'within_text', detail: 'Der Text, der den zu suchenden Text enthält.' },
+            withinText: { name: 'Text', detail: 'Der Text, der den zu suchenden Text enthält.' },
             startNum: { name: 'start_num', detail: 'Gibt das Zeichen an, an dem die Suche beginnt. Wenn start_num weggelassen wird, wird 1 angenommen.' },
         },
     },
@@ -519,10 +519,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der in Anführungszeichen gesetzte Text oder der Bezug auf eine Zelle, die den Text enthält, in dem Zeichen ausgetauscht werden sollen' },
-            oldText: { name: 'old_text', detail: 'Erforderlich. Der Text, den Sie ersetzen möchten' },
-            newText: { name: 'new_text', detail: 'Erforderlich. Der Text, durch den Sie "Alter_Text" ersetzen möchten' },
-            instanceNum: { name: 'instance_num', detail: 'Optional. Gibt an, an welchen Stellen "Alter Text" durch "Neuer_Text" ersetzt werden soll. Wenn Sie "ntes_Auftreten" angeben, wird nur dieses Vorkommen von "Alter_Text" ersetzt. Andernfalls wird "Alter_Text" an jeder Stelle, an der er in "Text" vorkommt, durch "Neuer_Text" ersetzt.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der in Anführungszeichen gesetzte Text oder der Bezug auf eine Zelle, die den Text enthält, in dem Zeichen ausgetauscht werden sollen' },
+            oldText: { name: 'Alter_Text', detail: 'Erforderlich. Der Text, den Sie ersetzen möchten' },
+            newText: { name: 'Neuer_Text', detail: 'Erforderlich. Der Text, durch den Sie "Alter_Text" ersetzen möchten' },
+            instanceNum: { name: 'instanz_num', detail: 'Optional. Gibt an, an welchen Stellen "Alter Text" durch "Neuer_Text" ersetzt werden soll. Wenn Sie "ntes_Auftreten" angeben, wird nur dieses Vorkommen von "Alter_Text" ersetzt. Andernfalls wird "Alter_Text" an jeder Stelle, an der er in "Text" vorkommt, durch "Neuer_Text" ersetzt.' },
         },
     },
     T: {
@@ -535,7 +535,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der zu testende Wert' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der zu testende Wert' },
         },
     },
     TEXT: {
@@ -543,13 +543,13 @@ const locale: typeof enUS = {
         abstract: 'Mit der TEXT -Funktion können Sie durch das Anwenden einer Formatierung mithilfe von Formatcodes die Anzeige von Zahlen ändern. Diese Funktion ist in solchen Fällen nützlich, in denen Sie Zahlen in einem besser lesbaren Format anzeigen oder diese mit Text oder Symbolen kombinieren möchten.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/text-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Ein Zahlenwert, den Sie in Text umwandeln möchten.' },
-            formatText: { name: 'format_text', detail: 'Eine Textzeichenfolge, die die Formatierung definiert, die auf den angegebenen Wert angewendet werden soll.' },
+            value: { name: 'Wert', detail: 'Ein Zahlenwert, den Sie in Text umwandeln möchten.' },
+            formatText: { name: 'Textformat', detail: 'Eine Textzeichenfolge, die die Formatierung definiert, die auf den angegebenen Wert angewendet werden soll.' },
         },
     },
     TEXTAFTER: {
@@ -562,12 +562,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, in dem Sie suchen. Platzhalterzeichen sind nicht zulässig.' },
-            delimiter: { name: 'delimiter', detail: 'Der Text, der die Stelle markiert, nach der Sie extrahieren möchten.' },
-            instanceNum: { name: 'instance_num', detail: 'Das Vorkommen des Trennzeichens, nach dem Sie Text extrahieren möchten.' },
-            matchMode: { name: 'match_mode', detail: 'Legt fest, ob bei der Textsuche Groß-/Kleinschreibung beachtet wird. Standardmäßig wird sie beachtet.' },
-            matchEnd: { name: 'match_end', detail: 'Behandelt das Textende als Trennzeichen. Standardmäßig muss der Text exakt übereinstimmen.' },
-            ifNotFound: { name: 'if_not_found', detail: 'Wert, der zurückgegeben wird, wenn keine Übereinstimmung gefunden wird. Standardmäßig wird #N/A zurückgegeben.' },
+            text: { name: 'Text', detail: 'Der Text, in dem Sie suchen. Platzhalterzeichen sind nicht zulässig.' },
+            delimiter: { name: 'trennzeichen', detail: 'Der Text, der die Stelle markiert, nach der Sie extrahieren möchten.' },
+            instanceNum: { name: 'instanz_num', detail: 'Das Vorkommen des Trennzeichens, nach dem Sie Text extrahieren möchten.' },
+            matchMode: { name: 'übereinst_modus', detail: 'Legt fest, ob bei der Textsuche Groß-/Kleinschreibung beachtet wird. Standardmäßig wird sie beachtet.' },
+            matchEnd: { name: 'übereinst_ende', detail: 'Behandelt das Textende als Trennzeichen. Standardmäßig muss der Text exakt übereinstimmen.' },
+            ifNotFound: { name: 'falls_nicht_gefunden', detail: 'Wert, der zurückgegeben wird, wenn keine Übereinstimmung gefunden wird. Standardmäßig wird #N/A zurückgegeben.' },
         },
     },
     TEXTBEFORE: {
@@ -580,12 +580,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, in dem Sie suchen. Platzhalterzeichen sind nicht zulässig.' },
-            delimiter: { name: 'delimiter', detail: 'Der Text, der die Stelle markiert, vor der Sie extrahieren möchten.' },
-            instanceNum: { name: 'instance_num', detail: 'Das Vorkommen des Trennzeichens, vor dem Sie Text extrahieren möchten.' },
-            matchMode: { name: 'match_mode', detail: 'Legt fest, ob bei der Textsuche Groß-/Kleinschreibung beachtet wird. Standardmäßig wird sie beachtet.' },
-            matchEnd: { name: 'match_end', detail: 'Behandelt den Textanfang als Trennzeichen. Standardmäßig muss der Text exakt übereinstimmen.' },
-            ifNotFound: { name: 'if_not_found', detail: 'Wert, der zurückgegeben wird, wenn keine Übereinstimmung gefunden wird. Standardmäßig wird #N/A zurückgegeben.' },
+            text: { name: 'Text', detail: 'Der Text, in dem Sie suchen. Platzhalterzeichen sind nicht zulässig.' },
+            delimiter: { name: 'trennzeichen', detail: 'Der Text, der die Stelle markiert, vor der Sie extrahieren möchten.' },
+            instanceNum: { name: 'instanz_num', detail: 'Das Vorkommen des Trennzeichens, vor dem Sie Text extrahieren möchten.' },
+            matchMode: { name: 'übereinst_modus', detail: 'Legt fest, ob bei der Textsuche Groß-/Kleinschreibung beachtet wird. Standardmäßig wird sie beachtet.' },
+            matchEnd: { name: 'übereinst_ende', detail: 'Behandelt den Textanfang als Trennzeichen. Standardmäßig muss der Text exakt übereinstimmen.' },
+            ifNotFound: { name: 'falls_nicht_gefunden', detail: 'Wert, der zurückgegeben wird, wenn keine Übereinstimmung gefunden wird. Standardmäßig wird #N/A zurückgegeben.' },
         },
     },
     TEXTJOIN: {
@@ -593,15 +593,15 @@ const locale: typeof enUS = {
         abstract: 'Die Funktion "TEXTVERKETTEN" kombiniert den Text aus mehreren Bereichen und/oder Zeichenfolgen und fügt zwischen jedem zu kombinierenden Textwert ein von Ihnen angegebenes Trennzeichen ein. Wenn das Trennzeichen eine leere Textzeichenfolge ist, verkettet diese Funktion effektiv die Bereiche.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/textjoin-function',
             },
         ],
         functionParameter: {
-            delimiter: { name: 'delimiter', detail: 'Eine Textzeichenfolge, entweder leer oder mindestens ein Zeichen in doppelten Anführungszeichen oder aber ein Bezug auf eine gültige Textzeichenfolge. Eine eingegebene Zahl wird als Text behandelt.' },
-            ignoreEmpty: { name: 'ignore_empty', detail: 'Wenn WAHR, werden leere Zellen ignoriert.' },
-            text1: { name: 'text1', detail: 'Das zu verkettende Textelement. Eine Textzeichenfolge oder ein Array von Zeichenfolgen, z. B. ein Zellbereich.' },
-            text2: { name: 'text2', detail: 'Weitere zu verkettende Textelemente. Für die Textelemente sind maximal 252 Textargumente zulässig, einschließlich Text1 . Dabei kann es sich jeweils um eine Textzeichenfolge oder ein Array von Zeichenfolgen (z. B. um einen Zellbereich) handeln.' },
+            delimiter: { name: 'trennzeichen', detail: 'Eine Textzeichenfolge, entweder leer oder mindestens ein Zeichen in doppelten Anführungszeichen oder aber ein Bezug auf eine gültige Textzeichenfolge. Eine eingegebene Zahl wird als Text behandelt.' },
+            ignoreEmpty: { name: 'leer_ignorieren', detail: 'Wenn WAHR, werden leere Zellen ignoriert.' },
+            text1: { name: 'Text1', detail: 'Das zu verkettende Textelement. Eine Textzeichenfolge oder ein Array von Zeichenfolgen, z. B. ein Zellbereich.' },
+            text2: { name: 'Text2', detail: 'Weitere zu verkettende Textelemente. Für die Textelemente sind maximal 252 Textargumente zulässig, einschließlich Text1 . Dabei kann es sich jeweils um eine Textzeichenfolge oder ein Array von Zeichenfolgen (z. B. um einen Zellbereich) handeln.' },
         },
     },
     TEXTSPLIT: {
@@ -614,12 +614,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, den Sie teilen möchten. Erforderlich.' },
-            colDelimiter: { name: 'col_delimiter', detail: 'Der Text, der den Punkt markiert, an dem der Text spaltenübergreifend überschüttet werden soll.' },
-            rowDelimiter: { name: 'row_delimiter', detail: 'Der Text, der den Punkt markiert, an dem der Text zeilenweise nach unten geschüttet werden soll. Optional.' },
-            ignoreEmpty: { name: 'ignore_empty', detail: 'Geben Sie TRUE an, um aufeinander folgende Trennzeichen zu ignorieren. Der Standardwert ist FALSCH, wodurch eine leere Zelle erstellt wird. Optional.' },
-            matchMode: { name: 'match_mode', detail: 'Geben Sie 1 an, um eine Übereinstimmung ohne Berücksichtigung der Groß-/Kleinschreibung durchzuführen. Der Standardwert ist 0, wodurch die Groß-/Kleinschreibung beachtet wird. Optional.' },
-            padWith: { name: 'pad_with', detail: 'Der Wert, mit dem das Ergebnis auffüllt werden soll. Der Standardwert lautet #N/A.' },
+            text: { name: 'Text', detail: 'Der Text, den Sie teilen möchten. Erforderlich.' },
+            colDelimiter: { name: 'spalten_trennzeichen', detail: 'Der Text, der den Punkt markiert, an dem der Text spaltenübergreifend überschüttet werden soll.' },
+            rowDelimiter: { name: 'zeilen_trennzeichen', detail: 'Der Text, der den Punkt markiert, an dem der Text zeilenweise nach unten geschüttet werden soll. Optional.' },
+            ignoreEmpty: { name: 'leer_ignorieren', detail: 'Geben Sie TRUE an, um aufeinander folgende Trennzeichen zu ignorieren. Der Standardwert ist FALSCH, wodurch eine leere Zelle erstellt wird. Optional.' },
+            matchMode: { name: 'übereinst_modus', detail: 'Geben Sie 1 an, um eine Übereinstimmung ohne Berücksichtigung der Groß-/Kleinschreibung durchzuführen. Der Standardwert ist 0, wodurch die Groß-/Kleinschreibung beachtet wird. Optional.' },
+            padWith: { name: 'auffüllen_mit', detail: 'Der Wert, mit dem das Ergebnis auffüllt werden soll. Der Standardwert lautet #N/A.' },
         },
     },
     TRIM: {
@@ -632,7 +632,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Der Text, aus dem Leerzeichen entfernt werden sollen. Der Text muss in Anführungszeichen enthalten sein.' },
+            text: { name: 'Text', detail: 'Der Text, aus dem Leerzeichen entfernt werden sollen. Der Text muss in Anführungszeichen enthalten sein.' },
         },
     },
     UNICHAR: {
@@ -645,7 +645,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Unicode-Zahl, die ein Zeichen darstellt.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Unicode-Zahl, die ein Zeichen darstellt.' },
         },
     },
     UNICODE: {
@@ -658,7 +658,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Das Zeichen, dessen Unicode-Wert Sie bestimmen möchten.' },
+            text: { name: 'Text', detail: 'Erforderlich. Das Zeichen, dessen Unicode-Wert Sie bestimmen möchten.' },
         },
     },
     UPPER: {
@@ -671,7 +671,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Der Text, der in Großbuchstaben umgewandelt werden soll. "Text" kann sowohl ein Bezug als auch eine Zeichenfolge sein.' },
+            text: { name: 'Text', detail: 'Erforderlich. Der Text, der in Großbuchstaben umgewandelt werden soll. "Text" kann sowohl ein Bezug als auch eine Zeichenfolge sein.' },
         },
     },
     VALUE: {
@@ -684,7 +684,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Gibt den in Anführungszeichen eingeschlossenen Text oder einen Bezug auf eine Zelle an, die den Text enthält, den Sie umwandeln möchten' },
+            text: { name: 'Text', detail: 'Erforderlich. Gibt den in Anführungszeichen eingeschlossenen Text oder einen Bezug auf eine Zelle an, die den Text enthält, den Sie umwandeln möchten' },
         },
     },
     VALUETOTEXT: {
@@ -697,8 +697,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Der Wert, der als Text zurückgegeben werden soll. Erforderlich.' },
-            format: { name: 'format', detail: 'Das Format der zurückgegebenen Daten. Optional. Es kann sich um einen von zwei Werten handeln: 0 Standardwert. Übersichtliches Format, das einfach zu lesen ist. Der zurückgegebene Text ist derselbe wie der Text, der in einer Zelle dargestellt wird, auf die die allgemeine Formatierung angewendet wurde. 1 Strenges Format, das Escapezeichen und Zeilentrennzeichen enthält. Generiert eine Zeichenfolge, die in der Bearbeitungsleiste eingegeben werden kann. Kapselt zurückgegebene Zeichenfolgen in Anführungszeichen mit Ausnahme von booleschen Werten, Zahlen und Fehlern.' },
+            value: { name: 'Wert', detail: 'Der Wert, der als Text zurückgegeben werden soll. Erforderlich.' },
+            format: { name: 'Format', detail: 'Das Format der zurückgegebenen Daten. Optional. Es kann sich um einen von zwei Werten handeln: 0 Standardwert. Übersichtliches Format, das einfach zu lesen ist. Der zurückgegebene Text ist derselbe wie der Text, der in einer Zelle dargestellt wird, auf die die allgemeine Formatierung angewendet wurde. 1 Strenges Format, das Escapezeichen und Zeilentrennzeichen enthält. Generiert eine Zeichenfolge, die in der Bearbeitungsleiste eingegeben werden kann. Kapselt zurückgegebene Zeichenfolgen in Anführungszeichen mit Ausnahme von booleschen Werten, Zahlen und Fehlern.' },
         },
     },
     CALL: {
@@ -711,10 +711,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            moduleText: { name: 'Module_text', detail: 'Erforderlich. Eine in Anführungszeichen stehende Zeichenfolge, die den Namen der DLL-Datei (Dynamic Link Library, DLL) angibt, zu der die aufzurufende Prozedur in Microsoft Excel für Windows gehört.' },
+            moduleText: { name: 'Modul', detail: 'Erforderlich. Eine in Anführungszeichen stehende Zeichenfolge, die den Namen der DLL-Datei (Dynamic Link Library, DLL) angibt, zu der die aufzurufende Prozedur in Microsoft Excel für Windows gehört.' },
             procedure: { name: 'Verfahren', detail: 'Erforderlich. Eine Zeichenfolge, die in Microsoft Excel für Windows den Namen angibt, unter dem die aufzurufende Funktion in der angegebenen DLL-Datei abgelegt ist. Sie können auch den Ordinalwert verwenden, der der Funktion in der EXPORTS-Anweisung der Moduldefinitionsdatei (.DEF) zugeordnet ist. Der Ordinalwert darf nicht in Form von Text vorkommen.' },
-            typeText: { name: 'Type_text', detail: 'Erforderlich. Text, der sowohl den Datentyp des Rückgabewerts als auch die Datentypen aller Argumente der DLL oder Coderessource angibt. Der erste Buchstabe des Arguments "Typ" gibt den Rückgabewert an. Die Codes, die Sie für "Typ" verwenden, werden in Verwenden der Funktionen "AUFRUFEN" und "REGISTER" ausführlich beschrieben. Bei eigenständigen DLLs oder Coderessourcen (XLLs) können Sie dieses Argument weglassen.' },
-            argument1: { name: 'Argument1,...', detail: 'Optional. Die Argumente, die an die jeweilige Prozedur übergeben werden sollen.' },
+            typeText: { name: 'Datentyp', detail: 'Erforderlich. Text, der sowohl den Datentyp des Rückgabewerts als auch die Datentypen aller Argumente der DLL oder Coderessource angibt. Der erste Buchstabe des Arguments "Typ" gibt den Rückgabewert an. Die Codes, die Sie für "Typ" verwenden, werden in Verwenden der Funktionen "AUFRUFEN" und "REGISTER" ausführlich beschrieben. Bei eigenständigen DLLs oder Coderessourcen (XLLs) können Sie dieses Argument weglassen.' },
+            argument1: { name: 'Argument1', detail: 'Optional. Die Argumente, die an die jeweilige Prozedur übergeben werden sollen.' },
         },
     },
     EUROCONVERT: {
@@ -744,9 +744,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            moduleText: { name: 'Module_text', detail: 'Erforderlich. Text, der den Namen der DLL angibt, die die Funktion in Microsoft Excel für Windows enthält' },
+            moduleText: { name: 'Modul', detail: 'Erforderlich. Text, der den Namen der DLL angibt, die die Funktion in Microsoft Excel für Windows enthält' },
             procedure: { name: 'Verfahren', detail: 'Erforderlich. Eine Zeichenfolge, die in Microsoft Excel für Windows den Namen angibt, unter dem die aufzurufende Funktion in der angegebenen DLL-Datei abgelegt ist. Sie können auch die Ordnungszahl verwenden, die der Funktion innerhalb der Exporte-Anweisung der Moduldefinitionsdatei (.DEF) zugeordnet ist. Eine Ordnungszahl oder die Kennnummer einer Ressource darf nicht in Anführungszeichen stehen.' },
-            typeText: { name: 'Type_text', detail: 'Optional. Text, der sowohl den Datentyp des Rückgabewerts als auch die Datentypen der Argumente der DLL angibt. Der erste Buchstabe des Arguments Datentyp gibt den Datentyp des Rückgabewerts an. Ist die Funktion oder Code-Ressource bereits angemeldet (registriert), darf dieses Argument fehlen.' },
+            typeText: { name: 'Datentyp', detail: 'Optional. Text, der sowohl den Datentyp des Rückgabewerts als auch die Datentypen der Argumente der DLL angibt. Der erste Buchstabe des Arguments Datentyp gibt den Datentyp des Rückgabewerts an. Ist die Funktion oder Code-Ressource bereits angemeldet (registriert), darf dieses Argument fehlen.' },
         },
     },
 };

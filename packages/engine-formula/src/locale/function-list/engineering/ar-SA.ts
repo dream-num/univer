@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: 'تقوم بتحويل رقم ثنائي إلى رقم ثماني.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/bin2oct-function',
             },
         ],
@@ -189,7 +189,7 @@ const locale: typeof enUS = {
         abstract: 'تحويل المعاملات الحقيقية والتخيلية إلى عدد مركب بالشكل x + yi أو x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/complex-function',
             },
         ],
@@ -383,7 +383,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع القيمة المطلقة (المُعامل) لعدد مركب بالتنسيق النصي x + yi أو x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/imabs-function',
             },
         ],
@@ -405,8 +405,8 @@ const locale: typeof enUS = {
         },
     },
     IMARGUMENT: {
-        description: 'ترجع الوسيطة (theta)، وهي زاوية يتم التعبير عنها بالتقدير الدائري، بحيث:',
-        abstract: 'ترجع الوسيطة (theta)، وهي زاوية يتم التعبير عنها بالتقدير الدائري، بحيث:',
+        description: 'ترجع الوسيطة (theta)، وهي زاوية يتم التعبير عنها بالتقدير الدائري.',
+        abstract: 'ترجع الوسيطة (theta)، وهي زاوية يتم التعبير عنها بالتقدير الدائري.',
         links: [
             {
                 title: 'التعليمات',
@@ -474,7 +474,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة IMCOTH ظل التمام الزائدي للعدد المركب المحدد. على سبيل المثال، ترجع للعدد المركب "x+yi" القيمة "coth(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/9366256?hl=ar',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة IMLOG لوغاريتم عدد مركب للأساس المحدد.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/9366486?hl=ar',
             },
         ],
@@ -686,7 +686,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الجذر التربيعي لعدد مركب.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/imsqrt-function',
             },
         ],
@@ -740,7 +740,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة IMTANH الظل الزائدي للعدد المركب المحدد. على سبيل المثال، ترجع للعدد المركب "x+yi" القيمة "tanh(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/9366655?hl=ar',
             },
         ],
@@ -767,7 +767,7 @@ const locale: typeof enUS = {
         abstract: 'تقوم هذه الدالة بتحويل رقم ثماني إلى رقم عشري.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/oct2dec-function',
             },
         ],

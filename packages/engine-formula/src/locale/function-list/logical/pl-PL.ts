@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Pierwszy warunek, który chcesz przetestować i który może przyjąć wartość TRUE lub FALSE.' },
-            logical2: { name: 'logical2', detail: 'Dodatkowe warunki, które chcesz przetestować i które mogą przyjąć wartość TRUE lub FALSE, maksymalnie 255 warunków.' },
+            logical1: { name: 'logiczna1', detail: 'Pierwszy warunek, który chcesz przetestować i który może przyjąć wartość TRUE lub FALSE.' },
+            logical2: { name: 'logiczna2', detail: 'Dodatkowe warunki, które chcesz przetestować i które mogą przyjąć wartość TRUE lub FALSE, maksymalnie 255 warunków.' },
         },
     },
     BYCOL: {
@@ -41,7 +41,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica, która ma zostać podzielona według kolumn.' },
+            array: { name: 'tablica', detail: 'Tablica, która ma zostać podzielona według kolumn.' },
             lambda: { name: 'lambda', detail: 'Funkcja LAMBDA przyjmująca kolumnę jako pojedynczy parametr i obliczająca jeden wynik. LAMBDA przyjmuje jeden parametr: kolumnę z array.' },
         },
     },
@@ -55,7 +55,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica, która ma zostać podzielona według wierszy.' },
+            array: { name: 'tablica', detail: 'Tablica, która ma zostać podzielona według wierszy.' },
             lambda: { name: 'lambda', detail: 'Funkcja LAMBDA przyjmująca wiersz jako pojedynczy parametr i obliczająca jeden wynik. LAMBDA przyjmuje jeden parametr: wiersz z array.' },
         },
     },
@@ -81,9 +81,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logicalTest: { name: 'logical_test', detail: 'Warunek, który ma zostać sprawdzony.' },
-            valueIfTrue: { name: 'value_if_true', detail: 'Wartość, która ma zostać zwrócona, jeśli wynik logical_test ma wartość PRAWDA.' },
-            valueIfFalse: { name: 'value_if_false', detail: 'Wartość, która ma zostać zwrócona, jeśli wynik logical_test ma wartość FAŁSZ.' },
+            logicalTest: { name: 'test_logiczny', detail: 'Warunek, który ma zostać sprawdzony.' },
+            valueIfTrue: { name: 'wartość_jeżeli_prawda', detail: 'Wartość, która ma zostać zwrócona, jeśli wynik logical_test ma wartość PRAWDA.' },
+            valueIfFalse: { name: 'wartość_jeżeli_fałsz', detail: 'Wartość, która ma zostać zwrócona, jeśli wynik logical_test ma wartość FAŁSZ.' },
         },
     },
     IFERROR: {
@@ -96,8 +96,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Argument sprawdzany w poszukiwaniu błędu.' },
-            valueIfError: { name: 'value_if_error', detail: 'Wymagane. Wartość, która ma zostać zwrócona, jeśli wynikiem formuły jest błąd. Obliczane są następujące typy błędów: #N/A, #VALUE!, #REF!, #DIV/0!, #NUM!, #NAME?, lub #NULL!.' },
+            value: { name: 'wartość', detail: 'Wymagane. Argument sprawdzany w poszukiwaniu błędu.' },
+            valueIfError: { name: 'wartość_jeśli_błąd', detail: 'Wymagane. Wartość, która ma zostać zwrócona, jeśli wynikiem formuły jest błąd. Obliczane są następujące typy błędów: #N/A, #VALUE!, #REF!, #DIV/0!, #NUM!, #NAME?, lub #NULL!.' },
         },
     },
     IFNA: {
@@ -110,8 +110,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argument sprawdzany pod kątem wartości błędu #N/D.' },
-            valueIfNa: { name: 'value_if_na', detail: 'Wartość zwracana, jeśli wynikiem formuły jest wartość błędu #N/D.' },
+            value: { name: 'wartość', detail: 'Argument sprawdzany pod kątem wartości błędu #N/D.' },
+            valueIfNa: { name: 'wartość_jeżeli_nd', detail: 'Wartość zwracana, jeśli wynikiem formuły jest wartość błędu #N/D.' },
         },
     },
     IFS: {
@@ -124,10 +124,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logicalTest1: { name: 'logical_test1', detail: 'Warunek, który zwraca TRUE lub FALSE.' },
-            valueIfTrue1: { name: 'value_if_true1', detail: 'Wynik zwracany, jeśli logical_test1 zwraca TRUE. Może być pusty.' },
-            logicalTest2: { name: 'logical_test2', detail: 'Warunek, który zwraca TRUE lub FALSE.' },
-            valueIfTrue2: { name: 'value_if_true2', detail: 'Wynik zwracany, jeśli logical_testN zwraca TRUE. Każdy value_if_trueN odpowiada warunkowi logical_testN. Może być pusty.' },
+            logicalTest1: { name: 'test_logiczny1', detail: 'Warunek, który zwraca TRUE lub FALSE.' },
+            valueIfTrue1: { name: 'wartość_jeżeli_prawda1', detail: 'Wynik zwracany, jeśli logical_test1 zwraca TRUE. Może być pusty.' },
+            logicalTest2: { name: 'test_logiczny2', detail: 'Warunek, który zwraca TRUE lub FALSE.' },
+            valueIfTrue2: { name: 'wartość_jeżeli_prawda2', detail: 'Wynik zwracany, jeśli logical_testN zwraca TRUE. Każdy value_if_trueN odpowiada warunkowi logical_testN. Może być pusty.' },
         },
     },
     LAMBDA: {
@@ -141,7 +141,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             parameter: { name: 'parameter', detail: 'Wartość, która ma zostać przekazana do funkcji, na przykład odwołanie do komórki, ciąg lub liczba. Możesz wprowadzić maksymalnie 253 parametry. Ten argument jest opcjonalny.' },
-            calculation: { name: 'calculation', detail: 'Formuła, która ma zostać wykonywana i zwrócona jako wynik funkcji. Musi to być ostatni argument i musi zwracać wynik. Jest to argument wymagany.' },
+            calculation: { name: 'przeliczanie', detail: 'Formuła, która ma zostać wykonywana i zwrócona jako wynik funkcji. Musi to być ostatni argument i musi zwracać wynik. Jest to argument wymagany.' },
         },
     },
     LET: {
@@ -154,10 +154,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            name1: { name: 'name1', detail: 'Pierwsza nazwa do przypisania. Musi zaczynać się od litery. Nie może być wynikiem formuły ani kolidować ze składnią zakresu.' },
-            nameValue1: { name: 'name_value1', detail: 'Wartość przypisana do name1.' },
-            calculationOrName2: { name: 'calculation_or_name2', detail: 'Jedno z następujących:\n1. Obliczenie używające wszystkich nazw w funkcji LET. Musi być ostatnim argumentem funkcji LET.\n2. Druga nazwa, do której przypisuje się drugą wartość name_value. Jeśli zostanie podana nazwa, argumenty name_value2 i calculation_or_name3 stają się wymagane.' },
-            nameValue2: { name: 'name_value2', detail: 'Wartość przypisana do calculation_or_name2.' },
+            name1: { name: 'nazwa1', detail: 'Pierwsza nazwa do przypisania. Musi zaczynać się od litery. Nie może być wynikiem formuły ani kolidować ze składnią zakresu.' },
+            nameValue1: { name: 'wartość_nazwy1', detail: 'Wartość przypisana do name1.' },
+            calculationOrName2: { name: 'obliczenie_lub_nazwa2', detail: 'Jedno z następujących:\n1. Obliczenie używające wszystkich nazw w funkcji LET. Musi być ostatnim argumentem funkcji LET.\n2. Druga nazwa, do której przypisuje się drugą wartość name_value. Jeśli zostanie podana nazwa, argumenty name_value2 i calculation_or_name3 stają się wymagane.' },
+            nameValue2: { name: 'wartość_nazwy2', detail: 'Wartość przypisana do calculation_or_name2.' },
             calculationOrName3: { name: 'calculation_or_name3', detail: 'Jedno z następujących:\n1. Obliczenie używające wszystkich nazw w funkcji LET. Ostatni argument funkcji LET musi być obliczeniem.\n2. Trzecia nazwa, do której przypisuje się trzecią wartość name_value. Jeśli zostanie podana nazwa, argumenty name_value3 i calculation_or_name4 stają się wymagane.' },
         },
     },
@@ -171,8 +171,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'rows', detail: 'Liczba wierszy w tablicy. Musi być większa od zera.' },
-            number2: { name: 'cols', detail: 'Liczba kolumn w tablicy. Musi być większa od zera.' },
+            number1: { name: 'wiersze', detail: 'Liczba wierszy w tablicy. Musi być większa od zera.' },
+            number2: { name: 'kolumny', detail: 'Liczba kolumn w tablicy. Musi być większa od zera.' },
             value3: { name: 'lambda', detail: 'Funkcja LAMBDA wywoływana w celu utworzenia tablicy. LAMBDA przyjmuje dwa parametry: row (indeks wiersza tablicy) oraz col (indeks kolumny tablicy).' },
         },
     },
@@ -186,8 +186,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Tablica array1 do mapowania.' },
-            array2: { name: 'array2', detail: 'Tablica array2 do mapowania.' },
+            array1: { name: 'tablica1', detail: 'Tablica array1 do mapowania.' },
+            array2: { name: 'tablica2', detail: 'Tablica array2 do mapowania.' },
             lambda: { name: 'lambda', detail: 'Funkcja LAMBDA, która musi być ostatnim argumentem i musi mieć parametr dla każdej przekazanej tablicy.' },
         },
     },
@@ -196,12 +196,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja NIE odwraca wartość swojego argumentu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/not-function',
             },
         ],
         functionParameter: {
-            logical: { name: 'logical', detail: 'Warunek, którego logikę chcesz odwrócić i który może przyjąć wartość TRUE lub FALSE.' },
+            logical: { name: 'logiczna', detail: 'Warunek, którego logikę chcesz odwrócić i który może przyjąć wartość TRUE lub FALSE.' },
         },
     },
     OR: {
@@ -209,13 +209,13 @@ const locale: typeof enUS = {
         abstract: 'Funkcja LUB zwraca wartość PRAWDA, jeśli dowolny z jej argumentów ma wartość PRAWDA, lub FAŁSZ, jeśli wszystkie z jej argumentów mają wartość FAŁSZ.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/or-function',
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Pierwszy warunek, który chcesz przetestować i który może przyjąć wartość TRUE lub FALSE.' },
-            logical2: { name: 'logical2', detail: 'Dodatkowe warunki, które chcesz przetestować i które mogą przyjąć wartość TRUE lub FALSE, maksymalnie 255 warunków.' },
+            logical1: { name: 'logiczna1', detail: 'Pierwszy warunek, który chcesz przetestować i który może przyjąć wartość TRUE lub FALSE.' },
+            logical2: { name: 'logiczna2', detail: 'Dodatkowe warunki, które chcesz przetestować i które mogą przyjąć wartość TRUE lub FALSE, maksymalnie 255 warunków.' },
         },
     },
     REDUCE: {
@@ -223,13 +223,13 @@ const locale: typeof enUS = {
         abstract: 'Zmniejsza tablicę do wartości skumulowanej, stosując funkcję LAMBDA do każdej wartości i zwracając całkowitą wartość w akumulatorze.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/reduce-function',
             },
         ],
         functionParameter: {
-            initialValue: { name: 'initial_value', detail: 'Ustawia wartość początkową akumulatora.' },
-            array: { name: 'array', detail: 'Tablica, która ma zostać zmniejszona.' },
+            initialValue: { name: 'wartość_początkowa', detail: 'Ustawia wartość początkową akumulatora.' },
+            array: { name: 'tablica', detail: 'Tablica, która ma zostać zmniejszona.' },
             lambda: { name: 'lambda', detail: 'Funkcja LAMBDA wywoływana w celu zmniejszenia tablicy. Funkcja LAMBDA przyjmuje trzy parametry: Akumulator Wartość zsumowana i zwrócona jako wynik końcowy. Wartość Bieżąca wartość z tablicy. Ciała Obliczenie zastosowane do każdego elementu w tablicy.' },
         },
     },
@@ -243,8 +243,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            initialValue: { name: 'initial_value', detail: 'Ustawia wartość początkową akumulatora.' },
-            array: { name: 'array', detail: 'Tablica do skanowania.' },
+            initialValue: { name: 'wartość_początkowa', detail: 'Ustawia wartość początkową akumulatora.' },
+            array: { name: 'tablica', detail: 'Tablica do skanowania.' },
             lambda: { name: 'lambda', detail: 'Funkcja LAMBDA wywoływana do skanowania tablicy. LAMBDA przyjmuje trzy parametry: 1. zsumowaną wartość zwracaną jako wynik końcowy, 2. bieżącą wartość z tablicy oraz 3. obliczenie zastosowane do każdego elementu tablicy.' },
         },
     },
@@ -253,21 +253,21 @@ const locale: typeof enUS = {
         abstract: 'Funkcja PRZEŁĄCZ ocenia jedną wartość (nazywaną wyrażeniem ), korzystając z listy wartości, i zwraca wynik odpowiadający pierwszej zgodnej wartości. W przypadku braku dopasowania może zostać zwrócona opcjonalna wartość domyślna.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/switch-function',
             },
         ],
         functionParameter: {
-            expression: { name: 'expression', detail: 'Expression to wartość (np. liczba, data lub tekst), która będzie porównywana z value1…value126.' },
-            value1: { name: 'value1', detail: 'ValueN to wartość porównywana z expression.' },
-            result1: { name: 'result1', detail: 'ResultN to wartość zwracana, gdy odpowiedni argument valueN pasuje do expression. Dla każdego odpowiedniego argumentu valueN należy podać ResultN.' },
+            expression: { name: 'wyrażenie', detail: 'Expression to wartość (np. liczba, data lub tekst), która będzie porównywana z value1…value126.' },
+            value1: { name: 'wartość1', detail: 'ValueN to wartość porównywana z expression.' },
+            result1: { name: 'wynik1', detail: 'ResultN to wartość zwracana, gdy odpowiedni argument valueN pasuje do expression. Dla każdego odpowiedniego argumentu valueN należy podać ResultN.' },
             defaultOrValue2: { name: 'default_or_value2', detail: 'Default to wartość zwracana, gdy w wyrażeniach valueN nie zostanie znalezione dopasowanie. Argument Default jest rozpoznawany po braku odpowiadającego mu wyrażenia resultN. Default musi być ostatnim argumentem funkcji.' },
-            result2: { name: 'result2', detail: 'ResultN to wartość zwracana, gdy odpowiedni argument valueN pasuje do expression. Dla każdego odpowiedniego argumentu valueN należy podać ResultN.' },
+            result2: { name: 'wynik2', detail: 'ResultN to wartość zwracana, gdy odpowiedni argument valueN pasuje do expression. Dla każdego odpowiedniego argumentu valueN należy podać ResultN.' },
         },
     },
     TRUE: {
-        description: 'Zwraca wartość logiczną PRAWDA. Tej funkcji można używać, gdy chcesz zwrócić wartość PRAWDA na podstawie warunku. Na przykład:',
-        abstract: 'Zwraca wartość logiczną PRAWDA. Tej funkcji można używać, gdy chcesz zwrócić wartość PRAWDA na podstawie warunku. Na przykład:',
+        description: 'Zwraca wartość logiczną PRAWDA.',
+        abstract: 'Zwraca wartość logiczną PRAWDA.',
         links: [
             {
                 title: 'Instrukcje',
@@ -287,8 +287,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Pierwszy warunek, który chcesz przetestować i który może przyjąć wartość TRUE lub FALSE.' },
-            logical2: { name: 'logical2', detail: 'Dodatkowe warunki, które chcesz przetestować i które mogą przyjąć wartość TRUE lub FALSE, maksymalnie 255 warunków.' },
+            logical1: { name: 'logiczna1', detail: 'Pierwszy warunek, który chcesz przetestować i który może przyjąć wartość TRUE lub FALSE.' },
+            logical2: { name: 'logiczna2', detail: 'Dodatkowe warunki, które chcesz przetestować i które mogą przyjąć wartość TRUE lub FALSE, maksymalnie 255 warunków.' },
         },
     },
 };

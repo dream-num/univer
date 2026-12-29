@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve información sobre el formato, la ubicación o el contenido de una celda',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/cell-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número correspondiente a un tipo de error',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/error-type-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve información sobre el entorno operativo actual',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/info-function',
             },
         ],
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Comprueba si un número proporcionado se encuentra entre otros dos números, ya sea de forma inclusiva o exclusiva.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/10538337?hl=es',
             },
         ],
@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor está en blanco',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -92,7 +92,7 @@ const locale: typeof enUS = {
         abstract: 'La función ISDATE devuelve si el valor es una fecha.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/9061381?hl=es',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: 'Para comprobar si un valor es una dirección de correo válida, usa la función ISEMAIL. Comprueba si el valor sigue un formato aceptado habitualmente para las direcciones de correo, pero no verifica si existe.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/3256503?hl=es',
             },
         ],
@@ -118,7 +118,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es cualquier valor de error excepto #N/A',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -131,7 +131,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es cualquier valor de error',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -144,7 +144,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el número es par y FALSO si el número es impar.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/iseven-function',
             },
         ],
@@ -157,7 +157,7 @@ const locale: typeof enUS = {
         abstract: 'Comprueba si existe una referencia a una celda que contiene una fórmula y devuelve TRUE o FALSE.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/isformula-function',
             },
         ],
@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es un valor lógico',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -183,7 +183,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es el valor de error #N/A',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -196,7 +196,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor no es texto',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -209,7 +209,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -222,7 +222,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el número es impar',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/isodd-function',
             },
         ],
@@ -235,7 +235,7 @@ const locale: typeof enUS = {
         abstract: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/isomitted-function',
             },
         ],
@@ -248,7 +248,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es una referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -261,7 +261,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si el valor es texto',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/is-functions',
             },
         ],
@@ -274,7 +274,7 @@ const locale: typeof enUS = {
         abstract: 'Comprueba si un valor es una URL válida.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/3256501?hl=es',
             },
         ],
@@ -287,7 +287,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un valor convertido en un número',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/n-function',
             },
         ],
@@ -300,7 +300,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el valor de error #N/A',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/na-function',
             },
         ],
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de hoja de la hoja de referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sheet-function',
             },
         ],
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de hojas en un libro',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sheets-function',
             },
         ],
@@ -337,7 +337,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número que indica el tipo de datos de un valor',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/type-function',
             },
         ],

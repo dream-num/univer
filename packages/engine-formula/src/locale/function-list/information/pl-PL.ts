@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     CELL: {
-        description: 'Funkcja KOMÓRKA zwraca informacje o formatowaniu, położeniu lub zawartości komórki. Na przykład aby przed wykonaniem obliczeń na komórce sprawdzić, czy zawiera ona wartość liczbową, a nie tekst, można użyć następującej formuły:',
-        abstract: 'Funkcja KOMÓRKA zwraca informacje o formatowaniu, położeniu lub zawartości komórki. Na przykład aby przed wykonaniem obliczeń na komórce sprawdzić, czy zawiera ona wartość liczbową, a nie tekst, można użyć następującej formuły:',
+        description: 'Funkcja KOMÓRKA zwraca informacje o formatowaniu, położeniu lub zawartości komórki.',
+        abstract: 'Funkcja KOMÓRKA zwraca informacje o formatowaniu, położeniu lub zawartości komórki.',
         links: [
             {
                 title: 'Instrukcje',
@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            infoType: { name: 'info_type', detail: 'Jest to wartość tekstowa, określająca żądany typ informacji o komórce. Na poniższej liście przedstawiono możliwe wartości argumentu typ_info i odpowiadające im wyniki.' },
-            reference: { name: 'reference', detail: 'Jest to komórka, o której chcesz uzyskać informacje. W przypadku pominięcia tego argumentu zostaną zwrócone informacje określone w info_type argumencie dla komórki wybranej w momencie obliczania. Jeśli argument odwołania jest zakresem komórek, funkcja KOMÓRKA zwraca informacje o aktywnej komórce w zaznaczonym zakresie. Ważne: Chociaż z technicznego punktu widzenia odwoływanie się do niego jest opcjonalne, zalecane jest uwzględnianie go w formule, chyba że rozumiesz wpływ jego braku na wynik formuły i chcesz, aby ten efekt został zastosowany. Pominięcie argumentu odwołania nie daje rzetelnych informacji o konkretnej komórce z następujących powodów: W automatycznym trybie obliczania, jeśli komórka jest modyfikowana przez użytkownika, obliczenie może zostać wyzwolone przed lub po zaznaczeniu, w zależności od platformy używanej do obsługi programu Excel. Na przykład obecnie program Excel dla systemu Windows wyzwala obliczanie przed zmianą wyboru, ale program Excel dla sieci Web wyzwala je później. W Co-Authoring z innym użytkownikiem, który dokonuje edycji, ta funkcja zgłosi Twoją aktywną komórkę, a nie komórki edytującej. Każde ponowne obliczenie, na przykład naciśnięcie klawisza F9, spowoduje, że funkcja zwróci nowy wynik, nawet jeśli nie nastąpiła żadna edycja komórki.' },
+            infoType: { name: 'info_typ', detail: 'Jest to wartość tekstowa, określająca żądany typ informacji o komórce. Na poniższej liście przedstawiono możliwe wartości argumentu typ_info i odpowiadające im wyniki.' },
+            reference: { name: 'odwołanie', detail: 'Jest to komórka, o której chcesz uzyskać informacje. W przypadku pominięcia tego argumentu zostaną zwrócone informacje określone w info_type argumencie dla komórki wybranej w momencie obliczania. Jeśli argument odwołania jest zakresem komórek, funkcja KOMÓRKA zwraca informacje o aktywnej komórce w zaznaczonym zakresie. Ważne: Chociaż z technicznego punktu widzenia odwoływanie się do niego jest opcjonalne, zalecane jest uwzględnianie go w formule, chyba że rozumiesz wpływ jego braku na wynik formuły i chcesz, aby ten efekt został zastosowany. Pominięcie argumentu odwołania nie daje rzetelnych informacji o konkretnej komórce z następujących powodów: W automatycznym trybie obliczania, jeśli komórka jest modyfikowana przez użytkownika, obliczenie może zostać wyzwolone przed lub po zaznaczeniu, w zależności od platformy używanej do obsługi programu Excel. Na przykład obecnie program Excel dla systemu Windows wyzwala obliczanie przed zmianą wyboru, ale program Excel dla sieci Web wyzwala je później. W Co-Authoring z innym użytkownikiem, który dokonuje edycji, ta funkcja zgłosi Twoją aktywną komórkę, a nie komórki edytującej. Każde ponowne obliczenie, na przykład naciśnięcie klawisza F9, spowoduje, że funkcja zwróci nowy wynik, nawet jeśli nie nastąpiła żadna edycja komórki.' },
         },
     },
     ERROR_TYPE: {
@@ -41,7 +41,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            errorVal: { name: 'error_val', detail: 'Wymagane. Wartość błędu, której numer identyfikacyjny ma zostać odnaleziony. Chociaż argument wartość_błędu może być rzeczywistą wartością błędu, zwykle jest to odwołanie do komórki zawierającej formułę, która ma zostać przetestowana.' },
+            errorVal: { name: 'błąd_wartość', detail: 'Wymagane. Wartość błędu, której numer identyfikacyjny ma zostać odnaleziony. Chociaż argument wartość_błędu może być rzeczywistą wartością błędu, zwykle jest to odwołanie do komórki zawierającej formułę, która ma zostać przetestowana.' },
         },
     },
     INFO: {
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Sprawdza, czy podana liczba znajduje się między dwiema innymi liczbami, z uwzględnieniem lub bez uwzględniania wartości granicznych.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/10538337?hl=pl',
             },
         ],
@@ -79,12 +79,12 @@ const locale: typeof enUS = {
         abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISDATE: {
@@ -92,12 +92,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja ISDATE zwraca informację, czy wartość jest datą.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/9061381?hl=pl',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wartość, która ma zostać zweryfikowana jako data.' },
+            value: { name: 'wartość', detail: 'Wartość, która ma zostać zweryfikowana jako data.' },
         },
     },
     ISEMAIL: {
@@ -105,12 +105,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja ISEMAIL sprawdza, czy wartość jest prawidłowym adresem e-mail. Weryfikuje zgodność z powszechnie przyjętym formatem adresu e-mail, ale nie jego istnienie.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3256503?hl=pl',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wartość, która ma zostać zweryfikowana jako adres e-mail.' },
+            value: { name: 'wartość', detail: 'Wartość, która ma zostać zweryfikowana jako adres e-mail.' },
         },
     },
     ISERR: {
@@ -118,12 +118,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest dowolną wartością błędu inną niż #N/D!.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISERROR: {
@@ -136,7 +136,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISEVEN: {
@@ -149,7 +149,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argument wymagany. Testowana wartość. Jeśli argument liczba nie jest liczbą całkowitą, jego wartość zostanie obcięta.' },
+            value: { name: 'wartość', detail: 'Argument wymagany. Testowana wartość. Jeśli argument liczba nie jest liczbą całkowitą, jego wartość zostanie obcięta.' },
         },
     },
     ISFORMULA: {
@@ -162,7 +162,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Wymagane. Argument odwołanie jest odwołaniem do komórki, która ma zostać sprawdzona. Argument odwołanie może być odwołaniem do komórki, formułą lub nazwą odwołującą się do komórki.' },
+            reference: { name: 'odwołanie', detail: 'Wymagane. Argument odwołanie jest odwołaniem do komórki, która ma zostać sprawdzona. Argument odwołanie może być odwołaniem do komórki, formułą lub nazwą odwołującą się do komórki.' },
         },
     },
     ISLOGICAL: {
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISNA: {
@@ -188,7 +188,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISNONTEXT: {
@@ -201,7 +201,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISNUMBER: {
@@ -214,7 +214,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISODD: {
@@ -227,7 +227,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argument wymagany. Testowana wartość. Jeśli argument liczba nie jest liczbą całkowitą, jego wartość zostanie obcięta.' },
+            value: { name: 'wartość', detail: 'Argument wymagany. Testowana wartość. Jeśli argument liczba nie jest liczbą całkowitą, jego wartość zostanie obcięta.' },
         },
     },
     ISOMITTED: {
@@ -240,7 +240,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            argument: { name: 'Argument', detail: 'Wartość, którą chcesz przetestować, na przykład parametr LAMBDA.' },
+            argument: { name: 'argument', detail: 'Wartość, którą chcesz przetestować, na przykład parametr LAMBDA.' },
         },
     },
     ISREF: {
@@ -253,7 +253,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISTEXT: {
@@ -266,7 +266,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
+            value: { name: 'wartość', detail: 'Wymagane. Jest to sprawdzana wartość. Wartość może być pusta (pusta komórka), może być wskazaniem błędu, wartością logiczną, tekstem, liczbą, odwołaniem lub nazwą odwołującą się do którejkolwiek z tych wartości.' },
         },
     },
     ISURL: {
@@ -274,12 +274,12 @@ const locale: typeof enUS = {
         abstract: 'Sprawdza, czy wartość jest prawidłowym adresem URL.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3256501?hl=pl',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wartość, która ma zostać zweryfikowana jako adres URL.' },
+            value: { name: 'wartość', detail: 'Wartość, która ma zostać zweryfikowana jako adres URL.' },
         },
     },
     N: {
@@ -292,7 +292,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Wartość, którą należy przekonwertować. Funkcja N konwertuje wartości podane w poniższej tabeli.' },
+            value: { name: 'wartość', detail: 'Wymagane. Wartość, którą należy przekonwertować. Funkcja N konwertuje wartości podane w poniższej tabeli.' },
         },
     },
     NA: {
@@ -317,7 +317,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argument opcjonalny. Służy do określania nazwy arkusza lub odwołania, dla którego chcesz uzyskać numer arkusza. W przeciwnym razie funkcja zwróci numer arkusza zawierającego funkcję ARKUSZ.' },
+            value: { name: 'wartość', detail: 'Argument opcjonalny. Służy do określania nazwy arkusza lub odwołania, dla którego chcesz uzyskać numer arkusza. W przeciwnym razie funkcja zwróci numer arkusza zawierającego funkcję ARKUSZ.' },
         },
     },
     SHEETS: {
@@ -342,7 +342,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Dowolna wartość używana przez program Microsoft Excel, taka jak liczba, wartość logiczna itp.' },
+            value: { name: 'wartość', detail: 'Wymagane. Dowolna wartość używana przez program Microsoft Excel, taka jak liczba, wartość logiczna itp.' },
         },
     },
 };

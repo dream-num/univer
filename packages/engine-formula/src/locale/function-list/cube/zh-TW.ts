@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回關鍵效能指標 (KPI) 屬性，並在儲存格中顯示 KPI 名稱。 KPI 是一個可量化的度量，例如用來監控組織績效的每月毛利或每季員工流動率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cubekpimember-function',
             },
         ],
@@ -38,7 +38,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Cube 中的成員或 Tuple。 用來驗證 Cube 中有成員或 Tuple 存在。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cubemember-function',
             },
         ],
@@ -53,7 +53,7 @@ const locale: typeof enUS = {
         abstract: 'CUBEMEMBERPROPERTY 函數是 Excel 中的 Cube 函數之一，會從 Cube 傳回成員屬性的值。 使用它來驗證成員名稱是否存在於該 Cube 內，並傳回此成員的指定屬性。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cubememberproperty-function',
             },
         ],
@@ -68,7 +68,7 @@ const locale: typeof enUS = {
         abstract: '傳回一個集合中的第 N 個或已排序的成員。 用來傳回集合中的一個或多個元素，例如最頂尖的銷售人員或前 10 名的學生。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cuberankedmember-function',
             },
         ],
@@ -84,7 +84,7 @@ const locale: typeof enUS = {
         abstract: '將集合運算式傳送至伺服器上的 Cube，藉以定義成員或 Tuple 的已計算集合，從而建立集合，然後將該集合傳回給 Microsoft Excel。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cubeset-function',
             },
         ],
@@ -101,7 +101,7 @@ const locale: typeof enUS = {
         abstract: '傳回集合中的項目數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cubesetcount-function',
             },
         ],
@@ -114,7 +114,7 @@ const locale: typeof enUS = {
         abstract: '會從 Cube 傳回彙總值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cubevalue-function',
             },
         ],

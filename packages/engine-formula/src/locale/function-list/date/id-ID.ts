@@ -107,7 +107,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nomor seri tanggal sejumlah bulan tertentu sebelum atau sesudah tanggal mulai.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/edate-function',
             },
         ],
@@ -135,7 +135,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi cap waktu epoch Unix dalam detik, milidetik, atau mikrodetik menjadi tanggal dan waktu dalam Waktu Universal Terkoordinasi (UTC).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/13193461?hl=id',
             },
         ],
@@ -285,7 +285,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi angka yang diberikan menjadi tanggal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/3094239?hl=id',
             },
         ],

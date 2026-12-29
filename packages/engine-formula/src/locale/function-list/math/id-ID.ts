@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai absolut dari suatu angka. Nilai mutlak suatu angka adalah angka tanpa tanda.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/abs-function',
             },
         ],
@@ -103,7 +103,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi angka Romawi ke angka Arab.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/arabic-function',
             },
         ],
@@ -116,7 +116,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan arka sinus, atau nilai inversi sinus, dari bilangan. Arka sinus adalah sudut yang sinusnya adalah angka . Sudut yang dikembalikan diberikan dalam satuan radian dalam rentang -pi/2 sampai pi/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/asin-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai inversi sinus hiperbolik bilangan. Nilai inversi sinus hiperbolik adalah nilai yang sinus hiperboliknya berupa angka , sehingga ASINH(SINH(angka)) sama dengan angka .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/asinh-function',
             },
         ],
@@ -142,7 +142,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan arka tangen, atau inversi tangen dari sebuah bilangan. Arka tangen adalah sudut yang tangennya adalah angka . Sudut yang dikembalikan diberikan dalam radian dalam rentang -pi/2 sampai pi/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/atan-function',
             },
         ],
@@ -155,7 +155,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan arka tangen, atau inversi tangen, dari koordinat x dan y yang ditentukan. Arka tangen adalah sudut dari sumbu-x ke garis yang berisi asal (0,0) dan titik dengan koordinat (angka_x, angka_y). Sudut diberikan dalam radian antara -pi dan pi, tidak termasuk -pi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/atan2-function',
             },
         ],
@@ -169,7 +169,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan inversi tangen hiperbolik dari bilangan. Angka harus bernilai antara -1 dan 1 (tidak termasuk -1 dan 1). Inversi tangen hiperbolik adalah nilai yang tangen hiperboliknya berupa angka , sehingga ATANH(TANH(angka)) sama dengan angka .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/atanh-function',
             },
         ],
@@ -182,7 +182,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi angka menjadi representasi teks beserta bilangan pokoknya (basis).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/base-function',
             },
         ],
@@ -240,7 +240,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah kombinasi untuk jumlah item tertentu. Gunakan COMBIN untuk menentukan total jumlah grup yang memungkinkan untuk jumlah item tertentu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/combin-function',
             },
         ],
@@ -254,7 +254,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah kombinasi (dengan perulangan) untuk sejumlah item tertentu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/combina-function',
             },
         ],
@@ -268,7 +268,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kosinus dari sudut tertentu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/cos-function',
             },
         ],
@@ -281,7 +281,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kosinus hiperbolik dari suatu angka.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/cosh-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kotangen sebuah sudut yang ditentukan dalam radian.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/cot-function',
             },
         ],
@@ -307,7 +307,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kotangen hiperbolik dari sudut hiperbolik.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/coth-function',
             },
         ],
@@ -333,7 +333,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kosekan hiperbolik sebuah sudut yang ditentukan dalam radian.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/csch-function',
             },
         ],
@@ -346,7 +346,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi representasi teks dari sebuah basis tertentu ke dalam bilangan desimal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/decimal-function',
             },
         ],
@@ -412,7 +412,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan faktorial ganda dari suatu angka.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/factdouble-function',
             },
         ],
@@ -439,7 +439,7 @@ const locale: typeof enUS = {
         abstract: 'Membulatkan angka ke bawah, sampai ke bilangan bulat terdekat atau ke kelipatan signifikansi terdekat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/floor-math-function',
             },
         ],
@@ -454,7 +454,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan angka yang dibulatkan ke bawah ke bilangan bulat terdekat atau ke kelipatan signifikansi terdekat. Tanpa memperhatikan tanda angka, angka dibulatkan ke bawah. Akan tetapi, jika angka signifikansi adalah nol, maka nol dikembalikan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/floor-precise-function',
             },
         ],
@@ -468,7 +468,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan faktor persekutuan terbesar dari dua atau lebih bilangan bulat. Faktor persekutuan terbesar adalah bilangan bulat terbesar yang dapat membagi habis number1 and number2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/gcd-function',
             },
         ],
@@ -482,7 +482,7 @@ const locale: typeof enUS = {
         abstract: 'Membulatkan angka ke bawah ke bilangan bulat terdekat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/int-function',
             },
         ],
@@ -495,7 +495,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan angka yang dibulatkan ke atas ke bilangan bulat terdekat atau ke kelipatan signifikansi terdekat. Tanpa memperhatikan lambang angkanya, bilangan itu dibulatkan ke atas. Akan tetapi, jika angka signifikansinya nol, maka hasilnya nol.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/iso-ceiling-function',
             },
         ],
@@ -509,7 +509,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kelipatan persekutuan terkecil (KPK) bilangan bulat. KPK adalah bilangan bulat paling kecil yang merupakan kelipatan dari semua argumen bilangan bulat number1, number2, dan seterusnya. Gunakan LCM untuk menambahkan pecahan dengan penyebut yang berbeda.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/lcm-function',
             },
         ],
@@ -576,7 +576,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi MINVERSE mengembalikan matriks inversi untuk matriks yang disimpan dalam array.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/minverse-function',
             },
         ],
@@ -589,7 +589,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi MMULT mengembalikan produk matriks dari dua array. Hasilnya adalah sebuah array dengan jumlah baris yang sama dengan array1 dan jumlah kolom yang sama dengan array2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/mmult-function',
             },
         ],
@@ -631,7 +631,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan rasio faktorial jumlah nilai terhadap hasil kali faktorial.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/multinomial-function',
             },
         ],
@@ -645,7 +645,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi MUNIT mengembalikan matriks unit untuk dimensi yang ditentukan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/munit-function',
             },
         ],
@@ -658,7 +658,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan angka yang dibulatkan ke atas ke bilangan bulat ganjil terdekat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/odd-function',
             },
         ],
@@ -683,7 +683,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan sebuah angka yang dipangkatkan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/power-function',
             },
         ],
@@ -791,8 +791,8 @@ const locale: typeof enUS = {
         },
     },
     ROUND: {
-        description: 'Fungsi ROUND membulatkan angka ke jumlah digit yang ditentukan. Sebagai contoh, jika sel A1 berisi 23,7825, dan Anda ingin membulatkan nilai itu ke dua tempat desimal, Anda bisa menggunakan rumus berikut:',
-        abstract: 'Fungsi ROUND membulatkan angka ke jumlah digit yang ditentukan. Sebagai contoh, jika sel A1 berisi 23,7825, dan Anda ingin membulatkan nilai itu ke dua tempat desimal, Anda bisa menggunakan rumus berikut:',
+        description: 'Fungsi ROUND membulatkan angka ke jumlah digit yang ditentukan.',
+        abstract: 'Fungsi ROUND membulatkan angka ke jumlah digit yang ditentukan.',
         links: [
             {
                 title: 'Petunjuk',
@@ -809,7 +809,7 @@ const locale: typeof enUS = {
         abstract: 'Membulatkan angka dengan metode pembulatan bankir.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: '',
             },
         ],
@@ -837,7 +837,7 @@ const locale: typeof enUS = {
         abstract: 'Membulatkan angka ke atas, menjauhi 0 (nol).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/roundup-function',
             },
         ],
@@ -851,7 +851,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai sekan dari suatu sudut.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sec-function',
             },
         ],
@@ -935,7 +935,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan sinus hiperbolik sebuah angka.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sinh-function',
             },
         ],
@@ -948,7 +948,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan akar kuadrat positif.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sqrt-function',
             },
         ],
@@ -961,7 +961,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan akar kuadrat dari (angka * pi).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sqrtpi-function',
             },
         ],
@@ -974,7 +974,7 @@ const locale: typeof enUS = {
         abstract: 'Menghasilkan subtotal dalam daftar atau database. Umumnya lebih muda membuat daftar dengan subtotal dengan menggunakan perintah Subtotal di grup Kerangka di tab Data di aplikasi desktop Excel. Setelah daftar subtotal dibuat, Anda bisa mengubahnya dengan mengedit fungsi SUBTOTAL.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/subtotal-function',
             },
         ],
@@ -989,7 +989,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi SUM menambahkan nilai. Anda dapat menambahkan nilai individual, referensi sel atau rentang, atau campuran ketiganya.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sum-function',
             },
         ],
@@ -1003,7 +1003,7 @@ const locale: typeof enUS = {
         abstract: 'Anda menggunakan fungsi SUMIF untuk menjumlahkan nilai dalam rentang yang memenuhi kriteria yang Anda tentukan. Sebagai contoh, di dalam kolom yang berisi angka, Anda hanya ingin menjumlahkan nilai-nilai yang lebih besar dari 5. Anda dapat menggunakan rumus berikut: =SUMIF(B2:B25,">5")',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sumif-function',
             },
         ],
@@ -1018,7 +1018,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi SUMIFS, salah satu dari fungsi matematika dan trigonometri , menambahkan semua argumennya yang memenuhi beberapa kriteria. Sebagai contoh, gunakan SUMIFS untuk menjumlahkan jumlah pengecer di negara yang (1) berada dalam satu kode pos dan (2) yang labanya melebihi nilai dolar tertentu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sumifs-function',
             },
         ],
@@ -1035,7 +1035,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi SUMPRODUCT mengembalikan jumlah produk rentang atau array terkait. Operasi default adalah perkalian, tetapi penambahan, pengurangan, dan pembagian juga dimungkinkan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sumproduct-function',
             },
         ],

@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     CELL: {
-        description: 'تُرجع الدالة CELL معلومات حول تنسيق الخلية أو موقعها أو محتوياتها. على سبيل المثال، إذا أردت التحقق من أن إحدى الخلايا تحتوي على قيمة رقمية بدلاً من نص قبل إجراء عملية حسابية عليها، فبإمكانك استخدام الصيغة التالية:',
-        abstract: 'تُرجع الدالة CELL معلومات حول تنسيق الخلية أو موقعها أو محتوياتها. على سبيل المثال، إذا أردت التحقق من أن إحدى الخلايا تحتوي على قيمة رقمية بدلاً من نص قبل إجراء عملية حسابية عليها، فبإمكانك استخدام الصيغة التالية:',
+        description: 'تُرجع الدالة CELL معلومات حول تنسيق الخلية أو موقعها أو محتوياتها.',
+        abstract: 'تُرجع الدالة CELL معلومات حول تنسيق الخلية أو موقعها أو محتوياتها.',
         links: [
             {
                 title: 'التعليمات',
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'تتحقق مما إذا كان الرقم المقدم يقع بين رقمين آخرين، بشكل شامل أو حصري.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/10538337?hl=ar',
             },
         ],
@@ -92,7 +92,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة ISDATE ما إذا كانت القيمة تاريخاً.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/9061381?hl=ar',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: 'تتحقق الدالة ISEMAIL مما إذا كانت القيمة عنوان بريد إلكتروني صالحاً. فهي تتحقق من اتباع القيمة لتنسيق شائع لعناوين البريد الإلكتروني، لكنها لا تتحقق من وجود العنوان.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3256503?hl=ar',
             },
         ],
@@ -274,7 +274,7 @@ const locale: typeof enUS = {
         abstract: 'تتحقق مما إذا كانت القيمة عنوان URL صالحاً.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3256501?hl=ar',
             },
         ],
@@ -337,7 +337,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة نوع القيمة. استخدم الدالة TYPE عندما يستند سلوك دالة أخرى إلى نوع القيمة في خلية محددة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/type-function',
             },
         ],

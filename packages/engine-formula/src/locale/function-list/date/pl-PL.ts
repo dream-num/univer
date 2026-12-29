@@ -27,9 +27,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            year: { name: 'year', detail: 'Wartość argumentu year może zawierać od jednej do czterech cyfr. Excel interpretuje year zgodnie z systemem dat używanym przez komputer. Domyślnie Univer używa systemu dat 1900, w którym pierwszą datą jest 1 stycznia 1900 r.' },
-            month: { name: 'month', detail: 'Dodatnia lub ujemna liczba całkowita oznaczająca miesiąc roku od 1 do 12 (od stycznia do grudnia).' },
-            day: { name: 'day', detail: 'Dodatnia lub ujemna liczba całkowita oznaczająca dzień miesiąca od 1 do 31.' },
+            year: { name: 'rok', detail: 'Wartość argumentu year może zawierać od jednej do czterech cyfr. Excel interpretuje year zgodnie z systemem dat używanym przez komputer. Domyślnie Univer używa systemu dat 1900, w którym pierwszą datą jest 1 stycznia 1900 r.' },
+            month: { name: 'miesiąc', detail: 'Dodatnia lub ujemna liczba całkowita oznaczająca miesiąc roku od 1 do 12 (od stycznia do grudnia).' },
+            day: { name: 'dzień', detail: 'Dodatnia lub ujemna liczba całkowita oznaczająca dzień miesiąca od 1 do 31.' },
         },
     },
     DATEDIF: {
@@ -42,8 +42,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Data reprezentująca pierwszą lub początkową datę danego okresu. Daty mogą być wprowadzane jako ciąg tekstowy w cudzysłowie (na przykład "2001-1-30"), jako numery kolejne (na przykład wartość 36921 reprezentuje datę 30 stycznia 2001, jeśli używasz systemu daty 1900) lub jako wynik innych formuł bądź funkcji (na przykład DATA.WARTOŚĆ("2001-1-30")).' },
-            endDate: { name: 'end_date', detail: '— data reprezentująca ostatnią lub końcową datę okresu.' },
+            startDate: { name: 'data_pocz', detail: 'Data reprezentująca pierwszą lub początkową datę danego okresu. Daty mogą być wprowadzane jako ciąg tekstowy w cudzysłowie (na przykład "2001-1-30"), jako numery kolejne (na przykład wartość 36921 reprezentuje datę 30 stycznia 2001, jeśli używasz systemu daty 1900) lub jako wynik innych formuł bądź funkcji (na przykład DATA.WARTOŚĆ("2001-1-30")).' },
+            endDate: { name: 'data_końcowa', detail: '— data reprezentująca ostatnią lub końcową datę okresu.' },
             unit: { name: 'Jednostka', detail: 'Typ informacji do zwrócenia: "Y": liczba pełnych lat w okresie. "M": liczba pełnych miesięcy w okresie. "D": liczba dni w okresie. "MD": różnica między dniami dat start_date i end_date z pominięciem miesięcy i lat (niezalecane z powodu znanych ograniczeń). "YM": różnica między miesiącami dat start_date i end_date z pominięciem dni i lat. "YD": różnica między dniami dat start_date i end_date z pominięciem lat.' },
         },
     },
@@ -57,7 +57,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dateText: { name: 'date_text', detail: 'Wymagane. Tekst reprezentujący datę w formacie daty programu Excel lub odwołanie do komórki zawierającej tekst określający datę w formacie daty programu Excel. Na przykład "2008-01-30" i "30 sty 2008" są ciągami tekstowymi w cudzysłowach reprezentującymi daty. W domyślnym systemie daty w programie Microsoft Excel dla systemu Windows argument date_text musi odzwierciedlać datę między 1 stycznia 1900 a 31 grudnia 9999. Funkcja DATA.WARTOŚĆ zwraca #VALUE! jeśli wartość argumentu date_text jest spoza tego zakresu. Jeśli część roku argumentu date_text zostanie pominięta, funkcja DATA.WARTOŚĆ użyje bieżącego roku z wbudowanego zegara komputera. Informacje o godzinie w argurze date_text są ignorowane.' },
+            dateText: { name: 'data_tekst', detail: 'Wymagane. Tekst reprezentujący datę w formacie daty programu Excel lub odwołanie do komórki zawierającej tekst określający datę w formacie daty programu Excel. Na przykład "2008-01-30" i "30 sty 2008" są ciągami tekstowymi w cudzysłowach reprezentującymi daty. W domyślnym systemie daty w programie Microsoft Excel dla systemu Windows argument date_text musi odzwierciedlać datę między 1 stycznia 1900 a 31 grudnia 9999. Funkcja DATA.WARTOŚĆ zwraca #VALUE! jeśli wartość argumentu date_text jest spoza tego zakresu. Jeśli część roku argumentu date_text zostanie pominięta, funkcja DATA.WARTOŚĆ użyje bieżącego roku z wbudowanego zegara komputera. Informacje o godzinie w argurze date_text są ignorowane.' },
         },
     },
     DAY: {
@@ -70,7 +70,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Data poszukiwanego dnia. Daty powinny być wprowadzane przy użyciu funkcji DATA lub jako wynik innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Data poszukiwanego dnia. Daty powinny być wprowadzane przy użyciu funkcji DATA lub jako wynik innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
         },
     },
     DAYS: {
@@ -83,8 +83,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            endDate: { name: 'end_date', detail: 'Wymagane. Data_początkowa i data_końcowa to dwie daty, między którymi ma zostać ustalona liczba dni.' },
-            startDate: { name: 'start_date', detail: 'Wymagane. Data_początkowa i data_końcowa to dwie daty, między którymi ma zostać ustalona liczba dni.' },
+            endDate: { name: 'data_końcowa', detail: 'Wymagane. Data_początkowa i data_końcowa to dwie daty, między którymi ma zostać ustalona liczba dni.' },
+            startDate: { name: 'data_pocz', detail: 'Wymagane. Data_początkowa i data_końcowa to dwie daty, między którymi ma zostać ustalona liczba dni.' },
         },
     },
     DAYS360: {
@@ -92,14 +92,14 @@ const locale: typeof enUS = {
         abstract: 'Funkcja DNI.360 zwraca liczbę dni między dwiema datami na podstawie roku 360-dniowego (dwanaście 30-dniowych miesięcy), który jest używany w pewnych obliczeniach księgowych. Ta funkcja ułatwia obliczanie płatności, jeśli system księgowania jest oparty na dwunastu 30-dniowych miesiącach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/days360-function',
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
-            endDate: { name: 'end_date', detail: 'Start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
-            method: { name: 'method', detail: 'Wartość logiczna określająca, czy w obliczeniu ma zostać użyta metoda amerykańska czy europejska.' },
+            startDate: { name: 'data_pocz', detail: 'Start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
+            endDate: { name: 'data_końcowa', detail: 'Start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
+            method: { name: 'metoda', detail: 'Wartość logiczna określająca, czy w obliczeniu ma zostać użyta metoda amerykańska czy europejska.' },
         },
     },
     EDATE: {
@@ -112,8 +112,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Wymagane. Data reprezentująca datę początkową. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
-            months: { name: 'months', detail: 'Wymagane. Liczba miesięcy przed datą określoną argumentem data_początkowa lub po tej dacie. Dodatnia wartość argumentu „miesiące” oznacza datę przyszłą, ujemna oznacza datę przeszłą.' },
+            startDate: { name: 'data_pocz', detail: 'Wymagane. Data reprezentująca datę początkową. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
+            months: { name: 'miesiące', detail: 'Wymagane. Liczba miesięcy przed datą określoną argumentem data_początkowa lub po tej dacie. Dodatnia wartość argumentu „miesiące” oznacza datę przyszłą, ujemna oznacza datę przeszłą.' },
         },
     },
     EOMONTH: {
@@ -126,8 +126,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Wymagane. Data reprezentująca datę początkową. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
-            months: { name: 'months', detail: 'Wymagane. Liczba miesięcy przed datą określoną argumentem data_początkowa lub po tej dacie. Dodatnia wartość argumentu „miesiące” oznacza datę przyszłą, ujemna oznacza datę przeszłą. Uwaga Jeśli argument miesiące nie jest liczbą całkowitą, jego wartość zostanie obcięta do liczby całkowitej.' },
+            startDate: { name: 'data_pocz', detail: 'Wymagane. Data reprezentująca datę początkową. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
+            months: { name: 'miesiące', detail: 'Wymagane. Liczba miesięcy przed datą określoną argumentem data_początkowa lub po tej dacie. Dodatnia wartość argumentu „miesiące” oznacza datę przyszłą, ujemna oznacza datę przeszłą. Uwaga Jeśli argument miesiące nie jest liczbą całkowitą, jego wartość zostanie obcięta do liczby całkowitej.' },
         },
     },
     EPOCHTODATE: {
@@ -135,13 +135,13 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje znacznik czasu epoki Unix w sekundach, milisekundach lub mikrosekundach na datę i godzinę w uniwersalnym czasie koordynowanym (UTC).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/13193461?hl=pl',
             },
         ],
         functionParameter: {
             timestamp: { name: 'timestamp', detail: 'Znacznik czasu epoki Unix w sekundach, milisekundach lub mikrosekundach.' },
-            unit: { name: 'unit', detail: '[OPCJONALNE — domyślnie 1]: Jednostka czasu, w której wyrażono znacznik czasu.' },
+            unit: { name: 'jednostka', detail: '[OPCJONALNE — domyślnie 1]: Jednostka czasu, w której wyrażono znacznik czasu.' },
         },
     },
     HOUR: {
@@ -154,7 +154,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Czas zawierający godzinę, którą należy znaleźć. Czas może być wprowadzany jako ciąg tekstowy w cudzysłowie (na przykład "18:45"), jako liczba w systemie dziesiętnym (na przykład jako wartość 0,78125 reprezentująca godzinę 18:45) lub jako wynik innych formuł lub funkcji (na przykład CZAS.WARTOŚĆ("6:45 PM")).' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Czas zawierający godzinę, którą należy znaleźć. Czas może być wprowadzany jako ciąg tekstowy w cudzysłowie (na przykład "18:45"), jako liczba w systemie dziesiętnym (na przykład jako wartość 0,78125 reprezentująca godzinę 18:45) lub jako wynik innych formuł lub funkcji (na przykład CZAS.WARTOŚĆ("6:45 PM")).' },
         },
     },
     ISOWEEKNUM: {
@@ -167,7 +167,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            date: { name: 'date', detail: 'Wymagane. Data to kod daty i godziny używany przez program Excel do obliczania daty i godziny.' },
+            date: { name: 'data', detail: 'Wymagane. Data to kod daty i godziny używany przez program Excel do obliczania daty i godziny.' },
         },
     },
     MINUTE: {
@@ -180,7 +180,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Czas zawierający minutę, którą należy znaleźć. Czas można wprowadzić jako ciąg tekstowy w cudzysłowie, na przykład "6:45 PM", jako liczbę w systemie dziesiętnym, na przykład jako wartość 0,78125 reprezentującą czas 6:45 PM, lub jako wynik innych formuł lub funkcji, na przykład CZAS.WARTOŚĆ("6:45 PM").' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Czas zawierający minutę, którą należy znaleźć. Czas można wprowadzić jako ciąg tekstowy w cudzysłowie, na przykład "6:45 PM", jako liczbę w systemie dziesiętnym, na przykład jako wartość 0,78125 reprezentującą czas 6:45 PM, lub jako wynik innych formuł lub funkcji, na przykład CZAS.WARTOŚĆ("6:45 PM").' },
         },
     },
     MONTH: {
@@ -193,7 +193,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Data poszukiwanego miesiąca. Daty powinny być wprowadzane przy użyciu funkcji DATA lub jako wynik innych formuł bądź funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Data poszukiwanego miesiąca. Daty powinny być wprowadzane przy użyciu funkcji DATA lub jako wynik innych formuł bądź funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst , mogą wystąpić problemy.' },
         },
     },
     NETWORKDAYS: {
@@ -206,9 +206,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Wymagane. Data reprezentująca datę początkową.' },
-            endDate: { name: 'end_date', detail: 'Wymagane. Data reprezentująca datę końcową.' },
-            holidays: { name: 'holidays', detail: 'Opcjonalne. Opcjonalny zakres jednej lub kilku dat, takich jak święta państwowe i kościelne oraz święta ruchome, które są wykluczane z kalendarza dni roboczych. Lista może być zarówno zakresem komórek, które zawierają daty, jak i stałą tablicową zawierającą liczby kolejne reprezentujące daty.' },
+            startDate: { name: 'data_pocz', detail: 'Wymagane. Data reprezentująca datę początkową.' },
+            endDate: { name: 'data_końcowa', detail: 'Wymagane. Data reprezentująca datę końcową.' },
+            holidays: { name: 'święta', detail: 'Opcjonalne. Opcjonalny zakres jednej lub kilku dat, takich jak święta państwowe i kościelne oraz święta ruchome, które są wykluczane z kalendarza dni roboczych. Lista może być zarówno zakresem komórek, które zawierają daty, jak i stałą tablicową zawierającą liczby kolejne reprezentujące daty.' },
         },
     },
     NETWORKDAYS_INTL: {
@@ -221,10 +221,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Data reprezentująca datę początkową.' },
-            endDate: { name: 'end_date', detail: 'Data reprezentująca datę końcową.' },
+            startDate: { name: 'data_pocz', detail: 'Data reprezentująca datę początkową.' },
+            endDate: { name: 'data_końcowa', detail: 'Data reprezentująca datę końcową.' },
             weekend: { name: 'weekend', detail: 'Numer weekendu lub ciąg tekstowy określający, kiedy przypadają weekendy.' },
-            holidays: { name: 'holidays', detail: 'Opcjonalny zakres jednej lub kilku dat wykluczanych z kalendarza pracy, takich jak święta państwowe, federalne i ruchome.' },
+            holidays: { name: 'święta', detail: 'Opcjonalny zakres jednej lub kilku dat wykluczanych z kalendarza pracy, takich jak święta państwowe, federalne i ruchome.' },
         },
     },
     NOW: {
@@ -249,7 +249,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Czas zawierający szukane sekundy. Czas może być wprowadzany jako ciąg tekstowy w cudzysłowie (na przykład "18:45"), jako liczba dziesiętna (na przykład 0,78125, co reprezentuje czas 18:45) lub jako wynik innych formuł lub funkcji (na przykład CZAS.WARTOŚĆ("18:45")).' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Czas zawierający szukane sekundy. Czas może być wprowadzany jako ciąg tekstowy w cudzysłowie (na przykład "18:45"), jako liczba dziesiętna (na przykład 0,78125, co reprezentuje czas 18:45) lub jako wynik innych formuł lub funkcji (na przykład CZAS.WARTOŚĆ("18:45")).' },
         },
     },
     TIME: {
@@ -262,9 +262,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            hour: { name: 'hour', detail: 'Wymagane. Liczba z zakresu od 0 (zero) do 32767 reprezentująca godzinę. Każda wartość większa niż 23 zostanie podzielona przez 24, a reszta będzie traktowana jako wartość godziny. Na przykład funkcja CZAS(27;0;0) = CZAS(3;0;0) = 0,125 czyli 3:00.' },
-            minute: { name: 'minute', detail: 'Wymagane. Liczba z zakresu od 0 do 32767 reprezentująca minuty. Każda wartość większa niż 59 zostanie przekonwertowana na godziny i minuty. Na przykład funkcja CZAS(0;750;0) = CZAS(12;30;0) = 0,520833 czyli 12:30.' },
-            second: { name: 'second', detail: 'Wymagane. Liczba z zakresu od 0 do 32767 reprezentująca sekundy. Każda wartość większa niż 59 zostanie przekonwertowana na godziny, minuty i sekundy. Na przykład funkcja CZAS(0;0;2000) = CZAS(0;33;22) = 0,023148 czyli 0:33:20' },
+            hour: { name: 'godzina', detail: 'Wymagane. Liczba z zakresu od 0 (zero) do 32767 reprezentująca godzinę. Każda wartość większa niż 23 zostanie podzielona przez 24, a reszta będzie traktowana jako wartość godziny. Na przykład funkcja CZAS(27;0;0) = CZAS(3;0;0) = 0,125 czyli 3:00.' },
+            minute: { name: 'minuta', detail: 'Wymagane. Liczba z zakresu od 0 do 32767 reprezentująca minuty. Każda wartość większa niż 59 zostanie przekonwertowana na godziny i minuty. Na przykład funkcja CZAS(0;750;0) = CZAS(12;30;0) = 0,520833 czyli 12:30.' },
+            second: { name: 'sekunda', detail: 'Wymagane. Liczba z zakresu od 0 do 32767 reprezentująca sekundy. Każda wartość większa niż 59 zostanie przekonwertowana na godziny, minuty i sekundy. Na przykład funkcja CZAS(0;0;2000) = CZAS(0;33;22) = 0,023148 czyli 0:33:20' },
         },
     },
     TIMEVALUE: {
@@ -277,7 +277,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timeText: { name: 'time_text', detail: 'Wymagane. Ciąg tekstowy, który reprezentuje czas w jednym z formatów używanych przez program Microsoft Excel, na przykład ciągi tekstowe "6:45 PM" i "18:45", umieszczone między znakami cudzysłowu, reprezentują czas.' },
+            timeText: { name: 'godzina_tekst', detail: 'Wymagane. Ciąg tekstowy, który reprezentuje czas w jednym z formatów używanych przez program Microsoft Excel, na przykład ciągi tekstowe "6:45 PM" i "18:45", umieszczone między znakami cudzysłowu, reprezentują czas.' },
         },
     },
     TO_DATE: {
@@ -285,12 +285,12 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje podaną liczbę na datę.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3094239?hl=pl',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argument lub odwołanie do komórki, które ma zostać przekonwertowane na datę. Jeśli value jest liczbą lub odwołaniem do komórki zawierającej wartość liczbową, TO_DATE zwraca value jako datę, interpretując ją jako liczbę dni od 30 grudnia 1899 r. Wartości ujemne oznaczają dni przed tą datą, a wartości ułamkowe — porę dnia po północy. Jeśli value nie jest liczbą ani odwołaniem do komórki z wartością liczbową, TO_DATE zwraca value bez zmian.' },
+            value: { name: 'wartość', detail: 'Argument lub odwołanie do komórki, które ma zostać przekonwertowane na datę. Jeśli value jest liczbą lub odwołaniem do komórki zawierającej wartość liczbową, TO_DATE zwraca value jako datę, interpretując ją jako liczbę dni od 30 grudnia 1899 r. Wartości ujemne oznaczają dni przed tą datą, a wartości ułamkowe — porę dnia po północy. Jeśli value nie jest liczbą ani odwołaniem do komórki z wartością liczbową, TO_DATE zwraca value bez zmian.' },
         },
     },
     TODAY: {
@@ -315,8 +315,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Liczba kolejna reprezentująca datę poszukiwanego dnia. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst, mogą wystąpić problemy.' },
-            returnType: { name: 'return_type', detail: 'Opcjonalne. Liczba, która określa typ zwracanej wartości.' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Liczba kolejna reprezentująca datę poszukiwanego dnia. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst, mogą wystąpić problemy.' },
+            returnType: { name: 'zwracany_typ', detail: 'Opcjonalne. Liczba, która określa typ zwracanej wartości.' },
         },
     },
     WEEKNUM: {
@@ -329,8 +329,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Data określająca dzień tygodnia. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst, mogą wystąpić problemy.' },
-            returnType: { name: 'return_type', detail: 'Opcjonalne. Liczba wyznaczająca dzień, od którego zaczyna się tydzień. Wartością domyślną jest 1.' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Data określająca dzień tygodnia. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2008 należy użyć funkcji DATA(2008;5;23). Jeśli daty są wprowadzane jako tekst, mogą wystąpić problemy.' },
+            returnType: { name: 'zwracany_typ', detail: 'Opcjonalne. Liczba wyznaczająca dzień, od którego zaczyna się tydzień. Wartością domyślną jest 1.' },
         },
     },
     WORKDAY: {
@@ -343,9 +343,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Wymagane. Data reprezentująca datę początkową.' },
-            days: { name: 'days', detail: 'Wymagane. Liczba dni niebędących sobotą, niedzielą ani świętem poprzedzających datę początkową lub następujących po niej. Wartość dodatnia oznacza datę przyszłą, a wartość ujemna — przeszłą.' },
-            holidays: { name: 'holidays', detail: 'Opcjonalne. Opcjonalna lista dat, które mają być wykluczone z kalendarza roboczego, na przykład świąt państwowych lub dni urlopowych. Lista może być określana albo przez zakres komórek zawierających daty, albo przez stałą tablicową zawierającą liczby kolejne reprezentujące daty.' },
+            startDate: { name: 'data_pocz', detail: 'Wymagane. Data reprezentująca datę początkową.' },
+            days: { name: 'dni', detail: 'Wymagane. Liczba dni niebędących sobotą, niedzielą ani świętem poprzedzających datę początkową lub następujących po niej. Wartość dodatnia oznacza datę przyszłą, a wartość ujemna — przeszłą.' },
+            holidays: { name: 'święta', detail: 'Opcjonalne. Opcjonalna lista dat, które mają być wykluczone z kalendarza roboczego, na przykład świąt państwowych lub dni urlopowych. Lista może być określana albo przez zakres komórek zawierających daty, albo przez stałą tablicową zawierającą liczby kolejne reprezentujące daty.' },
         },
     },
     WORKDAY_INTL: {
@@ -358,10 +358,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Wymagane. Data początkowa zaokrąglona do liczby całkowitej.' },
-            days: { name: 'days', detail: 'Wymagane. Liczba dni roboczych przed datą data_początkowa lub po niej. Wartość dodatnia daje datę przyszłą; wartość ujemna oznacza datę przeszłą; wartość zerowa daje już określoną start_date. Przesunięcie dnia jest obcinane do liczby całkowitej.' },
+            startDate: { name: 'data_pocz', detail: 'Wymagane. Data początkowa zaokrąglona do liczby całkowitej.' },
+            days: { name: 'dni', detail: 'Wymagane. Liczba dni roboczych przed datą data_początkowa lub po niej. Wartość dodatnia daje datę przyszłą; wartość ujemna oznacza datę przeszłą; wartość zerowa daje już określoną start_date. Przesunięcie dnia jest obcinane do liczby całkowitej.' },
             weekend: { name: 'weekend', detail: 'Opcjonalne. Jeśli jest używana, oznacza to dni tygodnia będące dniami weekendowymi, które nie są traktowane jako dni robocze. Argument "weekend" jest liczbą lub ciągiem określającym, kiedy przypadają weekendy. Wartości liczbowe w weekendy oznaczają dni weekendowe, jak pokazano poniżej.' },
-            holidays: { name: 'holidays', detail: 'Jest to argument opcjonalny na końcu składni. Określa opcjonalny zestaw dat, które mają zostać wykluczone z kalendarza dnia roboczego. Święta powinny być zakresem komórek zawierającym daty lub stałą tablicową wartości kolejnych reprezentujących te daty. Kolejność dat lub wartości kolejnych świąt może być dowolna.' },
+            holidays: { name: 'święta', detail: 'Jest to argument opcjonalny na końcu składni. Określa opcjonalny zestaw dat, które mają zostać wykluczone z kalendarza dnia roboczego. Święta powinny być zakresem komórek zawierającym daty lub stałą tablicową wartości kolejnych reprezentujących te daty. Kolejność dat lub wartości kolejnych świąt może być dowolna.' },
         },
     },
     YEAR: {
@@ -374,7 +374,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            serialNumber: { name: 'serial_number', detail: 'Wymagane. Data poszukiwanego roku. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2025 należy użyć funkcji DATA(2025;5;23). Jeśli daty są wprowadzane jako tekst, mogą wystąpić problemy.' },
+            serialNumber: { name: 'kolejna_liczba', detail: 'Wymagane. Data poszukiwanego roku. Daty powinny być wprowadzane przy użyciu funkcji DATA albo stanowić wyniki innych formuł lub funkcji. Na przykład w przypadku daty 23 maja 2025 należy użyć funkcji DATA(2025;5;23). Jeśli daty są wprowadzane jako tekst, mogą wystąpić problemy.' },
         },
     },
     YEARFRAC: {
@@ -387,9 +387,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'Data reprezentująca datę początkową.' },
-            endDate: { name: 'end_date', detail: 'Data reprezentująca datę końcową.' },
-            basis: { name: 'basis', detail: 'Typ podstawy naliczania dni, który ma zostać użyty.' },
+            startDate: { name: 'data_pocz', detail: 'Data reprezentująca datę początkową.' },
+            endDate: { name: 'data_końc', detail: 'Data reprezentująca datę końcową.' },
+            basis: { name: 'podstawa', detail: 'Typ podstawy naliczania dni, który ma zostać użyty.' },
         },
     },
 };

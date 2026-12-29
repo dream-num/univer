@@ -310,9 +310,9 @@ describe('SheetsNoteResourceController', () => {
         const explicitNote = model.getNote(unitId, subUnitId, { row: 5, col: 1 });
 
         expect(firstMergeNote?.note).toBe('merge-first');
-        expect(firstMergeNote?.id).toBe('note_077a882174f8239b');
+        expect(firstMergeNote?.id).toBe('note_37d9e0fb0cd34a7c');
         expect(secondMergeNote?.note).toBe('merge-second');
-        expect(secondMergeNote?.id).toBe('note_0024e5217130e0f4');
+        expect(secondMergeNote?.id).toBe('note_cc8fc0b5d2dcd899');
         expect(explicitNote?.id).toBe('explicit-note');
         expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(3);
     });

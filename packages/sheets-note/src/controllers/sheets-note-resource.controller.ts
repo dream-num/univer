@@ -28,6 +28,7 @@ import {
     IResourceManagerService,
     IUniverInstanceService,
     Rectangle,
+    sha512,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -56,18 +57,11 @@ function isCoveredByMerge(note: ISheetNote, range: IRange) {
         Rectangle.contains(range, cellToRange(note.row, note.col));
 }
 
-const FNV1A_64_OFFSET = 0xCBF29CE484222325n;
-const FNV1A_64_PRIME = 0x00000100000001B3n;
-const FNV1A_64_MASK = 0xFFFFFFFFFFFFFFFFn;
 const TEXT_ENCODER = new TextEncoder();
 
 function hashNoteId(sheetId: string, row: number, col: number): string {
-    let hash = FNV1A_64_OFFSET;
-    for (const byte of TEXT_ENCODER.encode(`${sheetId}:${row}:${col}`)) {
-        hash ^= BigInt(byte);
-        hash = (hash * FNV1A_64_PRIME) & FNV1A_64_MASK;
-    }
-    return `note_${hash.toString(16).padStart(16, '0')}`;
+    const bytes = sha512(TEXT_ENCODER.encode(`${sheetId}:${row}:${col}`)).subarray(0, 8);
+    return `note_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
 function ensureNoteId(

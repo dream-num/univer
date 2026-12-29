@@ -81,6 +81,18 @@ describe('getDateFormatOptions', () => {
         expect(options.some((option) => option.label === '1930-08-05')).toBe(true);
         expect(options.some((option) => /[年月日]|上午|下午/.test(option.label))).toBe(false);
     });
+
+    it('formats explicit three-subtag and unregistered BCP 47 regional date presets', () => {
+        const serbianLatin = getDateFormatOptions(LocaleType.EN_US, undefined, 'sr-Latn-RS');
+        const serbianNamedMonth = serbianLatin.find(({ value }) => value === '[$-sr-Latn-RS]d mmmm');
+        expect(serbianNamedMonth?.label).toBe('5 avgust');
+        expect(numfmt.format(serbianNamedMonth!.value, 11175, { locale: 'en' })).toBe('5 avgust');
+
+        const malay = getDateFormatOptions(LocaleType.EN_US, undefined, 'ms-MY');
+        const malayNamedMonth = malay.find(({ value }) => value === '[$-ms-MY]d mmmm');
+        expect(malayNamedMonth?.label).toBe('5 Ogos');
+        expect(numfmt.format(malayNamedMonth!.value, 11175, { locale: 'en' })).toBe('5 Ogos');
+    });
 });
 
 describe('format options', () => {

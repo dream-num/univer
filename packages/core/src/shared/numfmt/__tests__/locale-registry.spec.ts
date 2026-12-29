@@ -25,6 +25,7 @@ import {
     getLocale,
     listLocales,
     parseLocale,
+    resolveEffectiveLocale,
     resolveLocale,
 } from '../locale';
 
@@ -49,5 +50,42 @@ describe('numfmt locale registry', () => {
 
     it('rejects malformed locale tags', () => {
         expect(() => parseLocale('not a locale!')).toThrow(SyntaxError);
+    });
+
+    it('resolves three-subtag BCP 47 tags and case-insensitive regional tags', () => {
+        expect(resolveLocale('sr-Latn-RS')).toBe('sr-Latn-RS');
+        expect(resolveLocale('zh-Hant-HK')).toBe('zh-Hant-HK');
+        expect(parseLocale('sr-Latn-RS')).toEqual({
+            lang: 'sr_Latn_RS',
+            language: 'sr',
+            territory: 'RS',
+        });
+
+        expect(getLocale('en-gb')?.preferMDY).toBe(false);
+        expect(getLocale('fr-ch')).toMatchObject({ group: "'", decimal: '.' });
+        expect(getLocale('sr-Latn-RS')?.mmmm[0]).toBe('januar');
+        expect(getLocale('sr-Cyrl-RS')?.mmmm[0]).toBe('јануар');
+        expect(getLocale('zh-Hant')?.nan).toBe('非數值');
+        expect(getLocale('zh-Hant-HK')?.mmmm[0]).toBe('1月');
+        expect(getLocale('zh-Hans-HK')?.mmmm[0]).toBe('一月');
+    });
+
+    it('falls back to cached Intl metadata for unregistered BCP 47 tags without changing getLocale', () => {
+        expect(getLocale('fo')).toBeNull();
+        expect(resolveEffectiveLocale('fo')).toBeNull();
+        expect(getLocale('x-univer')).toBeNull();
+        expect(resolveEffectiveLocale('x-univer')).toBeNull();
+        expect(resolveEffectiveLocale('jn-ZZ')).toBeNull();
+
+        expect(getLocale('ms-MY')).toBeNull();
+        const malay = resolveEffectiveLocale('ms-MY');
+        expect(malay).not.toBeNull();
+        expect(resolveEffectiveLocale('ms-my')).toBe(malay);
+        expect(malay?.mmmm[7]).toBe('Ogos');
+        expect(malay?.preferMDY).toBe(false);
+
+        // Explicit addLocale registrations must take precedence over cached Intl fallbacks.
+        const custom = addLocale({ decimal: ',', group: '.', mmmm: Array.from({ length: 12 }, () => 'CustomMonth') }, 'sw-KE');
+        expect(resolveEffectiveLocale('sw-KE')).toBe(custom);
     });
 });

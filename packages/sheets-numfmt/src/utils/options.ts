@@ -43,7 +43,7 @@ export const getDateFormatOptions = (locale?: string, currentPattern?: string, r
     }
 
     const workbookLocale = getDateFormatLocale(locale);
-    const previewLocale = workbookLocale ? getNumfmtLocaleTag(workbookLocale) : getRegionLocale(locale)?.language;
+    const previewLocale = workbookLocale ? getNumfmtLocaleTag(workbookLocale) : getRegionLocale(locale)?.baseName;
     return patterns.map((pattern) => ({
         label: numfmt.format(pattern, DATE_FORMAT_PREVIEW_VALUE, { locale: previewLocale ?? 'en' }),
         value: pattern,

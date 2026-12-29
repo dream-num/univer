@@ -18,11 +18,15 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type { LocaleData, LocaleSettings, LocaleToken } from './types';
+import { getRegionLocale, getStoredLocaleTag } from '../../types/enum/locale-type';
 import { codeToLocale } from './code-to-locale';
 
 // Locale: [language[_territory][.codeset][@modifier]]
 const re_locale = /^([a-z\d]+)(?:[_-]([a-z\d]+))?(?:\.([a-z\d]+))?(?:@([a-z\d]+))?$/i;
+const re_hex = /^[a-f\d]+$/i;
 const locales: Record<string, LocaleData> = {};
+const intlLocaleCache = new Map<string, LocaleData | null>();
+const MAX_INTL_LOCALE_CACHE_SIZE = 128;
 
 /**
  * Split a semicolon delimited string and replace instances of characters
@@ -128,6 +132,15 @@ const baseLocaleData: LocaleData = {
  * @property {string} territory - The territory section (`CN` for `zh_CN`)
  */
 
+function parseBcp47Tag(locale: string): string | null {
+    const candidate = locale.includes('_') ? locale.replace(/_/g, '-') : locale;
+    const canonical = getStoredLocaleTag(candidate);
+    if (!canonical || /^x-/i.test(canonical)) {
+        return null;
+    }
+    return canonical;
+}
+
 /**
  * Parse a regular IETF BCP 47 locale tag and emit an object of its parts.
  * Irregular tags and subtags are not supported.
@@ -137,14 +150,24 @@ const baseLocaleData: LocaleData = {
  */
 export function parseLocale(locale: string): LocaleToken {
     const lm = re_locale.exec(locale);
-    if (!lm) {
-        throw new SyntaxError(`Malformed locale: ${locale}`);
+    if (lm) {
+        return {
+            lang: lm[1] + (lm[2] ? `_${lm[2]}` : ''),
+            language: lm[1],
+            territory: lm[2] || '',
+        };
     }
-    return {
-        lang: lm[1] + (lm[2] ? `_${lm[2]}` : ''),
-        language: lm[1],
-        territory: lm[2] || '',
-    };
+
+    const bcp47 = parseBcp47Tag(locale);
+    const parsed = bcp47 ? getRegionLocale(bcp47) : undefined;
+    if (parsed) {
+        const language = parsed.language;
+        const territory = parsed.region || '';
+        const lang = [language, parsed.script, territory].filter(Boolean).join('_');
+        return { lang, language, territory };
+    }
+
+    throw new SyntaxError(`Malformed locale: ${locale}`);
 }
 
 // MS code format is: aabbcccc [$-aabbcccc]
@@ -155,14 +178,44 @@ export function resolveLocale(locale: string | number): string | null {
     if (typeof locale === 'number') {
         return codeToLocale[locale & 0xFFFF] || null;
     }
-    const wincode = Number.parseInt(locale, 16);
-    if (Number.isFinite(wincode) && codeToLocale[wincode & 0xFFFF]) {
-        return codeToLocale[wincode & 0xFFFF] || null;
+    if (re_hex.test(locale)) {
+        const wincode = Number.parseInt(locale, 16);
+        if (Number.isFinite(wincode) && codeToLocale[wincode & 0xFFFF]) {
+            return codeToLocale[wincode & 0xFFFF] || null;
+        }
     }
     if (re_locale.test(locale)) {
         return locale;
     }
-    return null;
+    return parseBcp47Tag(locale);
+}
+
+function lookupNormalizedLocale(tag: string): LocaleData | null {
+    const canonical = parseBcp47Tag(tag);
+    const parsed = canonical ? getRegionLocale(canonical) : undefined;
+    if (!parsed) {
+        return null;
+    }
+
+    const { language, script, region } = parsed;
+    if (language === 'zh') {
+        const maximized = parsed.maximize();
+        if (maximized.script === 'Hant') {
+            return maximized.region === 'HK' || maximized.region === 'MO' ? locales.zh_HK : locales.zh_TW;
+        }
+        return locales.zh_CN;
+    }
+
+    if (script && region && locales[`${language}_${script}_${region}`]) {
+        return locales[`${language}_${script}_${region}`];
+    }
+    if (script && locales[`${language}_${script}`]) {
+        return locales[`${language}_${script}`];
+    }
+    if (region && locales[`${language}_${region}`]) {
+        return locales[`${language}_${region}`];
+    }
+    return locales[language] || null;
 }
 
 /**
@@ -176,12 +229,97 @@ export function resolveLocale(locale: string | number): string | null {
  */
 export function getLocale(locale: string | number): LocaleData | null {
     const tag = resolveLocale(locale);
-    let obj: LocaleData | null = null;
-    if (tag) {
-        const c = parseLocale(tag);
-        obj = locales[c.lang] || locales[c.language] || null;
+    if (!tag) {
+        return null;
     }
-    return obj;
+
+    const c = parseLocale(tag);
+    return (
+        locales[c.lang]
+        || lookupNormalizedLocale(tag)
+        || locales[c.language]
+        || locales[c.language.toLowerCase()]
+        || null
+    );
+}
+
+function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
+    try {
+        if (!Intl.DateTimeFormat.supportedLocalesOf(canonicalTag).length) {
+            return null;
+        }
+
+        const numberParts = new Intl.NumberFormat(canonicalTag, { numberingSystem: 'latn' }).formatToParts(12345.6);
+        const group = numberParts.find((part) => part.type === 'group')?.value;
+        const decimal = numberParts.find((part) => part.type === 'decimal')?.value;
+
+        const monthLong = new Intl.DateTimeFormat(canonicalTag, { month: 'long', calendar: 'gregory', timeZone: 'UTC' });
+        const monthShort = new Intl.DateTimeFormat(canonicalTag, { month: 'short', calendar: 'gregory', timeZone: 'UTC' });
+        const mmmm = Array.from({ length: 12 }, (_, index) => monthLong.format(new Date(Date.UTC(2024, index, 15))));
+        const mmm = Array.from({ length: 12 }, (_, index) => monthShort.format(new Date(Date.UTC(2024, index, 15))));
+
+        // 2024-01-07 UTC is Sunday.
+        const weekdayLong = new Intl.DateTimeFormat(canonicalTag, { weekday: 'long', calendar: 'gregory', timeZone: 'UTC' });
+        const weekdayShort = new Intl.DateTimeFormat(canonicalTag, { weekday: 'short', calendar: 'gregory', timeZone: 'UTC' });
+        const dddd = Array.from({ length: 7 }, (_, index) => weekdayLong.format(new Date(Date.UTC(2024, 0, 7 + index))));
+        const ddd = Array.from({ length: 7 }, (_, index) => weekdayShort.format(new Date(Date.UTC(2024, 0, 7 + index))));
+
+        const clock = new Intl.DateTimeFormat(canonicalTag, { hour: 'numeric', hour12: true, calendar: 'gregory', timeZone: 'UTC' });
+        const am = clock.formatToParts(new Date(Date.UTC(2024, 0, 15, 9))).find((part) => part.type === 'dayPeriod')?.value;
+        const pm = clock.formatToParts(new Date(Date.UTC(2024, 0, 15, 15))).find((part) => part.type === 'dayPeriod')?.value;
+        const ampm = am && pm && am !== pm ? [am, pm] : undefined;
+
+        const dateParts = new Intl.DateTimeFormat(canonicalTag, { calendar: 'gregory', timeZone: 'UTC' }).formatToParts(0);
+        const firstDatePart = dateParts.find((part) => part.type === 'day' || part.type === 'month' || part.type === 'year')?.type;
+
+        return createLocale({
+            ...(group ? { group } : {}),
+            ...(decimal ? { decimal } : {}),
+            ...(ampm ? { ampm } : {}),
+            mmmm,
+            mmm,
+            dddd,
+            ddd,
+            preferMDY: firstDatePart === 'month',
+        });
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Resolve a registered locale first, and fall back to a cached Intl synthesis only for
+ * explicit non-private BCP 47 regional/script tags that are not in the built-in registry.
+ * @internal
+ */
+export function resolveEffectiveLocale(locale: string | number): LocaleData | null {
+    const registered = getLocale(locale);
+    if (registered) {
+        return registered;
+    }
+
+    if (typeof locale !== 'string' || !locale.includes('-')) {
+        return null;
+    }
+
+    const canonical = parseBcp47Tag(locale);
+    if (!canonical || !canonical.includes('-')) {
+        return null;
+    }
+
+    if (intlLocaleCache.has(canonical)) {
+        return intlLocaleCache.get(canonical) ?? null;
+    }
+
+    const synthesized = buildIntlLocaleData(canonical);
+    if (intlLocaleCache.size >= MAX_INTL_LOCALE_CACHE_SIZE) {
+        const oldestKey = intlLocaleCache.keys().next().value;
+        if (oldestKey !== undefined) {
+            intlLocaleCache.delete(oldestKey);
+        }
+    }
+    intlLocaleCache.set(canonical, synthesized);
+    return synthesized;
 }
 
 // creates a new locale options object
@@ -357,7 +495,7 @@ const _fr = xm({
 }, -1, 13);
 addLocale({ ..._fr }, 'fr');
 addLocale({ ..._fr, mmm: _('janv.;févr.;mars;avr.;mai;juin;juill.;août;sept.;oct.;nov.;déc.') }, 'fr_CA');
-addLocale({ group: "'", decimal: '.', ..._fr }, 'fr_CH');
+addLocale({ ..._fr, group: "'", decimal: '.' }, 'fr_CH');
 
 const _de = xm({
     mmmm: _('Januar;Februar;März;April;Mai;Juni;Juli;August;September;Oktober;November;Dezember'),
@@ -701,6 +839,13 @@ addLocale(xm({
     mmmm: _('јануар;фебруар;март;април;мај;јун;јул;август;септембар;октобар;новембар;децембар'),
     dddd: _('недеља;понедељак;уторак;среда;четвртак;петак;субота'),
 }, 3, 3), 'sr');
+
+addLocale(xm({
+    group: '.',
+    decimal: ',',
+    mmmm: _('januar;februar;mart;april;maj;jun;jul;avgust;septembar;oktobar;novembar;decembar'),
+    dddd: _('nedelja;ponedeljak;utorak;sreda;četvrtak;petak;subota'),
+}, 3, 3), 'sr_Latn');
 
 addLocale({
     group: ',',

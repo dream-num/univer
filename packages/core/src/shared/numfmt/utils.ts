@@ -95,6 +95,7 @@ const NUMFMT_LOCALE_TAGS = [
     'sk',
     'sl',
     'sr',
+    'sr-Latn',
     'sv',
     'ta',
     'te',
@@ -131,6 +132,13 @@ export function getNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
             return maximized.region === 'HK' || maximized.region === 'MO' ? 'zh-HK' : 'zh-TW';
         }
         return 'zh-CN';
+    }
+
+    if (parsed.script) {
+        const scriptedTag = `${language}-${parsed.script}`;
+        if (isNumfmtLocaleTag(scriptedTag)) {
+            return scriptedTag;
+        }
     }
 
     if (parsed.region) {

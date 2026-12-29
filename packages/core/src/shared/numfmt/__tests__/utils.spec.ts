@@ -68,7 +68,8 @@ describe('getNumfmtLocaleTag', () => {
         ['uk-UA', 'uk'],
         ['he-IL', 'he'],
         ['fil-PH', 'fil'],
-        ['sr-Latn-RS', 'sr'],
+        ['sr-Latn-RS', 'sr-Latn'],
+        ['sr-Cyrl-RS', 'sr'],
         ['th-TH', 'th'],
         ['fa-IR', 'en'],
         ['x-univer', 'en'],
@@ -83,6 +84,14 @@ describe('getNumfmtLocaleTag', () => {
     it('resolves en-GB to a day-first numfmt locale and en-US to a month-first one', () => {
         expect(getLocale(getNumfmtLocaleTag('en-GB'))?.preferMDY).toBe(false);
         expect(getLocale(getNumfmtLocaleTag('en-US'))?.preferMDY).toBe(true);
+    });
+
+    it('uses Swiss separators for fr-CH, de-CH, and it-CH', () => {
+        for (const tag of ['fr-CH', 'de-CH', 'it-CH']) {
+            const locale = getLocale(getNumfmtLocaleTag(tag));
+            expect(locale?.group).toBe("'");
+            expect(locale?.decimal).toBe('.');
+        }
     });
 });
 

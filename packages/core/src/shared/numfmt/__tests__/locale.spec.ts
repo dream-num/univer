@@ -19,7 +19,7 @@
 
 // @vitest-environment node
 
-import { addLocale } from '../api';
+import { addLocale, format, parseDate } from '../api';
 import { numfmtTest } from './test-utils';
 
 const date = 3290.1278435; // 1909-01-02 03:04:05.678
@@ -131,4 +131,16 @@ numfmtTest('locale options', (t) => {
     t.format('General', false, 'FALSE', { locale: 'is' });
     t.format('General', true, 'WAAR', { locale: 'nl' });
     t.format('General', false, 'ONWAAR', { locale: 'nl' });
+
+    // Swiss French separators and BCP 47 script/Intl fallback locales
+    t.format('[$-100C]#,##0.00', 12345.67, "12'345.67");
+    t.format('[$-fr-CH]#,##0.00', 12345.67, "12'345.67");
+    t.format('[$-sr-Latn-RS]d mmmm yyyy', date, '2 januar 1909');
+    t.format('[$-sr-Cyrl-RS]d mmmm yyyy', date, '2 јануар 1909');
+    t.format('[$-zh-Hant-HK]d mmmm yyyy', date, '2 1月 1909');
+    t.format('[$-zh-Hans-HK]d mmmm yyyy', date, '2 一月 1909');
+
+    const formattedMalay = format('[$-ms-MY]d mmmm yyyy', date);
+    t.equal(formattedMalay, '2 Januari 1909');
+    t.deepEqual(parseDate(formattedMalay, { locale: 'ms-MY' }), { v: 3290, z: 'd mmmm yyyy' });
 });

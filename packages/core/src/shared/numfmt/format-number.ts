@@ -26,7 +26,7 @@ import type {
 } from './types';
 import { indexColors, TOKEN_TEXT } from './constants';
 import { decimalFromNumber } from './decimal';
-import { defaultLocale, getLocale } from './locale';
+import { defaultLocale, resolveEffectiveLocale } from './locale';
 import { parseFormatSection } from './parse-format-section';
 import { runPart } from './run-part';
 
@@ -107,7 +107,7 @@ export function formatValue(
     options: ResolvedFormatOptions
 ): string {
     const parts = pattern.partitions;
-    const locale = getLocale(pattern.locale || options.locale);
+    const locale = resolveEffectiveLocale(pattern.locale || options.locale);
     let renderValue = value;
     // not a number?
     const textPart = parts[3] ? parts[3] : defaultText;

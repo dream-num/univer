@@ -56,7 +56,11 @@ function isCoveredByMerge(note: ISheetNote, range: IRange) {
         Rectangle.contains(range, cellToRange(note.row, note.col));
 }
 
-function resolveFallbackNoteId(sheetId: string, row: number, col: number, usedIds: Set<string>): string {
+function ensureNoteId(note: ISheetNote, sheetId: string, row: number, col: number, usedIds: Set<string>): ISheetNote {
+    if (note.id) {
+        return note;
+    }
+
     const baseId = `note_${sheetId}_${row}_${col}`;
     let id = baseId;
     let suffix = 1;
@@ -64,7 +68,7 @@ function resolveFallbackNoteId(sheetId: string, row: number, col: number, usedId
         id = `${baseId}_${suffix++}`;
     }
     usedIds.add(id);
-    return id;
+    return { ...note, id };
 }
 
 function collectExistingNoteIds(sheetNotes: INoteData[string]): Set<string> {
@@ -186,9 +190,7 @@ export class SheetsNoteResourceController extends Disposable {
                                     noteRow = merge.startRow;
                                     noteCol = merge.startColumn;
                                 }
-                                const normalizedNote = note.id
-                                    ? note
-                                    : { ...note, id: resolveFallbackNoteId(sheetId, rawRow, rawCol, usedIds) };
+                                const normalizedNote = ensureNoteId(note, sheetId, rawRow, rawCol, usedIds);
                                 this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, normalizedNote);
                             });
                         });

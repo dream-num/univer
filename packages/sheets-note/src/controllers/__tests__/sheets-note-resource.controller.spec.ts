@@ -297,8 +297,8 @@ describe('SheetsNoteResourceController', () => {
                 [subUnitId]: {
                     2: { 2: { width: 160, height: 72, note: 'merge-first' } },
                     3: { 2: { width: 160, height: 72, note: 'merge-second' } },
-                    5: { 1: { id: `note_${subUnitId}_6_1`, row: 5, col: 1, width: 160, height: 72, note: 'explicit-id' } },
-                    6: { 1: { width: 160, height: 72, note: 'colliding-fallback' } },
+                    4: { 1: { width: 160, height: 72, note: 'colliding-before-explicit' } },
+                    5: { 1: { id: `note_${subUnitId}_4_1`, row: 5, col: 1, width: 160, height: 72, note: 'explicit-after' } },
                 },
             }),
         }];
@@ -308,16 +308,39 @@ describe('SheetsNoteResourceController', () => {
 
         const firstMergeNote = model.getNote(unitId, subUnitId, { row: 1, col: 1 });
         const secondMergeNote = model.getNote(unitId, subUnitId, { row: 3, col: 2 });
+        const collidingNote = model.getNote(unitId, subUnitId, { row: 4, col: 1 });
         const explicitNote = model.getNote(unitId, subUnitId, { row: 5, col: 1 });
-        const collidingNote = model.getNote(unitId, subUnitId, { row: 6, col: 1 });
 
         expect(firstMergeNote?.note).toBe('merge-first');
+        expect(firstMergeNote?.id).toBe(`note_${subUnitId}_2_2`);
         expect(secondMergeNote?.note).toBe('merge-second');
-        expect(firstMergeNote?.id).not.toBe(secondMergeNote?.id);
-        expect(explicitNote?.id).toBe(`note_${subUnitId}_6_1`);
-        expect(collidingNote?.id).toBeTruthy();
-        expect(collidingNote?.id).not.toBe(explicitNote?.id);
+        expect(secondMergeNote?.id).toBe(`note_${subUnitId}_3_2`);
+        expect(collidingNote?.id).toBe(`note_${subUnitId}_4_1_1`);
+        expect(explicitNote?.id).toBe(`note_${subUnitId}_4_1`);
         expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(4);
+    });
+
+    it('updates an existing note in place and avoids model id collisions when loading id-less resources', () => {
+        const model = get(SheetsNoteModel);
+        model.updateNote(unitId, subUnitId, 1, 1, { id: 'existing', row: 1, col: 1, width: 160, height: 72, note: 'old' });
+        model.updateNote(unitId, subUnitId, 5, 5, { id: `note_${subUnitId}_2_1`, row: 5, col: 5, width: 160, height: 72, note: 'moved' });
+
+        get(IResourceManagerService).loadResources(unitId, [{
+            name: PLUGIN_NAME,
+            data: JSON.stringify({
+                [subUnitId]: {
+                    1: { 1: { width: 160, height: 72, note: 'new' } },
+                    2: { 1: { width: 160, height: 72, note: 'fresh' } },
+                    3: null,
+                    4: { 1: null },
+                },
+            }),
+        }]);
+
+        expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(3);
+        expect(model.getNote(unitId, subUnitId, { row: 1, col: 1 })).toMatchObject({ id: 'existing', note: 'new' });
+        expect(model.getNote(unitId, subUnitId, { row: 5, col: 5 })).toMatchObject({ id: `note_${subUnitId}_2_1`, note: 'moved' });
+        expect(model.getNote(unitId, subUnitId, { row: 2, col: 1 })).toMatchObject({ id: `note_${subUnitId}_2_1_1`, note: 'fresh' });
     });
 
     it('recovers a note saved inside a merge without overwriting another note', async () => {

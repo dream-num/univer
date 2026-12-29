@@ -16,10 +16,11 @@
 
 import type { ParseData } from './api';
 import type { ParseOptions } from './parse-value';
-import { getRegionLocale, getStoredLocaleTag } from '../../types/enum/locale-type';
+import { getStoredLocaleTag } from '../../types/enum/locale-type';
 import { parseDate, parseNumber, parseTime, tokenize, tokenTypes } from './api';
 import { reCurrencySymbols } from './constants';
 import { currencySymbolFromLiteral } from './currency-symbols';
+import { resolveNormalizedLocaleKey } from './locale';
 
 export const DEFAULT_TEXT_FORMAT = '@@@'; // Compatible with old data
 export const DEFAULT_TEXT_FORMAT_EXCEL = '@'; // The default text format in Excel, recommended
@@ -120,39 +121,8 @@ export function getNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
         return 'en';
     }
 
-    const parsed = getRegionLocale(stored);
-    if (!parsed) {
-        return 'en';
-    }
-
-    const language = parsed.language;
-    if (language === 'zh') {
-        const maximized = parsed.maximize();
-        if (maximized.script === 'Hant') {
-            return maximized.region === 'HK' || maximized.region === 'MO' ? 'zh-HK' : 'zh-TW';
-        }
-        return 'zh-CN';
-    }
-
-    if (parsed.script) {
-        const scriptedTag = `${language}-${parsed.script}`;
-        if (isNumfmtLocaleTag(scriptedTag)) {
-            return scriptedTag;
-        }
-    }
-
-    if (parsed.region) {
-        const regionalTag = `${language}-${parsed.region}`;
-        if (isNumfmtLocaleTag(regionalTag)) {
-            return regionalTag;
-        }
-    }
-
-    if (language === 'no') {
-        return 'nb';
-    }
-
-    return isNumfmtLocaleTag(language) ? language : 'en';
+    const key = resolveNormalizedLocaleKey(stored, (candidate) => isNumfmtLocaleTag(candidate.replace(/_/g, '-')));
+    return key ? (key.replace(/_/g, '-') as INumfmtLocaleTag) : 'en';
 }
 
 /**

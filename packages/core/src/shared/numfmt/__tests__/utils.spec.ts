@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { getLocale } from '../locale';
+import { getLocale, listLocales } from '../locale';
 import { getNumfmtLocaleTag, isPatternEqualWithoutDecimal } from '../utils';
 
 describe('getNumfmtLocaleTag', () => {
@@ -91,6 +91,13 @@ describe('getNumfmtLocaleTag', () => {
             const locale = getLocale(getNumfmtLocaleTag(tag));
             expect(locale?.group).toBe("'");
             expect(locale?.decimal).toBe('.');
+        }
+    });
+
+    it('keeps getNumfmtLocaleTag aligned with every built-in numfmt locale entry', () => {
+        for (const registered of listLocales()) {
+            const resolved = getNumfmtLocaleTag(registered.replace(/_/g, '-'));
+            expect(getLocale(resolved), registered).toEqual(getLocale(registered));
         }
     });
 });

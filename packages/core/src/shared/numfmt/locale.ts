@@ -192,7 +192,12 @@ export function resolveLocale(locale: string | number): string | null {
     return parseBcp47Tag(locale);
 }
 
-function lookupNormalizedLocale(tag: string): LocaleData | null {
+/**
+ * Resolve a BCP 47 tag to a normalized underscore-separated registry key
+ * (e.g. `zh_HK`, `sr_Latn`, `en_GB`, `nb`, `de`) accepted by `hasKey`.
+ * @internal
+ */
+export function resolveNormalizedLocaleKey(tag: string, hasKey: (key: string) => boolean): string | null {
     const canonical = parseBcp47Tag(tag);
     const parsed = canonical ? getRegionLocale(canonical) : undefined;
     if (!parsed) {
@@ -202,22 +207,25 @@ function lookupNormalizedLocale(tag: string): LocaleData | null {
     const { language, script, region } = parsed;
     if (language === 'zh') {
         const maximized = parsed.maximize();
-        if (maximized.script === 'Hant') {
-            return maximized.region === 'HK' || maximized.region === 'MO' ? locales.zh_HK : locales.zh_TW;
-        }
-        return locales.zh_CN;
+        const key = maximized.script === 'Hant'
+            ? (maximized.region === 'HK' || maximized.region === 'MO' ? 'zh_HK' : 'zh_TW')
+            : 'zh_CN';
+        return hasKey(key) ? key : null;
     }
 
-    if (script && region && locales[`${language}_${script}_${region}`]) {
-        return locales[`${language}_${script}_${region}`];
+    const candidates = [
+        script && region ? `${language}_${script}_${region}` : null,
+        script ? `${language}_${script}` : null,
+        region ? `${language}_${region}` : null,
+        language === 'no' ? 'nb' : null,
+        language,
+    ];
+    for (const candidate of candidates) {
+        if (candidate && hasKey(candidate)) {
+            return candidate;
+        }
     }
-    if (script && locales[`${language}_${script}`]) {
-        return locales[`${language}_${script}`];
-    }
-    if (region && locales[`${language}_${region}`]) {
-        return locales[`${language}_${region}`];
-    }
-    return locales[language] || null;
+    return null;
 }
 
 /**
@@ -236,9 +244,13 @@ export function getLocale(locale: string | number): LocaleData | null {
     }
 
     const c = parseLocale(tag);
+    if (locales[c.lang]) {
+        return locales[c.lang];
+    }
+
+    const normalizedKey = resolveNormalizedLocaleKey(tag, (key) => Boolean(locales[key]));
     return (
-        locales[c.lang]
-        || lookupNormalizedLocale(tag)
+        (normalizedKey ? locales[normalizedKey] : null)
         || locales[c.language]
         || locales[c.language.toLowerCase()]
         || null

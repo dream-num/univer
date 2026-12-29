@@ -43,19 +43,16 @@ const CJK_DATE_PROFILE: IDateFormatProfile = {
     shortDate: 'MM-dd',
     periodBeforeTime: true,
 };
-const DATE_FORMAT_PROFILES: Record<LocaleType, IDateFormatProfile> = {
-    [LocaleType.EN_US]: MDY_DATE_PROFILE,
-    [LocaleType.FR_FR]: DMY_DATE_PROFILE,
+// Only locales with custom CJK literals, mixed presets, or intentional numeric-only/ISO overrides
+// are pinned here; standard MDY, DMY, and DMY-dot locales derive dynamically via Intl.DateTimeFormat.
+const DATE_FORMAT_PROFILE_OVERRIDES: Partial<Record<LocaleType, IDateFormatProfile>> = {
     [LocaleType.ZH_CN]: CJK_DATE_PROFILE,
-    [LocaleType.RU_RU]: DMY_DOT_DATE_PROFILE,
     [LocaleType.ZH_TW]: CJK_DATE_PROFILE,
     [LocaleType.ZH_HK]: {
         ...CJK_DATE_PROFILE,
         dates: ['dd/MM/yyyy', ...CJK_DATE_PROFILE.dates],
         shortDate: 'dd/MM',
     },
-    [LocaleType.VI_VN]: DMY_DATE_PROFILE,
-    // The formatter currently falls back to English for Persian and Spanish for Catalan.
     [LocaleType.FA_IR]: ISO_DATE_PROFILE,
     [LocaleType.CA_ES]: {
         dates: ['dd/mm/yyyy', 'd/m/yyyy', 'dd/mm'],
@@ -67,19 +64,10 @@ const DATE_FORMAT_PROFILES: Record<LocaleType, IDateFormatProfile> = {
         shortDate: 'mm-dd',
         periodBeforeTime: true,
     },
-    [LocaleType.ES_ES]: DMY_DATE_PROFILE,
-    [LocaleType.SK_SK]: DMY_DOT_DATE_PROFILE,
-    [LocaleType.PT_BR]: DMY_DATE_PROFILE,
-    [LocaleType.DE_DE]: DMY_DOT_DATE_PROFILE,
-    [LocaleType.IT_IT]: DMY_DATE_PROFILE,
-    [LocaleType.ID_ID]: DMY_DATE_PROFILE,
-    [LocaleType.PL_PL]: DMY_DOT_DATE_PROFILE,
     [LocaleType.AR_SA]: {
         dates: ['dd/mm/yyyy', 'd/m/yyyy', 'dd/mm'],
         shortDate: 'dd/mm',
     },
-    [LocaleType.TH_TH]: DMY_DATE_PROFILE,
-    [LocaleType.TR_TR]: DMY_DOT_DATE_PROFILE,
 };
 
 const builtInRegions = new Map(Object.values(LocaleType).map((locale) => [getRegionTag(locale).toLowerCase(), locale]));
@@ -91,7 +79,8 @@ export function getDateFormatLocale(region: string): LocaleType | undefined {
 
 function getDateProfile(region: string): IDateFormatProfile {
     const locale = getDateFormatLocale(region);
-    if (locale) return DATE_FORMAT_PROFILES[locale];
+    const override = locale && DATE_FORMAT_PROFILE_OVERRIDES[locale];
+    if (override) return override;
     const tag = getRegionTag(region);
     try {
         if (Intl.DateTimeFormat.supportedLocalesOf(tag).length) {

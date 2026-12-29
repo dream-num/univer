@@ -40,20 +40,31 @@ import {
     UserManagerService,
 } from '@univerjs/core';
 import {
+    EditStateEnum,
     IExclusiveRangeService,
+    RangeProtectionPermissionEditPoint,
+    RangeProtectionPermissionViewPoint,
     RangeProtectionRuleModel,
     RemoveSheetMutation,
     SheetsSelectionsService,
+    ViewStateEnum,
     WorkbookEditablePermission,
     WorkbookPermissionService,
     WorksheetEditPermission,
     WorksheetPermissionService,
     WorksheetProtectionRuleModel,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
+import { CutCommand } from '@univerjs/ui';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
-import { getCurrentExclusiveRangeInterest$, getCurrentRangeDisable$, getWorkbookPermissionDisable$ } from '../menu-util';
+import {
+    getCurrentExclusiveRangeInterest$,
+    getCurrentRangeDisable$,
+    getSheetCopyDisabled$,
+    getWorkbookPermissionDisable$,
+} from '../menu-util';
 
 describe('getCurrentExclusiveRangeInterest$', () => {
     it('uses the current sheet selections when the active sheet changes', () => {
@@ -93,6 +104,56 @@ describe('getCurrentExclusiveRangeInterest$', () => {
 
         expect(states[states.length - 1]).toBe(false);
         subscription.unsubscribe();
+    });
+});
+
+describe('getSheetCopyDisabled$', () => {
+    it('checks both sheet and intersecting range permissions when both protections exist', async () => {
+        const { univer, get, sheet } = createCommandTestBed();
+        onTestFinished(() => univer.dispose());
+        get(WorkbookPermissionService);
+        get(WorksheetPermissionService);
+        const unitId = sheet.getUnitId();
+        const subUnitId = sheet.getActiveSheet().getSheetId();
+        const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 };
+        const permissions = get(IPermissionService);
+        const sheetView = new WorksheetViewPermission(unitId, subUnitId);
+        const rangeView = new RangeProtectionPermissionViewPoint(unitId, subUnitId, 'range');
+        const rangeEdit = new RangeProtectionPermissionEditPoint(unitId, subUnitId, 'range');
+        permissions.addPermissionPoint(rangeView);
+        permissions.addPermissionPoint(rangeEdit);
+        get(WorksheetProtectionRuleModel).fromObject({ [unitId]: [{
+            unitId,
+            subUnitId,
+            permissionId: 'sheet',
+            unitType: sheetView.type,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        }] });
+        get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            unitId,
+            subUnitId,
+            id: 'range',
+            permissionId: 'range',
+            ranges: [{ ...range, startColumn: 1 }],
+            unitType: rangeView.type,
+            viewState: ViewStateEnum.NoOneElseCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        get(SheetsSelectionsService).setSelections(unitId, subUnitId, [{ range, primary: null, style: null }]);
+        const copy$ = getSheetCopyDisabled$(univer.__getInjector());
+        const cut$ = getSheetCopyDisabled$(univer.__getInjector(), CutCommand.id);
+        const disabled = () => Promise.all([firstValueFrom(copy$), firstValueFrom(cut$)]);
+
+        permissions.updatePermissionPoint(rangeView.id, false);
+        expect(await disabled()).toEqual([true, true]);
+        permissions.updatePermissionPoint(rangeView.id, true);
+        permissions.updatePermissionPoint(rangeEdit.id, false);
+        expect(await disabled()).toEqual([false, true]);
+        permissions.updatePermissionPoint(rangeEdit.id, true);
+        expect(await disabled()).toEqual([false, false]);
+        permissions.updatePermissionPoint(sheetView.id, false);
+        expect(await disabled()).toEqual([true, true]);
     });
 });
 

@@ -26,17 +26,31 @@ import type {
     IPutCollaboratorsRequest,
     IUnitRoleKV,
     IUpdatePermPointRequest,
-    UnitAction,
-    UnitObject,
 } from '@univerjs/protocol';
+import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
 import type { IAuthzIoService } from './type';
-import { ObjectScope, UnitRole } from '@univerjs/protocol';
 import { Inject } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
 import { generateRandomId } from '../../shared/random-id';
 import { IResourceManagerService } from '../resource-manager/type';
 import { createDefaultUser, isDevRole } from '../user-manager/const';
 import { UserManagerService } from '../user-manager/user-manager.service';
+
+const defaultStrategies = [
+    UnitAction.Copy,
+    UnitAction.InsertHyperlink,
+    UnitAction.Sort,
+    UnitAction.Filter,
+    UnitAction.PivotTable,
+    UnitAction.SetCellStyle,
+    UnitAction.SetCellValue,
+    UnitAction.SetRowStyle,
+    UnitAction.SetColumnStyle,
+    UnitAction.InsertRow,
+    UnitAction.InsertColumn,
+    UnitAction.DeleteRow,
+    UnitAction.DeleteColumn,
+].map((action) => ({ action, role: UnitRole.Owner }));
 
 /**
  * Do not use the mock implementation in a production environment as it is a minimal version.
@@ -53,9 +67,8 @@ interface IPermissionData {
  * Do not use the mock implementation in a production environment as it is a minimal version.
  */
 export class AuthzIoLocalService implements IAuthzIoService {
-    private _permissionMap: Map<string, IPermissionData> = new Map([]);
-    // Store explicit permission overrides: key is "objectID:action", value is the allowed state
-    private _permissionOverrides: Map<string, boolean> = new Map();
+    private readonly _permissionsByUnit = new Map<string, Map<string, IPermissionData>>();
+    private readonly _permissionOverrides = new Map<IPermissionData | string, Map<number, boolean>>();
     /**
      * Whether the document owner inherits permissions for all protected ranges.
      * If true, the document owner cannot be selected when specifying user edits for a protected range, and the document owner will have edit permissions for all protected ranges by default.
@@ -86,16 +99,29 @@ export class AuthzIoLocalService implements IAuthzIoService {
         return isDevRole(user.userID, type);
     }
 
+    private _isActionAllowed(objectID: string, action: UnitAction, data?: IPermissionData, strategies = data?.strategies) {
+        const override = this._permissionOverrides.get(data ?? objectID)?.get(action);
+        if (override !== undefined) return override;
+
+        const strategy = strategies?.find((s) => s.action === action);
+        if (!strategy) {
+            return this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor);
+        }
+
+        const objectType = data?.objectType;
+        if (strategy.role === UnitRole.Editor && this._getRole(UnitRole.Owner)) {
+            return true;
+        }
+        // Whole-sheet protection grants View to readers as well as editors and owners.
+        if (objectType === UnitObject.Worksheet && action === UnitAction.View && strategy.role === UnitRole.Reader) {
+            return this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor) || this._getRole(UnitRole.Reader);
+        }
+        return this._getRole(strategy.role);
+    }
+
     private _initSnapshot() {
-        this._resourceManagerService.registerPluginResource({
-            toJson: (_unitId: string) => {
-                const obj = [...this._permissionMap.keys()].reduce((r, k) => {
-                    const v = this._permissionMap.get(k);
-                    r[k] = v!;
-                    return r;
-                }, {} as Record<string, IPermissionData>);
-                return JSON.stringify(obj);
-            },
+        this._resourceManagerService.registerPluginResource<Record<string, IPermissionData>>({
+            toJson: (unitId) => JSON.stringify(Object.fromEntries(this._permissionsByUnit.get(unitId) ?? [])),
             parseJson: (json: string) => {
                 return JSON.parse(json);
             },
@@ -105,83 +131,58 @@ export class AuthzIoLocalService implements IAuthzIoService {
                 UniverInstanceType.UNIVER_DOC,
                 UniverInstanceType.UNIVER_SLIDE,
                 UniverInstanceType.UNIVER_BOARD,
+                UniverInstanceType.UNIVER_BASE,
             ],
-            onLoad: (_unitId, resource) => {
-                for (const key in resource) {
-                    this._permissionMap.set(key, resource[key]);
+            onLoad: (unitId, resource) => {
+                const policies = new Map<string, IPermissionData>();
+                for (const [id, policy] of Object.entries(resource)) {
+                    // Older snapshots could contain policies from other open workbooks.
+                    if (policy.unitID && policy.unitID !== unitId) continue;
+                    policies.set(id, { ...policy, unitID: unitId });
                 }
+                this._permissionsByUnit.set(unitId, policies);
             },
-            onUnLoad: () => {
-                this._permissionMap.clear();
+            onUnLoad: (unitId) => {
+                for (const policy of this._permissionsByUnit.get(unitId)?.values() ?? []) {
+                    this._permissionOverrides.delete(policy);
+                }
+                this._permissionOverrides.delete(unitId);
+                this._permissionsByUnit.delete(unitId);
             },
         });
     }
 
     async create(config: ICreateRequest): Promise<string> {
         const objectID = generateRandomId(8);
-        const { objectType, selectRangeObject, worksheetObject } = config;
-        const rangeObject = selectRangeObject || worksheetObject;
+        const { objectType, selectRangeObject } = config;
+        const policy = config.worksheetObject ?? config.documentObject ?? config.slideObject
+            ?? config.baseObject ?? config.boardObject;
+        const permissionObject = selectRangeObject ?? policy;
 
         const permissionData: IPermissionData = {
             objectType,
-            unitID: rangeObject?.unitID || '',
-            name: rangeObject?.name || '',
-            strategies: [
-                // Default strategy: Owner and Editor have all permissions
-                { action: 6, role: UnitRole.Owner },
-                { action: 16, role: UnitRole.Owner },
-                { action: 17, role: UnitRole.Owner },
-                { action: 18, role: UnitRole.Owner },
-                { action: 19, role: UnitRole.Owner },
-                { action: 33, role: UnitRole.Owner },
-                { action: 34, role: UnitRole.Owner },
-                { action: 35, role: UnitRole.Owner },
-                { action: 36, role: UnitRole.Owner },
-                { action: 37, role: UnitRole.Owner },
-                { action: 38, role: UnitRole.Owner },
-                { action: 39, role: UnitRole.Owner },
-                { action: 40, role: UnitRole.Owner },
-            ],
+            unitID: permissionObject?.unitID ?? '',
+            name: permissionObject?.name ?? '',
+            strategies: policy?.strategies?.length
+                ? policy.strategies.map(({ action, role }) => ({ action, role }))
+                : defaultStrategies,
             selectRangeObject,
         };
 
-        this._permissionMap.set(objectID, permissionData);
+        const policies = this._permissionsByUnit.get(permissionData.unitID) ?? new Map<string, IPermissionData>();
+        policies.set(objectID, permissionData);
+        this._permissionsByUnit.set(permissionData.unitID, policies);
         return objectID;
     }
 
     async allowed(config: IAllowedRequest): Promise<IActionInfo[]> {
         const { objectID, actions } = config;
-        const permissionData = this._permissionMap.get(objectID);
+        const permissionData = this._permissionsByUnit.get(config.unitID)?.get(objectID);
 
-        if (!permissionData) {
-            const result = actions.map((action) => ({
-                action,
-                allowed: this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor),
-            }));
-            return result;
-        }
-
-        const result = actions.map((action) => {
-            // Check if there's an explicit override first
-            const overrideKey = `${objectID}:${action}`;
-            if (this._permissionOverrides.has(overrideKey)) {
-                return { action, allowed: this._permissionOverrides.get(overrideKey)! };
-            }
-
-            // Otherwise, check strategies
-            const strategy = permissionData.strategies.find((s) => s.action === action);
-            if (!strategy) {
-                // No strategy, use default: Owner and Editor are allowed
-                return { action, allowed: this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor) };
-            }
-
-            // Has strategy, only check the specified role (no fallback)
-            return {
-                action,
-                allowed: this._getRole(strategy.role),
-            };
-        });
-        return result;
+        return actions.map((action) => ({
+            action,
+            allowed: this._isActionAllowed(objectID, action, permissionData),
+        }));
     }
 
     async batchAllowed(configs: IAllowedRequest[]): Promise<IBatchAllowedResponse['objectActions']> {
@@ -197,29 +198,13 @@ export class AuthzIoLocalService implements IAuthzIoService {
     async list(config: IListPermPointRequest): Promise<IPermissionPoint[]> {
         const result: IPermissionPoint[] = [];
 
-        const defaultStrategies = [
-            { action: 6, role: UnitRole.Owner },
-            { action: 16, role: UnitRole.Owner },
-            { action: 17, role: UnitRole.Owner },
-            { action: 18, role: UnitRole.Owner },
-            { action: 19, role: UnitRole.Owner },
-            { action: 33, role: UnitRole.Owner },
-            { action: 34, role: UnitRole.Owner },
-            { action: 35, role: UnitRole.Owner },
-            { action: 36, role: UnitRole.Owner },
-            { action: 37, role: UnitRole.Owner },
-            { action: 38, role: UnitRole.Owner },
-            { action: 39, role: UnitRole.Owner },
-            { action: 40, role: UnitRole.Owner },
-        ];
-
         config.objectIDs.forEach((objectID) => {
-            const rule = this._permissionMap.get(objectID);
+            const rule = this._permissionsByUnit.get(config.unitID)?.get(objectID);
             const strategies = rule?.strategies || defaultStrategies;
             const item = {
                 objectID,
                 unitID: config.unitID,
-                objectType: rule?.objectType || (3 as UnitObject), // Default SelectRange = 3
+                objectType: rule?.objectType ?? UnitObject.SelectRange,
                 name: rule?.name || '',
                 shareOn: false,
                 shareRole: UnitRole.Owner,
@@ -230,22 +215,10 @@ export class AuthzIoLocalService implements IAuthzIoService {
                 },
                 creator: createDefaultUser(UnitRole.Owner),
                 strategies: strategies.map((s) => ({ action: s.action, role: s.role })),
-                actions: config.actions.map((a) => {
-                    // Check for override first
-                    const overrideKey = `${objectID}:${a}`;
-                    if (this._permissionOverrides.has(overrideKey)) {
-                        return { action: a, allowed: this._permissionOverrides.get(overrideKey)! };
-                    }
-
-                    const strategy = strategies.find((s) => s.action === a);
-                    if (!strategy) {
-                        // No strategy, default is Owner/Editor allowed
-                        const allowed = this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor);
-                        return { action: a, allowed };
-                    }
-                    // Has strategy, only check specified role
-                    return { action: a, allowed: this._getRole(strategy.role) };
-                }),
+                actions: config.actions.map((action) => ({
+                    action,
+                    allowed: this._isActionAllowed(objectID, action, rule, strategies),
+                })),
             };
             result.push(item);
         });
@@ -272,26 +245,39 @@ export class AuthzIoLocalService implements IAuthzIoService {
 
     async update(config: IUpdatePermPointRequest): Promise<void> {
         const { objectID, strategies } = config;
-        const permissionData = this._permissionMap.get(objectID);
+        const permissionData = this._permissionsByUnit.get(config.unitID)?.get(objectID);
 
         if (permissionData && strategies) {
             permissionData.strategies = strategies.map((s) => ({
                 action: s.action,
                 role: s.role,
             }));
-            this._permissionMap.set(objectID, permissionData);
 
-            // Automatically set overrides: when strategy role is Reader, it means "deny" for Owner/Editor
             strategies.forEach((s) => {
-                if (s.role === UnitRole.Reader) {
-                    // Reader role means deny for Owner/Editor users
-                    this.setPermissionOverride(objectID, s.action, false);
-                } else if (s.role === UnitRole.Owner || s.role === UnitRole.Editor) {
-                    // Clear override, let strategy handle it
-                    this.clearPermissionOverride(objectID, s.action);
+                // A worksheet update carries the existing View grant even when only Edit changed.
+                const worksheetView = permissionData.objectType === UnitObject.Worksheet && s.action === UnitAction.View;
+                if (s.role === UnitRole.Reader && !worksheetView) {
+                    this._setOverride(permissionData, s.action, false);
+                } else if (worksheetView || s.role === UnitRole.Owner || s.role === UnitRole.Editor) {
+                    this._permissionOverrides.get(permissionData)?.delete(s.action);
                 }
             });
         }
+    }
+
+    // The local override API accepts only an object ID. Workbook overrides have no policy record.
+    private _overrideTarget(objectID: string) {
+        for (const policies of this._permissionsByUnit.values()) {
+            const policy = policies.get(objectID);
+            if (policy) return policy;
+        }
+        return objectID;
+    }
+
+    private _setOverride(target: IPermissionData | string, action: number, allowed: boolean) {
+        const overrides = this._permissionOverrides.get(target) ?? new Map<number, boolean>();
+        overrides.set(action, allowed);
+        this._permissionOverrides.set(target, overrides);
     }
 
     /**
@@ -302,8 +288,7 @@ export class AuthzIoLocalService implements IAuthzIoService {
      * @param allowed - Whether the action is allowed
      */
     setPermissionOverride(objectID: string, action: number, allowed: boolean): void {
-        const key = `${objectID}:${action}`;
-        this._permissionOverrides.set(key, allowed);
+        this._setOverride(this._overrideTarget(objectID), action, allowed);
     }
 
     /**
@@ -312,8 +297,7 @@ export class AuthzIoLocalService implements IAuthzIoService {
      * @param action - The action number
      */
     clearPermissionOverride(objectID: string, action: number): void {
-        const key = `${objectID}:${action}`;
-        this._permissionOverrides.delete(key);
+        this._permissionOverrides.get(this._overrideTarget(objectID))?.delete(action);
     }
 
     /**
@@ -321,13 +305,7 @@ export class AuthzIoLocalService implements IAuthzIoService {
      * @param objectID - The permission object ID
      */
     clearAllOverrides(objectID: string): void {
-        const keysToDelete: string[] = [];
-        this._permissionOverrides.forEach((_, key) => {
-            if (key.startsWith(`${objectID}:`)) {
-                keysToDelete.push(key);
-            }
-        });
-        keysToDelete.forEach((key) => this._permissionOverrides.delete(key));
+        this._permissionOverrides.delete(this._overrideTarget(objectID));
     }
 
     async updateCollaborator(): Promise<void> {

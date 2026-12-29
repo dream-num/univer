@@ -15,25 +15,101 @@
  */
 
 import type { IAccessor } from '@univerjs/core';
-import { ICommandService } from '@univerjs/core';
-import { ISheetClipboardService, PREDEFINED_HOOK_NAME_COPY, PREDEFINED_HOOK_NAME_PASTE, SheetPasteCommand } from '@univerjs/sheets-ui';
-import { describe, expect, it, vi } from 'vitest';
+import { ICommandService, IPermissionService, LocaleService, LocaleType } from '@univerjs/core';
+import {
+    AutoFillService,
+    EditStateEnum,
+    IAutoFillService,
+    RangeProtectionPermissionViewPoint,
+    RangeProtectionRuleModel,
+    SheetPermissionCheckController,
+    SheetsSelectionsService,
+    ViewStateEnum,
+    WorksheetCopyPermission,
+    WorksheetViewPermission,
+} from '@univerjs/sheets';
+import {
+    IMarkSelectionService,
+    ISheetClipboardService,
+    MarkSelectionService,
+    PREDEFINED_HOOK_NAME_PASTE,
+    SheetClipboardService,
+    SheetPasteCommand,
+} from '@univerjs/sheets-ui';
+import enUS from '@univerjs/sheets-ui/locale/en-US';
+import {
+    DesktopNotificationService,
+    IClipboardInterfaceService,
+    INotificationService,
+    IPlatformService,
+    IUIPartsService,
+    PlatformService,
+    UIPartsService,
+} from '@univerjs/ui';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createCommandTestBed } from '../../../controllers/__tests__/create-command-test-bed';
+import { FormulaClipboardController } from '../../../controllers/formula-clipboard.controller';
 import { SheetCopyFormulaOnlyCommand, SheetOnlyPasteFormulaCommand } from '../formula-clipboard.command';
 
 describe('formula clipboard commands', () => {
-    it('copies only formulas through the clipboard hook', async () => {
-        const sheetClipboardService = { copy: vi.fn(() => true) };
-        const accessor = {
-            get: (token: unknown) => {
-                if (token === ISheetClipboardService) return sheetClipboardService;
-                throw new Error(`Unknown dependency: ${String(token)}`);
-            },
-        } as IAccessor;
-
-        await expect(SheetCopyFormulaOnlyCommand.handler(accessor)).resolves.toBe(true);
-        expect(sheetClipboardService.copy).toHaveBeenCalledWith({
-            copyHookType: PREDEFINED_HOOK_NAME_COPY.SPECIAL_COPY_FORMULA_ONLY,
+    it('requires both copy and visibility permissions before copying a formula', async () => {
+        const write = vi.fn(async (_text: string) => {});
+        const { univer, get, sheet } = createCommandTestBed(undefined, [
+            [SheetPermissionCheckController],
+            [IAutoFillService, { useClass: AutoFillService }],
+            [ISheetClipboardService, { useClass: SheetClipboardService }],
+            [IMarkSelectionService, { useClass: MarkSelectionService }],
+            [IClipboardInterfaceService, { useValue: { write } }],
+            [IUIPartsService, { useClass: UIPartsService }],
+            [INotificationService, { useClass: DesktopNotificationService }],
+            [IPlatformService, { useClass: PlatformService }],
+            [FormulaClipboardController],
+        ]);
+        onTestFinished(() => univer.dispose());
+        const locale = get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        get(FormulaClipboardController);
+        const commands = get(ICommandService);
+        commands.registerCommand(SheetCopyFormulaOnlyCommand);
+        const copy = () => commands.executeCommand(SheetCopyFormulaOnlyCommand.id);
+        const unitId = sheet.getUnitId();
+        const subUnitId = sheet.getActiveSheet().getSheetId();
+        const range = { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 };
+        get(SheetsSelectionsService).setSelections(unitId, subUnitId, [{ range, primary: null, style: null }]);
+        const permissions = get(IPermissionService);
+        const messages: string[] = [];
+        const subscription = get(SheetPermissionCheckController).triggerPermissionUIEvent$.subscribe((message) => messages.push(message));
+        onTestFinished(() => subscription.unsubscribe());
+        for (const Point of [WorksheetViewPermission, WorksheetCopyPermission]) {
+            const point = new Point(unitId, subUnitId);
+            permissions.updatePermissionPoint(point.id, false);
+            expect(await copy()).toBe(false);
+            permissions.updatePermissionPoint(point.id, true);
+        }
+        const permissionId = 'range';
+        const view = new RangeProtectionPermissionViewPoint(unitId, subUnitId, permissionId);
+        permissions.addPermissionPoint(view);
+        get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            unitId,
+            subUnitId,
+            id: permissionId,
+            permissionId,
+            ranges: [range],
+            unitType: view.type,
+            viewState: ViewStateEnum.NoOneElseCanView,
+            editState: EditStateEnum.OnlyMe,
         });
+        permissions.updatePermissionPoint(view.id, false);
+        expect(await copy()).toBe(false);
+        expect(write).not.toHaveBeenCalled();
+        const { copyErr } = enUS['sheets-ui'].permission.dialog;
+        expect(messages).toEqual([copyErr, copyErr, copyErr]);
+
+        permissions.updatePermissionPoint(view.id, true);
+        expect(await copy()).toBe(true);
+        expect(write.mock.calls[0][0]).toBe('=SUM(A1)');
     });
 
     it('pastes only formulas through the paste command', async () => {

@@ -16,7 +16,7 @@
 
 import type { IDisposable, IRange } from '@univerjs/core';
 import type { UnitObject } from '@univerjs/protocol';
-import { generateRandomId } from '@univerjs/core';
+import { generateRandomId, Rectangle } from '@univerjs/core';
 import { BehaviorSubject, Subject } from 'rxjs';
 
 export enum ViewStateEnum {
@@ -115,6 +115,21 @@ export class RangeProtectionRuleModel implements IDisposable {
     getSubunitRuleList(unitId: string, subUnitId: string) {
         const map = this._model.get(unitId)?.get(subUnitId) || new Map();
         return [...map.values()] as IRangeProtectionRule[];
+    }
+
+    // Areas in the same rule share a policy. Only different rules must be disjoint.
+    findConflictingRule(unitId: string, subUnitId: string, rules: Array<{ ranges: IRange[] }>, excludeId?: string) {
+        const occupied = this.getSubunitRuleList(unitId, subUnitId).filter((rule) => rule.id !== excludeId);
+        const areas = occupied.flatMap((rule) => rule.ranges);
+        return rules.findIndex((rule) => {
+            if (!Array.isArray(rule?.ranges) || !rule.ranges.length) return true;
+            for (const area of rule.ranges) {
+                if (!area || (area.unitId != null && area.unitId !== unitId) || (area.sheetId != null && area.sheetId !== subUnitId)) return true;
+                if (areas.some((other) => Rectangle.intersects(area, other))) return true;
+            }
+            areas.push(...rule.ranges);
+            return false;
+        });
     }
 
     getSubunitRuleListLength(unitId: string, subUnitId: string) {

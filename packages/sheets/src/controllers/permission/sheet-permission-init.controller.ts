@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-import type { IMutationCommonParams, Workbook } from '@univerjs/core';
-import type { IAllowedResponse, UnitAction } from '@univerjs/protocol';
+import type { IMutationCommonParams, Workbook, Worksheet } from '@univerjs/core';
+import type { IAllowedRequest, IAllowedResponse, UnitAction } from '@univerjs/protocol';
 import {
     Disposable,
     IAuthzIoService,
     ICommandService,
+    ILogService,
     Inject,
     IPermissionService,
     IUndoRedoService,
@@ -30,13 +31,21 @@ import {
     UserManagerService,
 } from '@univerjs/core';
 import { UnitObject } from '@univerjs/protocol';
-import { skip } from 'rxjs';
+import { BehaviorSubject, map, mergeMap, skip, startWith, tap } from 'rxjs';
 import type { IAddRangeProtectionMutationParams } from '../../commands/mutations/add-range-protection.mutation';
-import type { IAddWorksheetProtectionParams } from '../../commands/mutations/add-worksheet-protection.mutation';
-import type { ISetWorksheetPermissionPointsMutationParams } from '../../commands/mutations/set-worksheet-permission-points.mutation';
+import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
+import type { IWorksheetProtectionRule } from '../../services/permission/type';
+import { DeleteRangeProtectionCommand } from '../../commands/commands/delete-range-protection.command';
+import { SetProtectionCommand } from '../../commands/commands/set-protection.command';
+import { createRangePermissionReadGuard } from '../../commands/commands/set-range-permission-point.command';
+import { getWorksheetPointWriteTokens } from '../../commands/commands/set-worksheet-permission-points.command';
 import { AddRangeProtectionMutation } from '../../commands/mutations/add-range-protection.mutation';
 import { AddWorksheetProtectionMutation } from '../../commands/mutations/add-worksheet-protection.mutation';
+import { DeleteRangeProtectionMutation } from '../../commands/mutations/delete-range-protection.mutation';
+import { DeleteWorksheetProtectionMutation } from '../../commands/mutations/delete-worksheet-protection.mutation';
+import { SetRangeProtectionMutation } from '../../commands/mutations/set-range-protection.mutation';
 import { SetWorksheetPermissionPointsMutation } from '../../commands/mutations/set-worksheet-permission-points.mutation';
+import { SetWorksheetProtectionMutation } from '../../commands/mutations/set-worksheet-protection.mutation';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
 import { baseProtectionActions, getAllRangePermissionPoint } from '../../services/permission/range-permission/util';
 import {
@@ -48,11 +57,35 @@ import {
     defaultWorksheetPermissionPoint,
     getAllWorksheetPermissionPoint,
     getAllWorksheetPermissionPointByPointPanel,
+    worksheetProtectionActions,
 } from '../../services/permission/worksheet-permission/utils';
-import { WorksheetProtectionPointModel } from '../../services/permission/worksheet-permission/worksheet-permission-point.model';
-import { WorksheetProtectionRuleModel } from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
+import {
+    WorksheetProtectionPointModel,
+} from '../../services/permission/worksheet-permission/worksheet-permission-point.model';
+import {
+    WorksheetProtectionRuleModel,
+} from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
+
+type WorksheetRuleModel = WorksheetProtectionRuleModel | WorksheetProtectionPointModel;
+type ProtectionRuleModel = RangeProtectionRuleModel | WorksheetProtectionRuleModel;
+type ProtectionRule = IRangeProtectionRule | IWorksheetProtectionRule;
+
+interface IWorksheetPermissionRequest {
+    worksheet: Worksheet;
+    model: WorksheetRuleModel;
+    protection?: IWorksheetProtectionRule;
+    request: IAllowedRequest;
+    writes?: ReadonlyMap<UnitAction, symbol>;
+}
 
 export class SheetPermissionInitController extends Disposable {
+    private _protectionInitialized = false;
+    private _workbookInitialized = false;
+    private readonly _pendingProtectionReads = new WeakMap<ProtectionRule, Promise<void>>();
+    private readonly _worksheetRequests = new WeakMap<Worksheet, Map<WorksheetRuleModel, IAllowedRequest>>();
+    private readonly _worksheetLoads = new Map<Workbook, symbol>();
+    private readonly _rangeLoads = new Map<Workbook, symbol>();
+
     constructor(
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @IPermissionService private _permissionService: IPermissionService,
@@ -63,129 +96,149 @@ export class SheetPermissionInitController extends Disposable {
         @Inject(WorksheetProtectionPointModel) private _worksheetProtectionPointRuleModel: WorksheetProtectionPointModel,
         @Inject(WorkbookPermissionService) private _workbookPermissionService: WorkbookPermissionService,
         @Inject(IUndoRedoService) private _undoRedoService: IUndoRedoService,
-        @Inject(ICommandService) private _commandService: ICommandService
+        @Inject(ICommandService) private _commandService: ICommandService,
+        @ILogService private readonly _logService: ILogService
     ) {
         super();
         this._clearHistoryOnProtectionApplied();
     }
 
     public initPermission() {
-        this._initRangePermissionFromSnapshot();
+        if (this._workbookInitialized || this._disposed) return;
+        this._workbookInitialized = true;
+        this.initProtection();
+        this._initWorkbookPermissionFromSnapshot().catch((error) => this._logService.error(error));
+    }
+
+    /**
+     * Headless hosts can supply their own workbook grants, including prefetched collaboration roles.
+     * @internal
+     */
+    public initProtection() {
+        if (this._protectionInitialized || this._disposed) return;
+        this._protectionInitialized = true;
+        this._initProtectionPermissions();
         this._initRangePermissionChange();
-        this._initWorksheetPermissionFromSnapshot();
         this._initWorksheetPermissionChange();
-        this._initWorksheetPermissionPointsChange();
-        this._initWorkbookPermissionFromSnapshot();
         this._initUserChange();
     }
 
     public refreshRangeProtectPermission() {
-        this._initRangePermissionFromSnapshot();
+        this._initPermissionsFromSnapshot(this._rangeProtectionRuleModel).catch((error) => this._logService.error(error));
     }
 
-    private async _initRangePermissionFromSnapshot() {
-        const initRangePermissionFunc = async (workbook: Workbook) => {
-            const allAllowedParams: {
-                objectID: string;
-                unitID: string;
-                objectType: UnitObject;
-                actions: UnitAction[];
-            }[] = [];
-            const unitId = workbook.getUnitId();
-            const allSheets = workbook.getSheets();
-            const permissionIdWithRuleInstanceMap = new Map();
-            allSheets.forEach((sheet) => {
-                const subunitId = sheet.getSheetId();
-                this._rangeProtectionRuleModel.getSubunitRuleList(unitId, subunitId).forEach((rule) => {
-                    permissionIdWithRuleInstanceMap.set(rule.permissionId, rule);
-                    allAllowedParams.push({
-                        objectID: rule.permissionId,
-                        unitID: unitId,
-                        objectType: UnitObject.SelectRange,
-                        actions: baseProtectionActions,
-                    });
-                });
-            });
+    private _initProtectionPermissions(workbooks?: Workbook[]) {
+        for (const model of [this._rangeProtectionRuleModel, this._worksheetProtectionRuleModel]) {
+            this._initPermissionsFromSnapshot(model, workbooks).catch((error) => this._logService.error(error));
+        }
+    }
 
-            if (!allAllowedParams.length) {
-                this._rangeProtectionRuleModel.changeRuleInitState(true);
-                return;
+    private async _loadRangePermissions(workbook: Workbook, load: symbol) {
+        const unitID = workbook.getUnitId();
+        const targets = workbook.getSheets().flatMap((sheet) =>
+            this._rangeProtectionRuleModel.getSubunitRuleList(unitID, sheet.getSheetId())
+                .map((rule) => ({
+                    sheet,
+                    rule,
+                    canApply: createRangePermissionReadGuard(this._permissionService, unitID, sheet.getSheetId(), rule.permissionId),
+                })));
+        if (!targets.length) return;
+
+        const rules = targets.map(({ rule }) => rule);
+        const requests = Array.from(new Set(rules.map(({ permissionId }) => permissionId)), (objectID) => ({
+            unitID,
+            objectID,
+            objectType: UnitObject.SelectRange,
+            actions: baseProtectionActions,
+        }));
+        const read = this._authzIoService.batchAllowed(requests).then((result) => {
+            if (this._disposed || this._rangeLoads.get(workbook) !== load) return;
+
+            const byId = new Map(result.filter((item) => item.unitID === unitID).map((item) => [item.objectID, item.actions]));
+            for (const { sheet, rule, canApply } of targets) {
+                const actions = byId.get(rule.permissionId);
+                if (actions) this._applyRangeActions(sheet, rule.id, rule.permissionId, actions, canApply);
             }
+        });
+        return this._trackProtectionRead(rules, read);
+    }
 
-            this._authzIoService.batchAllowed(allAllowedParams).then((permissionMap) => {
-                permissionMap.forEach((item) => {
-                    const rule = permissionIdWithRuleInstanceMap.get(item.objectID);
-                    if (rule) {
-                        // Re-check if the rule still exists, as it may have been deleted during the async operation
-                        const currentRule = this._rangeProtectionRuleModel.getRule(unitId, rule.subUnitId, rule.id);
-                        if (!currentRule) {
-                            return;
-                        }
+    private _applyRangeActions(
+        sheet: Worksheet,
+        ruleId: string,
+        permissionId: string,
+        actions: IAllowedResponse['actions'],
+        canApply: ReturnType<typeof createRangePermissionReadGuard>
+    ) {
+        const unitId = sheet.getUnitId();
+        const subUnitId = sheet.getSheetId();
+        if (this._disposed
+            || this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId) !== sheet
+            || this._rangeProtectionRuleModel.getRule(unitId, subUnitId, ruleId)?.permissionId !== permissionId) {
+            return false;
+        }
 
-                        getAllRangePermissionPoint().forEach((F) => {
-                            const instance = new F(unitId, rule.subUnitId, item.objectID);
-                            const unitActionName = instance.subType;
-                            const result = item.actions.find((action) => action.action === unitActionName);
-                            if (result?.allowed !== undefined) {
-                                this._permissionService.updatePermissionPoint(instance.id, result.allowed);
-                            }
-                        });
-                    }
-                });
-                this._rangeProtectionRuleModel.changeRuleInitState(true);
-            });
-        };
+        for (const Point of getAllRangePermissionPoint()) {
+            const point = new Point(unitId, subUnitId, permissionId);
+            if (!canApply(point.id)) continue;
+            const allowed = actions.find((item) => item.action === point.subType)?.allowed;
+            if (typeof allowed === 'boolean') this._permissionService.updatePermissionPoint(point.id, allowed);
+        }
+        return true;
+    }
 
-        await Promise.all(this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET).map((workbook) => initRangePermissionFunc(workbook)));
-        this._rangeProtectionRuleModel.changeRuleInitState(true);
+    // Rules in a snapshot batch share one read until its decisions have been applied.
+    private _trackProtectionRead(rules: ProtectionRule[], read: Promise<void>) {
+        const pending = read.catch((error) => this._logService.error(error)).finally(() => {
+            for (const rule of rules) {
+                if (this._pendingProtectionReads.get(rule) === pending) this._pendingProtectionReads.delete(rule);
+            }
+        });
+        for (const rule of rules) this._pendingProtectionReads.set(rule, pending);
+        return pending;
+    }
+
+    /**
+     * Facade edits can wait for an in-flight read before the command checks the actual grants.
+     * @internal
+     */
+    public getPendingProtectionRead(rules: ProtectionRule[]): Promise<boolean> | undefined {
+        const reads = rules.map((rule) => this._pendingProtectionReads.get(rule));
+        if (!reads.some(Boolean)) return;
+
+        const user = this._userManagerService.getCurrentUser();
+        return Promise.all(reads).then(() => !this._disposed && user === this._userManagerService.getCurrentUser()
+            && rules.every((rule) => {
+                const { unitId, subUnitId } = rule;
+                const current = rule.unitType === UnitObject.SelectRange && 'id' in rule
+                    ? this._rangeProtectionRuleModel.getRule(unitId, subUnitId, rule.id)
+                    : this._worksheetProtectionRuleModel.getRule(unitId, subUnitId);
+                return current === rule;
+            }));
     }
 
     private _initRangePermissionChange() {
-        this.disposeWithMe(
-            this._rangeProtectionRuleModel.ruleChange$.subscribe((info) => {
-                if (info.type !== 'delete') {
-                    this._authzIoService.allowed({
-                        objectID: info.rule.permissionId,
-                        unitID: info.unitId,
-                        objectType: UnitObject.SelectRange,
-                        actions: baseProtectionActions,
-                    }).then((actionList) => {
-                        // Re-check if the rule still exists, as it may have been deleted during the async operation
-                        const currentRule = this._rangeProtectionRuleModel.getRule(info.unitId, info.subUnitId, info.rule.id);
-                        if (!currentRule) {
-                            return;
-                        }
+        this.disposeWithMe(this._rangeProtectionRuleModel.ruleChange$.subscribe(({ type, rule, oldRule, unitId, subUnitId }) => {
+            // Moving or resizing an existing protection keeps its current grants.
+            if (type === 'delete' || (type === 'set' && rule.permissionId === oldRule?.permissionId)) return;
 
-                        getAllRangePermissionPoint().forEach((F) => {
-                            if (info.type === 'set') {
-                                const { rule, oldRule } = info;
-                                if (rule.permissionId === oldRule?.permissionId) {
-                                    return;
-                                }
-                            }
-                            const rule = info.rule;
-                            const instance = new F(rule.unitId, rule.subUnitId, rule.permissionId);
-                            const unitActionName = instance.subType;
-                            const action = actionList.find((item) => item.action === unitActionName);
-                            if (action) {
-                                this._permissionService.updatePermissionPoint(instance.id, action.allowed);
-                            }
-                        });
-                        this._rangeProtectionRuleModel.ruleRefresh(info.rule.permissionId);
-                    });
-                } else {
-                    const ruleList = this._rangeProtectionRuleModel.getSubunitRuleList(info.unitId, info.subUnitId);
-                    if (ruleList.length === 0) {
-                        // because this rule is attached to other protection, if other protection is deleted, this rule should be deleted.
-                        this._worksheetProtectionPointRuleModel.deleteRule(info.unitId, info.subUnitId);
-                        [...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
-                            const instance = new F(info.unitId, info.subUnitId);
-                            this._permissionService.updatePermissionPoint(instance.id, instance.value);
-                        });
-                    }
+            const sheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
+            if (!sheet) return;
+
+            const { id, permissionId } = rule;
+            const canApply = createRangePermissionReadGuard(this._permissionService, unitId, subUnitId, permissionId);
+            const read = this._authzIoService.allowed({
+                objectID: permissionId,
+                unitID: unitId,
+                objectType: UnitObject.SelectRange,
+                actions: baseProtectionActions,
+            }).then((actions) => {
+                if (this._applyRangeActions(sheet, id, permissionId, actions, canApply)) {
+                    this._rangeProtectionRuleModel.ruleRefresh(permissionId);
                 }
-            })
-        );
+            });
+            this._trackProtectionRead([rule], read);
+        }));
     }
 
     public async initWorkbookPermissionChange(_unitId?: string) {
@@ -231,138 +284,176 @@ export class SheetPermissionInitController extends Disposable {
     }
 
     private _initWorksheetPermissionChange() {
-        this.disposeWithMe(
-            this._worksheetProtectionRuleModel.ruleChange$.subscribe((info) => {
-                if (info.type !== 'delete') {
-                    this._authzIoService.allowed({
-                        objectID: info.rule.permissionId,
-                        unitID: info.unitId,
-                        objectType: UnitObject.Worksheet,
-                        actions: baseProtectionActions,
-                    }).then((actionList) => {
-                        // Re-check if the rule still exists, as it may have been deleted during the async operation
-                        const currentRule = this._worksheetProtectionRuleModel.getRule(info.unitId, info.subUnitId);
-                        if (!currentRule || currentRule.permissionId !== info.rule.permissionId) {
-                            return;
-                        }
-
-                        getAllWorksheetPermissionPoint().forEach((F) => {
-                            const instance = new F(info.unitId, info.subUnitId);
-                            const unitActionName = instance.subType;
-                            const action = actionList.find((item) => item.action === unitActionName);
-                            if (action) {
-                                this._permissionService.updatePermissionPoint(instance.id, action.allowed);
-                            }
-                        });
-                        this._worksheetProtectionRuleModel.ruleRefresh(info.rule.permissionId);
-                    });
-                } else {
-                    [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
-                        const instance = new F(info.unitId, info.subUnitId);
-                        this._permissionService.updatePermissionPoint(instance.id, true);
-                    });
-                    this._worksheetProtectionPointRuleModel.deleteRule(info.unitId, info.subUnitId);
-                }
-            })
-        );
-    }
-
-    private _initWorksheetPermissionPointsChange() {
-        this.disposeWithMe(
-            this._worksheetProtectionPointRuleModel.pointChange$.subscribe((info) => {
-                this._authzIoService.allowed({
-                    objectID: info.permissionId,
-                    unitID: info.unitId,
-                    objectType: UnitObject.Worksheet,
-                    actions: defaultWorksheetPermissionPoint,
-                }).then((actionList) => {
-                    // Re-check if the rule still exists, as it may have been deleted during the async operation
-                    const currentRule = this._worksheetProtectionPointRuleModel.getRule(info.unitId, info.subUnitId);
-                    if (!currentRule || currentRule.permissionId !== info.permissionId) {
-                        return;
-                    }
-
-                    getAllWorksheetPermissionPointByPointPanel().forEach((F) => {
-                        const instance = new F(info.unitId, info.subUnitId);
-                        const unitActionName = instance.subType;
-                        const action = actionList.find((item) => item.action === unitActionName);
-                        if (action) {
-                            this._permissionService.updatePermissionPoint(instance.id, action.allowed);
-                        }
-                    });
-                });
-            })
-        );
-    }
-
-    private async _initWorksheetPermissionFromSnapshot() {
-        const initSheetPermissionFunc = async (workbook: Workbook) => {
-            const allAllowedParams: {
-                objectID: string;
-                unitID: string;
-                objectType: UnitObject;
-                actions: UnitAction[];
-            }[] = [];
-            const unitId = workbook.getUnitId();
-            const allSheets = workbook.getSheets();
-            const permissionIdWithRuleInstanceMap = new Map();
-            allSheets.forEach((sheet) => {
-                const subUnitId = sheet.getSheetId();
-                const rule = this._worksheetProtectionRuleModel.getRule(unitId, subUnitId);
-                if (rule) {
-                    permissionIdWithRuleInstanceMap.set(rule.permissionId, rule);
-                    allAllowedParams.push({
-                        objectID: rule.permissionId,
-                        unitID: unitId,
-                        objectType: UnitObject.Worksheet,
-                        actions: baseProtectionActions,
-                    });
-                }
-
-                const pointRule = this._worksheetProtectionPointRuleModel.getRule(unitId, subUnitId);
-                if (pointRule) {
-                    permissionIdWithRuleInstanceMap.set(pointRule.permissionId, pointRule);
-                    allAllowedParams.push({
-                        objectID: pointRule.permissionId,
-                        unitID: unitId,
-                        objectType: UnitObject.Worksheet,
-                        actions: defaultWorksheetPermissionPoint,
-                    });
-                }
-            });
-
-            if (!allAllowedParams.length) {
-                this._worksheetProtectionRuleModel.changeRuleInitState(true);
-                return;
+        this.disposeWithMe(this._univerInstanceService.getTypeOfUnitAdded$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(
+            map(({ unit }) => unit),
+            // Resource loading is synchronous. Only the newly opened workbook needs a snapshot read.
+            tap((workbook) => this._initProtectionPermissions([workbook])),
+            startWith(...this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET)),
+            mergeMap((workbook) => workbook.sheetCreated$)
+        ).subscribe((sheet) => {
+            // Undo can recreate a sheet with existing bindings without firing either rule-change event.
+            for (const model of [this._worksheetProtectionRuleModel, this._worksheetProtectionPointRuleModel]) {
+                this._refreshWorksheetRule(sheet.getUnitId(), sheet.getSheetId(), model, false)
+                    .catch((error) => this._logService.error(error));
             }
+        }));
+        this.disposeWithMe(this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET)
+            .subscribe((workbook) => {
+                this._finishPermissionLoad(workbook, this._rangeProtectionRuleModel);
+                this._finishPermissionLoad(workbook, this._worksheetProtectionRuleModel);
+            }));
+        this.disposeWithMe(this._worksheetProtectionRuleModel.ruleChange$.subscribe(({ type, unitId, subUnitId }) => {
+            if (type !== 'delete') {
+                this._refreshWorksheetRule(unitId, subUnitId, this._worksheetProtectionRuleModel, false)
+                    .catch((error) => this._logService.error(error));
+            }
+        }));
+        this.disposeWithMe(this._worksheetProtectionPointRuleModel.pointChange$.subscribe((rule) => {
+            const { unitId, subUnitId } = rule;
+            if (this._worksheetProtectionPointRuleModel.getRule(unitId, subUnitId) !== rule) return;
 
-            this._authzIoService.batchAllowed(allAllowedParams).then((permissionMap) => {
-                permissionMap.forEach((item) => {
-                    const rule = permissionIdWithRuleInstanceMap.get(item.objectID);
-                    if (rule) {
-                        // Re-check if the rule still exists, as it may have been deleted during the async operation
-                        const currentRule = this._worksheetProtectionRuleModel.getRule(unitId, rule.subUnitId)
-                            || this._worksheetProtectionPointRuleModel.getRule(unitId, rule.subUnitId);
-                        if (!currentRule || currentRule.permissionId !== item.objectID) {
-                            return;
-                        }
+            this._refreshWorksheetRule(unitId, subUnitId, this._worksheetProtectionPointRuleModel, false)
+                .catch((error) => this._logService.error(error));
+        }));
+    }
 
-                        [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
-                            const instance = new F(unitId, rule.subUnitId);
-                            const unitActionName = instance.subType;
-                            const result = item.actions.find((action) => action.action === unitActionName);
-                            if (result?.allowed !== undefined) {
-                                this._permissionService.updatePermissionPoint(instance.id, result.allowed);
-                            }
-                        });
-                    }
-                });
-                this._worksheetProtectionRuleModel.changeRuleInitState(true);
-            });
+    private _worksheetRequest(worksheet: Worksheet, model: WorksheetRuleModel): IWorksheetPermissionRequest | undefined {
+        const unitID = worksheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        const wholeSheet = model === this._worksheetProtectionRuleModel;
+        const protection = wholeSheet ? this._worksheetProtectionRuleModel.getRule(unitID, subUnitId) : undefined;
+        const rule = wholeSheet ? protection : this._worksheetProtectionPointRuleModel.getRule(unitID, subUnitId);
+        if (!rule) return;
+
+        const request: IAllowedRequest = {
+            unitID,
+            objectID: rule.permissionId,
+            objectType: UnitObject.Worksheet,
+            actions: wholeSheet ? worksheetProtectionActions : defaultWorksheetPermissionPoint,
         };
+        // A newer read supersedes only the same rule family on the same worksheet.
+        let latest = this._worksheetRequests.get(worksheet);
+        if (!latest) {
+            latest = new Map();
+            this._worksheetRequests.set(worksheet, latest);
+        }
+        latest.set(model, request);
+        return { worksheet, model, protection, request, writes: getWorksheetPointWriteTokens(worksheet) };
+    }
 
-        await Promise.all(this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET).map((workbook) => initSheetPermissionFunc(workbook)));
-        this._worksheetProtectionRuleModel.changeRuleInitState(true);
+    private _isCurrentWorksheetRequest({ worksheet, model, request }: IWorksheetPermissionRequest): boolean {
+        const { unitID, objectID } = request;
+        const subUnitId = worksheet.getSheetId();
+        return !this._disposed
+            && this._univerInstanceService.getUnit<Workbook>(unitID)?.getSheetBySheetId(subUnitId) === worksheet
+            && this._worksheetRequests.get(worksheet)?.get(model) === request
+            && model.getRule(unitID, subUnitId)?.permissionId === objectID;
+    }
+
+    private _applyWorksheetActions(
+        target: IWorksheetPermissionRequest,
+        actions?: IAllowedResponse['actions'],
+        refresh?: { clearHistory: boolean }
+    ) {
+        if (!this._isCurrentWorksheetRequest(target)) return;
+
+        const { worksheet, model, request } = target;
+        const { unitID, objectID } = request;
+        const subUnitId = worksheet.getSheetId();
+        const wholeSheet = model === this._worksheetProtectionRuleModel;
+        const points = wholeSheet ? getAllWorksheetPermissionPoint() : getAllWorksheetPermissionPointByPointPanel();
+        const writes = getWorksheetPointWriteTokens(worksheet);
+        let changed = false;
+        let key = '';
+        for (const Point of points) {
+            const instance = new Point(unitID, subUnitId);
+            // A pending read must not overwrite a Facade write that completed after it started.
+            if (target.writes?.get(instance.subType) !== writes?.get(instance.subType)) continue;
+            const allowed = actions ? actions.find((item) => item.action === instance.subType)?.allowed : false;
+            if (typeof allowed !== 'boolean') continue;
+
+            if (this._permissionService.getPermissionPoint(instance.id)?.value !== allowed) {
+                changed = true;
+            }
+            this._permissionService.updatePermissionPoint(instance.id, allowed);
+            key += `${instance.subType}_${allowed}`;
+        }
+        if (wholeSheet && refresh) {
+            this._worksheetProtectionRuleModel.ruleRefresh(refresh.clearHistory ? `${objectID}_${key}` : objectID);
+        }
+        if (refresh?.clearHistory && changed) {
+            this._undoRedoService.clearUndoRedo(unitID);
+        }
+    }
+
+    private async _refreshWorksheetRule(unitId: string, subUnitId: string, model: WorksheetRuleModel, clearHistory: boolean) {
+        const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
+        if (!worksheet) return;
+        const target = this._worksheetRequest(worksheet, model);
+        if (!target) return;
+        if (!clearHistory) this._applyWorksheetActions(target);
+        const read = this._authzIoService.allowed(target.request).then((actions) => {
+            this._applyWorksheetActions(target, actions, { clearHistory });
+        });
+        return target.protection ? this._trackProtectionRead([target.protection], read) : read;
+    }
+
+    private async _initPermissionsFromSnapshot(
+        model: ProtectionRuleModel,
+        workbooks = this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET)
+    ) {
+        if (!workbooks.length) {
+            model.changeRuleInitState(true);
+            return;
+        }
+        const isRange = model === this._rangeProtectionRuleModel;
+        const loads = isRange ? this._rangeLoads : this._worksheetLoads;
+        model.changeRuleInitState(false);
+        await Promise.all(workbooks.map(async (workbook) => {
+            // Each workbook tracks its latest read independently across user changes.
+            const load = Symbol(workbook.getUnitId());
+            loads.set(workbook, load);
+            const pending = isRange ? this._loadRangePermissions(workbook, load) : this._loadWorksheetPermissions(workbook);
+            await pending.catch((error) => this._logService.error(error));
+            if (loads.get(workbook) === load) this._finishPermissionLoad(workbook, model);
+        }));
+    }
+
+    private _finishPermissionLoad(workbook: Workbook, model: ProtectionRuleModel) {
+        const loads = model === this._rangeProtectionRuleModel ? this._rangeLoads : this._worksheetLoads;
+        if (loads.delete(workbook) && !loads.size && !this._disposed) {
+            model.changeRuleInitState(true);
+        }
+    }
+
+    private async _loadWorksheetPermissions(workbook: Workbook) {
+        const targets: IWorksheetPermissionRequest[] = [];
+        for (const sheet of workbook.getSheets()) {
+            for (const model of [this._worksheetProtectionRuleModel, this._worksheetProtectionPointRuleModel]) {
+                const target = this._worksheetRequest(sheet, model);
+                if (!target) continue;
+                targets.push(target);
+                // Until this user's decisions arrive, never inherit another user's grants or allow missing actions.
+                this._applyWorksheetActions(target);
+            }
+        }
+        if (!targets.length) return;
+
+        const rules = targets.flatMap(({ protection }) => protection ? [protection] : []);
+        const read = this._authzIoService.batchAllowed(targets.map(({ request }) => request)).then((result) => {
+            const byId = new Map<string, IAllowedResponse['actions']>();
+            for (const item of result) {
+                if (item.unitID !== workbook.getUnitId()) continue;
+                const actions = byId.get(item.objectID);
+                if (actions) actions.push(...item.actions);
+                else byId.set(item.objectID, [...item.actions]);
+            }
+            for (const target of targets) {
+                const actions = byId.get(target.request.objectID);
+                if (actions) this._applyWorksheetActions(target, actions);
+            }
+        });
+        return this._trackProtectionRead(rules, read);
     }
 
     private _initUserChange() {
@@ -374,8 +465,6 @@ export class SheetPermissionInitController extends Disposable {
                 const _map = this._permissionService.getAllPermissionPoint();
 
                 this._permissionService.clearPermissionMap();
-
-                this._worksheetProtectionRuleModel.changeRuleInitState(false);
 
                 const workbooks = this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET);
                 workbooks.forEach((workbook) => {
@@ -399,99 +488,44 @@ export class SheetPermissionInitController extends Disposable {
                             this._permissionService.addPermissionPoint(instance);
                         });
 
-                        const ruleList = this._rangeProtectionRuleModel.getSubunitRuleList(unitId, subUnitId);
-                        ruleList.forEach((rule) => {
-                            getAllRangePermissionPoint().forEach((F) => {
-                                let instance = new F(unitId, subUnitId, rule.permissionId);
-                                if (_map.has(instance.id)) {
-                                    instance = _map.get(instance.id) as any;
+                        for (const rule of this._rangeProtectionRuleModel.getSubunitRuleList(unitId, subUnitId)) {
+                            for (const Point of getAllRangePermissionPoint()) {
+                                const point = new Point(unitId, subUnitId, rule.permissionId);
+                                point.value = false;
+                                const subject = _map.get(point.id);
+                                if (subject instanceof BehaviorSubject) {
+                                    subject.next(point);
+                                    this._permissionService.addPermissionPoint(subject);
+                                } else {
+                                    this._permissionService.addPermissionPoint(point);
                                 }
-                                this._permissionService.addPermissionPoint(instance);
-                            });
-                        });
+                            }
+                        }
                     });
-
-                    this._initWorkbookPermissionFromSnapshot();
-                    this._initWorksheetPermissionFromSnapshot();
-                    this._initRangePermissionFromSnapshot();
                 });
+
+                this._initWorkbookPermissionFromSnapshot().catch((error) => this._logService.error(error));
+                this._initProtectionPermissions(workbooks);
             })
         );
     }
 
     public refreshPermission(unitId: string, permissionId: string) {
-        const sheetRuleItem = this._worksheetProtectionRuleModel.getTargetByPermissionId(unitId, permissionId);
+        for (const model of [this._worksheetProtectionRuleModel, this._worksheetProtectionPointRuleModel]) {
+            const target = model.getTargetByPermissionId(unitId, permissionId);
+            if (target) {
+                this._refreshWorksheetRule(unitId, target[1], model, true)
+                    .catch((error) => this._logService.error(error));
+            }
+        }
         let needClearUndoRedo = false;
-        if (sheetRuleItem) {
-            const [_, subUnitId] = sheetRuleItem;
-            this._authzIoService.allowed({
-                objectID: permissionId,
-                unitID: unitId,
-                objectType: UnitObject.Worksheet,
-                actions: baseProtectionActions,
-            }).then((actionList) => {
-                // Re-check if the rule still exists, as it may have been deleted during the async operation
-                const currentRuleItem = this._worksheetProtectionRuleModel.getTargetByPermissionId(unitId, permissionId);
-                if (!currentRuleItem) {
-                    return;
-                }
-
-                let key = '';
-                getAllWorksheetPermissionPoint().forEach((F) => {
-                    const instance = new F(unitId, subUnitId);
-                    const unitActionName = instance.subType;
-                    const action = actionList.find((item) => item.action === unitActionName);
-                    if (action) {
-                        const originValue = this._permissionService.getPermissionPoint(instance.id)?.value;
-                        if (originValue !== action.allowed) {
-                            needClearUndoRedo = true;
-                        }
-                        this._permissionService.updatePermissionPoint(instance.id, action.allowed);
-                        key += `${action.action}_${action.allowed}`;
-                    }
-                });
-                this._worksheetProtectionRuleModel.ruleRefresh(`${permissionId}_${key}`);
-                if (needClearUndoRedo) {
-                    this._undoRedoService.clearUndoRedo(unitId);
-                }
-            });
-        }
-        const sheetPointItem = this._worksheetProtectionPointRuleModel.getTargetByPermissionId(unitId, permissionId);
-        if (sheetPointItem) {
-            const [_, subUnitId] = sheetPointItem;
-            this._authzIoService.allowed({
-                objectID: permissionId,
-                unitID: unitId,
-                objectType: UnitObject.Worksheet,
-                actions: defaultWorksheetPermissionPoint,
-            }).then((actionList) => {
-                // Re-check if the rule still exists, as it may have been deleted during the async operation
-                const currentPointItem = this._worksheetProtectionPointRuleModel.getTargetByPermissionId(unitId, permissionId);
-                if (!currentPointItem) {
-                    return;
-                }
-
-                getAllWorksheetPermissionPointByPointPanel().forEach((F) => {
-                    const instance = new F(unitId, subUnitId);
-                    const unitActionName = instance.subType;
-                    const action = actionList.find((item) => item.action === unitActionName);
-                    if (action) {
-                        const originValue = this._permissionService.getPermissionPoint(instance.id)?.value;
-                        if (originValue !== action.allowed) {
-                            needClearUndoRedo = true;
-                        }
-                        this._permissionService.updatePermissionPoint(instance.id, action.allowed);
-                    }
-                });
-                if (needClearUndoRedo) {
-                    this._undoRedoService.clearUndoRedo(unitId);
-                }
-            });
-        }
         const rangeRuleItem = this._rangeProtectionRuleModel.getTargetByPermissionId(unitId, permissionId);
         if (rangeRuleItem) {
             const [_, subUnitId] = rangeRuleItem;
-            this._authzIoService.allowed({
+            const rules = this._rangeProtectionRuleModel.getSubunitRuleList(unitId, subUnitId)
+                .filter((rule) => rule.permissionId === permissionId);
+            const canApply = createRangePermissionReadGuard(this._permissionService, unitId, subUnitId, permissionId);
+            const read = this._authzIoService.allowed({
                 objectID: permissionId,
                 unitID: unitId,
                 objectType: UnitObject.SelectRange,
@@ -499,16 +533,17 @@ export class SheetPermissionInitController extends Disposable {
             }).then((actionList) => {
                 // Re-check if the rule still exists, as it may have been deleted during the async operation
                 const currentRangeItem = this._rangeProtectionRuleModel.getTargetByPermissionId(unitId, permissionId);
-                if (!currentRangeItem) {
+                if (this._disposed || currentRangeItem?.[1] !== subUnitId) {
                     return;
                 }
 
                 let key = '';
                 getAllRangePermissionPoint().forEach((F) => {
                     const instance = new F(unitId, subUnitId, permissionId);
+                    if (!canApply(instance.id)) return;
                     const unitActionName = instance.subType;
                     const action = actionList.find((item) => item.action === unitActionName);
-                    if (action) {
+                    if (typeof action?.allowed === 'boolean') {
                         const originValue = this._permissionService.getPermissionPoint(instance.id)?.value;
                         if (originValue !== action.allowed) {
                             needClearUndoRedo = true;
@@ -522,35 +557,34 @@ export class SheetPermissionInitController extends Disposable {
                     this._undoRedoService.clearUndoRedo(unitId);
                 }
             });
+            this._trackProtectionRead(rules, read);
         }
     }
 
     private _clearHistoryOnProtectionApplied() {
-        this.disposeWithMe(
-            this._commandService.onCommandExecuted((command, options) => {
-                if (
-                    command.id !== AddRangeProtectionMutation.id
-                    && command.id !== AddWorksheetProtectionMutation.id
-                    && command.id !== SetWorksheetPermissionPointsMutation.id
-                ) {
-                    return;
-                }
+        const protectionMutations = new Set([
+            AddRangeProtectionMutation.id,
+            AddWorksheetProtectionMutation.id,
+            DeleteRangeProtectionMutation.id,
+            DeleteWorksheetProtectionMutation.id,
+            SetRangeProtectionMutation.id,
+            SetWorksheetProtectionMutation.id,
+            SetWorksheetPermissionPointsMutation.id,
+        ]);
+        this.disposeWithMe(this._commandService.onCommandExecuted(({ id, params }, options) => {
+            if (!protectionMutations.has(id)) return;
+            const { trigger, unitId } = params as IMutationCommonParams & { unitId: string };
+            // Structural edits own their range changes, including restoration of the worksheet points.
+            if (trigger === UndoCommandId || trigger === RedoCommandId) return;
+            if ((id === SetRangeProtectionMutation.id || id === DeleteRangeProtectionMutation.id)
+                && trigger && trigger !== SetProtectionCommand.id && trigger !== DeleteRangeProtectionCommand.id) {
+                return;
+            }
+            // A local conversion clears history once, after the whole sequence succeeds.
+            if (trigger === SetProtectionCommand.id && !options?.fromCollab && !options?.fromChangeset) return;
+            if (id === AddRangeProtectionMutation.id && !(params as IAddRangeProtectionMutationParams).rules.length) return;
 
-                const params = command.params as (
-                    IAddRangeProtectionMutationParams
-                    | IAddWorksheetProtectionParams
-                    | ISetWorksheetPermissionPointsMutationParams
-                ) & IMutationCommonParams;
-                // Structural undo/redo can restore existing protection ranges along with rows or columns.
-                if (!options?.fromCollab && (params.trigger === UndoCommandId || params.trigger === RedoCommandId)) {
-                    return;
-                }
-                if (command.id === AddRangeProtectionMutation.id && !(params as IAddRangeProtectionMutationParams).rules.length) {
-                    return;
-                }
-
-                this._undoRedoService.clearUndoRedo(params.unitId);
-            })
-        );
+            this._undoRedoService.clearUndoRedo(unitId);
+        }));
     }
 }

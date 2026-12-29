@@ -14,43 +14,59 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo, IMutationInfo, IRange, Workbook } from '@univerjs/core';
-import { Disposable, DisposableCollection, ICommandService, Inject, IUniverInstanceService, RANGE_TYPE, Rectangle, Tools, UniverInstanceType } from '@univerjs/core';
+import type { ICommandInfo, IDisposable, IMutationInfo, IRange, Workbook } from '@univerjs/core';
+import {
+    Disposable,
+    DisposableCollection,
+    ICommandService,
+    Inject,
+    IUniverInstanceService,
+    RANGE_TYPE,
+    Rectangle,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { finalize, map, mergeMap, startWith, tap } from 'rxjs';
 import type { IInsertColMutationParams } from '../../../basics/interfaces/mutation-interface';
-import type { IInsertColCommandParams, IInsertRowCommandParams } from '../../../commands/commands/insert-row-col.command';
-import type { IMoveColsCommandParams, IMoveRowsCommandParams } from '../../../commands/commands/move-rows-cols.command';
-import type { IRemoveRowColCommandParams } from '../../../commands/commands/remove-row-col.command';
-import type { ISetWorksheetActivateCommandParams } from '../../../commands/commands/set-worksheet-activate.command';
+import type { IInsertRowCommandParams } from '../../../commands/commands/insert-row-col.command';
 import type { IAddRangeProtectionMutationParams } from '../../../commands/mutations/add-range-protection.mutation';
-import type { IDeleteRangeProtectionMutationParams } from '../../../commands/mutations/delete-range-protection.mutation';
+import type {
+    IDeleteRangeProtectionMutationParams,
+} from '../../../commands/mutations/delete-range-protection.mutation';
 import type { IMoveRowsMutationParams } from '../../../commands/mutations/move-rows-cols.mutation';
 import type { ISetRangeProtectionMutationParams } from '../../../commands/mutations/set-range-protection.mutation';
-import type { IRangeProtectionRule } from '../../../models/range-protection-rule.model';
-import type { EffectRefRangeParams } from '../../ref-range/type';
-import { InsertColCommand, InsertRowCommand } from '../../../commands/commands/insert-row-col.command';
-import { MoveColsCommand, MoveRowsCommand } from '../../../commands/commands/move-rows-cols.command';
-import { RemoveColCommand, RemoveRowCommand } from '../../../commands/commands/remove-row-col.command';
+import type {
+    ISetWorksheetPermissionPointsMutationParams,
+} from '../../../commands/mutations/set-worksheet-permission-points.mutation';
+import type { EffectRefRangeParams, IMoveColsCommand, IMoveRowsCommand } from '../../ref-range/type';
+import { InsertColCommandId, InsertRowCommandId } from '../../../commands/commands/insert-row-col.command';
+import { MoveColsCommandId, MoveRowsCommandId } from '../../../commands/commands/move-rows-cols.command';
+import { RemoveColCommandId, RemoveRowCommandId } from '../../../commands/commands/remove-row-col.command';
 import { RemoveSheetCommand } from '../../../commands/commands/remove-sheet.command';
-import { SetWorksheetActivateCommand } from '../../../commands/commands/set-worksheet-activate.command';
 import { AddRangeProtectionMutation } from '../../../commands/mutations/add-range-protection.mutation';
 import { DeleteRangeProtectionMutation } from '../../../commands/mutations/delete-range-protection.mutation';
 import { InsertColMutation, InsertRowMutation } from '../../../commands/mutations/insert-row-col.mutation';
 import { MoveColsMutation, MoveRowsMutation } from '../../../commands/mutations/move-rows-cols.mutation';
 import { RemoveColMutation, RemoveRowMutation } from '../../../commands/mutations/remove-row-col.mutation';
 import { SetRangeProtectionMutation } from '../../../commands/mutations/set-range-protection.mutation';
+import {
+    SetWorksheetPermissionPointsMutation,
+} from '../../../commands/mutations/set-worksheet-permission-points.mutation';
 import { RangeProtectionRenderModel } from '../../../models/range-protection-render.model';
 import { RangeProtectionRuleModel } from '../../../models/range-protection-rule.model';
 import { RangeProtectionCache } from '../../../models/range-protection.cache';
 import { RefRangeService } from '../../ref-range/ref-range.service';
+import { adjustRangeOnMutation, handleCommonDefaultRangeChangeWithEffectRefCommands } from '../../ref-range/util';
 import { SheetInterceptorService } from '../../sheet-interceptor/sheet-interceptor.service';
+import { WorksheetProtectionPointModel } from '../worksheet-permission/worksheet-permission-point.model';
+import { WorksheetProtectionRuleModel } from '../worksheet-permission/worksheet-permission-rule.model';
 
 const mutationIdByRowCol = [InsertColMutation.id, InsertRowMutation.id, RemoveColMutation.id, RemoveRowMutation.id];
 const mutationIdArrByMove = [MoveRowsMutation.id, MoveColsMutation.id];
 
-type IMoveRowsOrColsMutationParams = IMoveRowsMutationParams;
-
 export class RangeProtectionRefRangeService extends Disposable {
     disposableCollection = new DisposableCollection();
+    private readonly _registrations = new Map<string, Map<string, IDisposable>>();
 
     constructor(
         @Inject(RangeProtectionRuleModel) private _selectionProtectionRuleModel: RangeProtectionRuleModel,
@@ -60,9 +76,11 @@ export class RangeProtectionRefRangeService extends Disposable {
         @Inject(RangeProtectionRenderModel) private readonly _selectionProtectionRenderModel: RangeProtectionRenderModel,
         @Inject(RangeProtectionCache) private readonly _rangeProtectionCache: RangeProtectionCache,
         @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
-        @Inject(RangeProtectionRuleModel) private readonly _rangeProtectionRuleModel: RangeProtectionRuleModel
+        @Inject(WorksheetProtectionRuleModel) private readonly _worksheetRules: WorksheetProtectionRuleModel,
+        @Inject(WorksheetProtectionPointModel) private readonly _worksheetPoints: WorksheetProtectionPointModel
     ) {
         super();
+        this.disposeWithMe(this.disposableCollection);
         this._onRefRangeChange();
         this._correctPermissionRange();
         this._initReBuildCache();
@@ -70,403 +88,212 @@ export class RangeProtectionRefRangeService extends Disposable {
     }
 
     private _onRefRangeChange() {
-        const registerRefRange = (unitId: string, subUnitId: string) => {
-            const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
-            if (!workbook) {
-                return;
-            }
-            const workSheet = workbook?.getSheetBySheetId(subUnitId);
-            if (!workSheet) {
-                return;
-            }
+        const type = UniverInstanceType.UNIVER_SHEET;
+        this.disposeWithMe(this._univerInstanceService.getTypeOfUnitAdded$<Workbook>(type).pipe(
+            map(({ unit }) => unit),
+            startWith(...this._univerInstanceService.getAllUnitsForType<Workbook>(type)),
+            mergeMap((workbook) => {
+                const unitId = workbook.getUnitId();
+                const sheets = new Map<string, IDisposable>();
+                this._registrations.set(unitId, sheets);
+                for (const sheet of workbook.getSheets()) this._registerRanges(unitId, sheet.getSheetId());
 
-            this.disposableCollection.dispose();
-
-            const handler = (config: EffectRefRangeParams) => {
-                return this.refRangeHandle(config, unitId, subUnitId);
-            };
-
-            const permissionRanges = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).reduce((p, c) => {
-                return [...p, ...c.ranges];
-            }, [] as IRange[]);
-
-            permissionRanges.forEach((range) => {
-                this.disposableCollection.add(this._refRangeService.registerRefRange(range, handler, unitId, subUnitId));
-            });
-        };
-        this.disposeWithMe(
-            this._commandService.onCommandExecuted((commandInfo) => {
-                if (commandInfo.id === SetWorksheetActivateCommand.id) {
-                    const params = commandInfo.params as ISetWorksheetActivateCommandParams;
-                    const sheetId = params.subUnitId;
-                    const unitId = params.unitId;
-                    if (!sheetId || !unitId) {
-                        return;
-                    }
-                    registerRefRange(unitId, sheetId);
-                }
-                if (commandInfo.id === SetRangeProtectionMutation.id || commandInfo.id === AddRangeProtectionMutation.id) {
-                    const params = commandInfo.params as ISetRangeProtectionMutationParams | IAddRangeProtectionMutationParams;
-                    const subUnitId = params.subUnitId;
-                    const unitId = params.unitId;
-                    if (!subUnitId || !unitId) {
-                        return;
-                    }
-                    registerRefRange(unitId, subUnitId);
-                }
+                return workbook.sheetDisposed$.pipe(
+                    tap((sheet) => {
+                        const sheetId = sheet.getSheetId();
+                        sheets.get(sheetId)?.dispose();
+                        sheets.delete(sheetId);
+                    }),
+                    finalize(() => {
+                        for (const registration of sheets.values()) registration.dispose();
+                        // WorkbookDisposed can synchronously open another workbook with the same ID.
+                        if (this._registrations.get(unitId) === sheets) this._registrations.delete(unitId);
+                    })
+                );
             })
-        );
+        ).subscribe());
 
-        const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-        if (workbook) {
-            const sheet = workbook.getActiveSheet();
-            if (!sheet) return;
+        this.disposeWithMe(this._commandService.onCommandExecuted(({ id, params }) => {
+            if (id === AddRangeProtectionMutation.id || id === SetRangeProtectionMutation.id || id === DeleteRangeProtectionMutation.id) {
+                const { unitId, subUnitId } = params as IAddRangeProtectionMutationParams;
+                this._registerRanges(unitId, subUnitId);
+            }
+        }));
+    }
 
-            registerRefRange(workbook.getUnitId(), sheet.getSheetId());
+    private _registerRanges(unitId: string, subUnitId: string) {
+        const sheets = this._registrations.get(unitId);
+        if (!sheets) return;
+
+        sheets.get(subUnitId)?.dispose();
+        sheets.delete(subUnitId);
+        const rules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId);
+        if (!rules.length) return;
+
+        const collection = new DisposableCollection();
+        sheets.set(subUnitId, this.disposableCollection.add(collection));
+        // One handler per sheet lets RefRangeService deduplicate overlapping areas of the same edit.
+        const handler = (config: EffectRefRangeParams) => this.refRangeHandle(config, unitId, subUnitId);
+        for (const rule of rules) {
+            for (const range of rule.ranges) {
+                collection.add(this._refRangeService.registerRefRange(range, handler, unitId, subUnitId));
+            }
         }
     }
 
     refRangeHandle(config: EffectRefRangeParams, unitId: string, subUnitId: string) {
         switch (config.id) {
-            case MoveRowsCommand.id:
-                return this._getRefRangeMutationsByMoveRows(config.params as IMoveRowsCommandParams, unitId, subUnitId);
-            case MoveColsCommand.id:
-                return this._getRefRangeMutationsByMoveCols(config.params as IMoveColsCommandParams, unitId, subUnitId);
-            case InsertRowCommand.id:
-                return this._getRefRangeMutationsByInsertRows(config.params as IInsertRowCommandParams, unitId, subUnitId);
-            case InsertColCommand.id:
-                return this._getRefRangeMutationsByInsertCols(config.params as IInsertColCommandParams, unitId, subUnitId);
-            case RemoveColCommand.id:
-                return this._getRefRangeMutationsByDeleteCols(config.params as IRemoveRowColCommandParams, unitId, subUnitId);
-            case RemoveRowCommand.id:
-                return this._getRefRangeMutationsByDeleteRows(config.params as IRemoveRowColCommandParams, unitId, subUnitId);
+            case MoveRowsCommandId:
+            case MoveColsCommandId:
+                return this._getMoveMutations(config, unitId, subUnitId);
+            case InsertRowCommandId:
+                return this._getStructuralMutations(config.params!.range, InsertRowMutation.id, unitId, subUnitId);
+            case InsertColCommandId:
+                return this._getStructuralMutations(config.params!.range, InsertColMutation.id, unitId, subUnitId);
+            case RemoveColCommandId:
+                return this._getStructuralMutations(config.params!.range, RemoveColMutation.id, unitId, subUnitId);
+            case RemoveRowCommandId:
+                return this._getStructuralMutations(config.params!.range, RemoveRowMutation.id, unitId, subUnitId);
             default:
                 break;
         }
         return { redos: [], undos: [] };
     }
 
-    private _getRefRangeMutationsByDeleteCols(params: IRemoveRowColCommandParams, unitId: string, subUnitId: string) {
-        const permissionRangeLapRules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-            return rule.ranges.some((range) => {
-                return !this._coversAllColumns(range) && Rectangle.intersects(range, params.range);
-            });
-        });
+    // Deleting the last protection also clears the worksheet policy. Restore its binding after the ranges.
+    private _getWorksheetPointUndo(unitId: string, subUnitId: string, removedRuleCount: number) {
+        if (!removedRuleCount || this._worksheetRules.getRule(unitId, subUnitId)) return;
+        if (removedRuleCount !== this._selectionProtectionRuleModel.getSubunitRuleListLength(unitId, subUnitId)) return;
 
-        const removeRange = params.range;
-        if (permissionRangeLapRules.length) {
-            const redoMutations: IMutationInfo<ISetRangeProtectionMutationParams | IAddRangeProtectionMutationParams | IDeleteRangeProtectionMutationParams>[] = [];
-            const undoMutations: IMutationInfo<ISetRangeProtectionMutationParams | IAddRangeProtectionMutationParams | IDeleteRangeProtectionMutationParams>[] = [];
-            permissionRangeLapRules.forEach((rule) => {
-                const cloneRule = Tools.deepClone(rule);
-                const rangesByRemove = cloneRule.ranges.reduce((p, c) => {
-                    if (this._coversAllColumns(c)) {
-                        p.push(c);
-                        return p;
-                    }
-                    if (Rectangle.intersects(c, removeRange)) {
-                        const cloneRange = Tools.deepClone(c);
-                        const { startColumn, endColumn } = removeRange;
-                        if (startColumn <= cloneRange.startColumn && endColumn >= cloneRange.endColumn) {
-                            return p;
-                        } else if (startColumn >= cloneRange.startColumn && endColumn <= cloneRange.endColumn) {
-                            cloneRange.endColumn -= endColumn - startColumn + 1;
-                        } else if (startColumn < cloneRange.startColumn) {
-                            cloneRange.startColumn = startColumn;
-                            cloneRange.endColumn -= endColumn - startColumn + 1;
-                        } else if (endColumn > cloneRange.endColumn) {
-                            cloneRange.endColumn = startColumn - 1;
-                        }
-                        if (this._checkIsRightRange(cloneRange)) {
-                            p.push(cloneRange);
-                        }
-                    }
-                    return p;
-                }, [] as IRange[]);
-                cloneRule.ranges = rangesByRemove;
-                if (cloneRule.ranges.length) {
-                    redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule: cloneRule, ruleId: rule.id } });
-                    undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
+        const rule = this._worksheetPoints.getRule(unitId, subUnitId);
+        if (!rule) return;
+        return { id: SetWorksheetPermissionPointsMutation.id, params: { unitId, subUnitId, rule } };
+    }
+
+    private _getStructuralMutations(target: IRange, id: string, unitId: string, subUnitId: string) {
+        const isRow = id === InsertRowMutation.id || id === RemoveRowMutation.id;
+        const insert = id === InsertRowMutation.id || id === InsertColMutation.id;
+        const start = isRow ? target.startRow : target.startColumn;
+        const end = isRow ? target.endRow : target.endColumn;
+        const rangeType = isRow ? RANGE_TYPE.ROW : RANGE_TYPE.COLUMN;
+        const mutation = { id, params: { unitId, subUnitId, range: { ...target, rangeType } } };
+        const redos: IMutationInfo<ISetRangeProtectionMutationParams | IDeleteRangeProtectionMutationParams>[] = [];
+        const undos: IMutationInfo<
+            ISetRangeProtectionMutationParams | IAddRangeProtectionMutationParams | ISetWorksheetPermissionPointsMutationParams
+        >[] = [];
+        let removedRuleCount = 0;
+        for (const rule of this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId)) {
+            // Pure shifts are handled by the structural mutation. Only replace a rule that changes shape.
+            const affected = rule.ranges.some((range) => {
+                if (isRow ? this._coversAllRows(range) : this._coversAllColumns(range)) return false;
+                if (!insert) return Rectangle.intersects(range, target);
+                return start > (isRow ? range.startRow : range.startColumn) && start <= (isRow ? range.endRow : range.endColumn);
+            });
+            if (!affected) continue;
+
+            // Structural mutations shift live ranges. Capture the entire rule before preparing its replacement.
+            const original = Tools.deepClone(rule);
+            const ranges: IRange[] = [];
+            for (const range of original.ranges) {
+                const whole = { ...range };
+                if (this._adjustWholeRangeForStructuralChange(whole, isRow, insert, start, end, end - start + 1)) {
+                    ranges.push(whole);
                 } else {
-                    redoMutations.push({ id: DeleteRangeProtectionMutation.id, params: { unitId, subUnitId, ruleIds: [rule.id] } });
-                    undoMutations.push({ id: AddRangeProtectionMutation.id, params: { unitId, subUnitId, name: '', rules: [rule] } });
+                    const adjusted = adjustRangeOnMutation(range, mutation);
+                    if (adjusted) ranges.push(adjusted);
                 }
-            });
-
-            return { redos: redoMutations, undos: undoMutations };
+            }
+            if (ranges.length) {
+                const target = { unitId, subUnitId, ruleId: rule.id };
+                redos.push({ id: SetRangeProtectionMutation.id, params: { ...target, rule: { ...original, ranges } } });
+                undos.push({ id: SetRangeProtectionMutation.id, params: { ...target, rule: original } });
+            } else {
+                removedRuleCount++;
+                redos.push({ id: DeleteRangeProtectionMutation.id, params: { unitId, subUnitId, ruleIds: [rule.id] } });
+                undos.push({ id: AddRangeProtectionMutation.id, params: { unitId, subUnitId, name: '', rules: [original] } });
+            }
         }
-        return { undos: [], redos: [] };
+
+        const pointUndo = this._getWorksheetPointUndo(unitId, subUnitId, removedRuleCount);
+        if (pointUndo) undos.push(pointUndo);
+        return { redos, undos };
     }
 
-    private _getRefRangeMutationsByDeleteRows(params: IRemoveRowColCommandParams, unitId: string, subUnitId: string) {
-        const permissionRangeLapRules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-            return rule.ranges.some((range) => {
-                return !this._coversAllRows(range) && Rectangle.intersects(range, params.range);
-            });
-        });
+    private _getMoveMutations(command: IMoveRowsCommand | IMoveColsCommand, unitId: string, subUnitId: string) {
+        const { id, params } = command;
+        const redos: IMutationInfo<ISetRangeProtectionMutationParams>[] = [];
+        const undos: IMutationInfo<ISetRangeProtectionMutationParams>[] = [];
+        if (!params) return { redos, undos };
 
-        const removeRange = params.range;
-        if (permissionRangeLapRules.length) {
-            const redoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            const undoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            permissionRangeLapRules.forEach((rule) => {
-                const cloneRule = Tools.deepClone(rule);
-                const rangesByRemove = cloneRule.ranges.reduce((p, c) => {
-                    if (this._coversAllRows(c)) {
-                        p.push(c);
-                        return p;
-                    }
-                    if (Rectangle.intersects(c, removeRange)) {
-                        const cloneRange = Tools.deepClone(c);
-                        const { startRow, endRow } = removeRange;
-                        if (startRow <= cloneRange.startRow && endRow >= cloneRange.endRow) {
-                            return p;
-                        } else if (startRow >= cloneRange.startRow && endRow <= cloneRange.endRow) {
-                            cloneRange.endRow -= endRow - startRow + 1;
-                        } else if (startRow < cloneRange.startRow) {
-                            cloneRange.startRow = startRow;
-                            cloneRange.endRow -= endRow - startRow + 1;
-                        } else if (endRow > cloneRange.endRow) {
-                            cloneRange.endRow = startRow - 1;
-                        }
-                        if (this._checkIsRightRange(cloneRange)) {
-                            p.push(cloneRange);
-                        }
-                    }
-                    return p;
-                }, [] as IRange[]);
-                cloneRule.ranges = rangesByRemove;
-                redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule: cloneRule, ruleId: rule.id } });
-                undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
-            });
+        const fromRange = params.resolvedMove?.sourceRange ?? params.fromRange;
+        const toRange = params.resolvedMove?.targetRange ?? params.toRange;
+        const rows = id === MoveRowsCommandId;
+        const start = rows ? 'startRow' : 'startColumn';
+        const end = rows ? 'endRow' : 'endColumn';
+        const to = toRange[start];
+        if (to >= fromRange[start] && to <= fromRange[end] + 1) return { redos, undos };
 
-            return { redos: redoMutations, undos: undoMutations };
+        const move = { id, params: { fromRange, toRange } };
+        const rules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId);
+        const whole = (area: IRange) => rows ? this._coversAllRows(area) : this._coversAllColumns(area);
+        const inSource = (area: IRange) => area[start] <= fromRange[end] && area[end] >= fromRange[start];
+        const inside = (area: IRange) => area[start] < to && to <= area[end];
+        const protectedSources = rules.flatMap((rule) => rule.ranges.filter(inSource));
+
+        for (const rule of rules) {
+            // The move mutation already translates rules that only shift along the axis.
+            if (!rule.ranges.some((area) => !whole(area) && (inSource(area) || inside(area)))) continue;
+
+            const original = Tools.deepClone(rule);
+            const ranges = original.ranges.flatMap((area) => {
+                if (whole(area)) return area;
+                const parts = handleCommonDefaultRangeChangeWithEffectRefCommands(area, move);
+                // Expand across an insertion unless the incoming cells have their own protection.
+                if (inside(area) && !inSource(area)) {
+                    const incoming = { ...area, [start]: fromRange[start], [end]: fromRange[end] };
+                    if (!protectedSources.some((source) => Rectangle.intersects(source, incoming))) {
+                        return { ...area, [start]: parts[0][start], [end]: parts[parts.length - 1][end] };
+                    }
+                }
+                return parts.map((part) => ({ ...area, [start]: part[start], [end]: part[end] }));
+            });
+            if (ranges.length === original.ranges.length && ranges.every((area, i) => Rectangle.equals(area, original.ranges[i]))) continue;
+
+            const target = { unitId, subUnitId, ruleId: rule.id };
+            redos.push({ id: SetRangeProtectionMutation.id, params: { ...target, rule: { ...original, ranges } } });
+            undos.push({ id: SetRangeProtectionMutation.id, params: { ...target, rule: original } });
         }
-        return { undos: [], redos: [] };
+        return { redos, undos };
     }
 
-    private _getRefRangeMutationsByInsertCols(params: IInsertColCommandParams, unitId: string, subUnitId: string) {
-        const insertStart = params.range.startColumn;
-        const insertLength = params.range.endColumn - params.range.startColumn + 1;
-
-        const permissionRangeLapRules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-            return rule.ranges.some((range) => {
-                return !this._coversAllColumns(range) && insertStart > range.startColumn && insertStart <= range.endColumn;
-            });
-        });
-
-        if (permissionRangeLapRules.length) {
-            const redoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            const undoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            permissionRangeLapRules.forEach((rule) => {
-                const cloneRule = Tools.deepClone(rule);
-                let hasLap = false;
-                cloneRule.ranges.forEach((range) => {
-                    if (!this._coversAllColumns(range) && insertStart > range.startColumn && insertStart <= range.endColumn) {
-                        range.endColumn += insertLength;
-                        hasLap = true;
-                    }
-                });
-                if (hasLap) {
-                    redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule: cloneRule, ruleId: rule.id } });
-                    undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
+    // Rules with only a translation need no replacement mutation, including during undo and replay.
+    private _shiftRangesOnMove({ unitId, subUnitId, sourceRange, targetRange }: IMoveRowsMutationParams, rows: boolean) {
+        const start = rows ? 'startRow' : 'startColumn';
+        const end = rows ? 'endRow' : 'endColumn';
+        const count = sourceRange[end] - sourceRange[start] + 1;
+        for (const rule of this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId)) {
+            for (const range of rule.ranges) {
+                if (rows ? this._coversAllRows(range) : this._coversAllColumns(range)) continue;
+                if (sourceRange[end] < range[start] && targetRange[start] > range[end]) {
+                    range[start] -= count;
+                    range[end] -= count;
+                } else if (sourceRange[start] > range[end] && targetRange[start] <= range[start]) {
+                    range[start] += count;
+                    range[end] += count;
                 }
-            });
-
-            return { redos: redoMutations, undos: undoMutations };
+            }
         }
-        return { undos: [], redos: [] };
-    }
-
-    private _getRefRangeMutationsByInsertRows(params: IInsertRowCommandParams, unitId: string, subUnitId: string) {
-        const insertStart = params.range.startRow;
-        const insertLength = params.range.endRow - params.range.startRow + 1;
-
-        const permissionRangeLapRules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-            return rule.ranges.some((range) => {
-                return !this._coversAllRows(range) && insertStart > range.startRow && insertStart <= range.endRow;
-            });
-        });
-
-        if (permissionRangeLapRules.length) {
-            const redoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            const undoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            permissionRangeLapRules.forEach((rule) => {
-                const cloneRule = Tools.deepClone(rule);
-                let hasLap = false;
-                cloneRule.ranges.forEach((range) => {
-                    if (!this._coversAllRows(range) && insertStart > range.startRow && insertStart <= range.endRow) {
-                        range.endRow += insertLength;
-                        hasLap = true;
-                    }
-                });
-                if (hasLap) {
-                    redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule: cloneRule, ruleId: rule.id } });
-                    undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
-                }
-            });
-
-            return { redos: redoMutations, undos: undoMutations };
-        }
-        return { undos: [], redos: [] };
-    }
-
-    private _getRefRangeMutationsByMoveRows(params: IMoveRowsCommandParams, unitId: string, subUnitId: string) {
-        const toRange = params.toRange;
-        const moveToStartRow = toRange.startRow;
-        const moveLength = toRange.endRow - toRange.startRow + 1;
-
-        const permissionRangeLapRules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-            return rule.ranges.some((range) => {
-                return !this._coversAllRows(range) && moveToStartRow > range.startRow && moveToStartRow <= range.endRow;
-            });
-        });
-
-        if (permissionRangeLapRules.length) {
-            const redoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            const undoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            permissionRangeLapRules.forEach((rule) => {
-                const cloneRule = Tools.deepClone(rule);
-                const fromRange = params.fromRange;
-                const moveFromStartRow = fromRange.startRow;
-                let hasLap = false;
-                cloneRule.ranges.forEach((range) => {
-                    if (!this._coversAllRows(range) && moveToStartRow > range.startRow && moveToStartRow <= range.endRow) {
-                        if (moveFromStartRow < range.startRow) {
-                            range.startRow = range.startRow - moveLength;
-                            range.endRow = range.endRow - moveLength;
-                        }
-                        range.endRow += moveLength;
-                        hasLap = true;
-                    }
-                });
-                if (hasLap) {
-                    redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule: cloneRule, ruleId: rule.id } });
-                    undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
-                }
-            });
-
-            return { redos: redoMutations, undos: undoMutations };
-        }
-
-        return { undos: [], redos: [] };
-    }
-
-    private _getRefRangeMutationsByMoveCols(params: IMoveColsCommandParams, unitId: string, subUnitId: string) {
-        const toRange = params.toRange;
-        const moveToStartCol = toRange.startColumn;
-        const moveLength = toRange.endColumn - toRange.startColumn + 1;
-
-        const permissionRangeLapRules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-            return rule.ranges.some((range) => {
-                return !this._coversAllColumns(range) && moveToStartCol > range.startColumn && moveToStartCol <= range.endColumn;
-            });
-        });
-
-        if (permissionRangeLapRules.length) {
-            const redoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            const undoMutations: { id: string; params: ISetRangeProtectionMutationParams }[] = [];
-            permissionRangeLapRules.forEach((rule) => {
-                const cloneRule = Tools.deepClone(rule);
-                const fromRange = params.fromRange;
-                const moveFromStartCol = fromRange.startColumn;
-                let hasLap = false;
-                cloneRule.ranges.forEach((range) => {
-                    if (!this._coversAllColumns(range) && moveToStartCol > range.startColumn && moveToStartCol <= range.endColumn) {
-                        if (moveFromStartCol < range.startColumn) {
-                            range.startColumn = range.startColumn - moveLength;
-                            range.endColumn = range.endColumn - moveLength;
-                        }
-                        range.endColumn += moveLength;
-                        hasLap = true;
-                    }
-                });
-                if (hasLap) {
-                    redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule: cloneRule, ruleId: rule.id } });
-                    undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
-                }
-            });
-
-            return { redos: redoMutations, undos: undoMutations };
-        }
-
-        return { undos: [], redos: [] };
     }
 
     private _correctPermissionRange() {
         this.disposeWithMe(this._commandService.onCommandExecuted((command: ICommandInfo) => {
             if (mutationIdArrByMove.includes(command.id)) {
                 if (!command.params) return;
-                const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-                if (!workbook) return;
-                const worksheet = workbook.getSheetBySheetId((command.params as IMoveRowsMutationParams).subUnitId);
-                if (!worksheet) return;
-                const { sourceRange, targetRange } = command.params as IMoveRowsOrColsMutationParams;
-                const isRowMove = sourceRange.startColumn === targetRange.startColumn && sourceRange.endColumn === targetRange.endColumn;
-                const moveLength = isRowMove
-                    ? sourceRange.endRow - sourceRange.startRow + 1
-                    : sourceRange.endColumn - sourceRange.startColumn + 1;
-                const sourceStart = isRowMove ? sourceRange.startRow : sourceRange.startColumn;
-                const targetStart = isRowMove ? targetRange.startRow : targetRange.startColumn;
-                const permissionListRule = this._selectionProtectionRuleModel.getSubunitRuleList(workbook.getUnitId(), worksheet.getSheetId());
-
-                permissionListRule.forEach((rule) => {
-                    const ranges = rule.ranges;
-                    ranges.forEach((range) => {
-                        // moving cells along an axis a whole range already covers keeps it unchanged
-                        if ((isRowMove && this._coversAllRows(range)) || (!isRowMove && this._coversAllColumns(range))) {
-                            return;
-                        }
-
-                        let { startRow, endRow, startColumn, endColumn } = range;
-
-                        if (!Rectangle.intersects(range, sourceRange)) {
-                            if (isRowMove) {
-                                if (sourceStart < startRow && targetStart > endRow) {
-                                    startRow -= moveLength;
-                                    endRow -= moveLength;
-                                } else if (sourceStart > endRow && targetStart <= startRow) {
-                                    startRow += moveLength;
-                                    endRow += moveLength;
-                                }
-                            } else {
-                                if (sourceStart < startColumn && targetStart > endColumn) {
-                                    startColumn -= moveLength;
-                                    endColumn -= moveLength;
-                                } else if (sourceStart > endColumn && targetStart <= startColumn) {
-                                    startColumn += moveLength;
-                                    endColumn += moveLength;
-                                }
-                            }
-                        }
-
-                        if (this._checkIsRightRange({ startRow, endRow, startColumn, endColumn })) {
-                            range.startColumn = startColumn;
-                            range.endColumn = endColumn;
-                            range.startRow = startRow;
-                            range.endRow = endRow;
-                        }
-                    });
-                });
-
-                this.disposableCollection.dispose();
-                const { unitId, subUnitId } = command.params as IMoveRowsMutationParams;
-                const handler = (config: EffectRefRangeParams) => {
-                    return this.refRangeHandle(config, unitId, subUnitId);
-                };
-
-                const permissionRanges = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).reduce((p, c) => {
-                    return [...p, ...c.ranges];
-                }, [] as IRange[]);
-
-                permissionRanges.forEach((range) => {
-                    this.disposableCollection.add(this._refRangeService.registerRefRange(range, handler, unitId, subUnitId));
-                });
-
+                this._shiftRangesOnMove(command.params as IMoveRowsMutationParams, command.id === MoveRowsMutation.id);
                 this._selectionProtectionRenderModel.clear();
+                return;
             }
 
-            // 2. InsertRowsOrCols / RemoveRowsOrCols Mutations
             if (mutationIdByRowCol.includes(command.id)) {
                 const workbook = this._univerInstanceService.getUnit<Workbook>((command.params as IInsertColMutationParams).unitId, UniverInstanceType.UNIVER_SHEET);
                 if (!workbook) return;
@@ -532,20 +359,6 @@ export class RangeProtectionRefRangeService extends Disposable {
                     });
                 });
 
-                this.disposableCollection.dispose();
-                const { unitId, subUnitId } = command.params as IMoveRowsMutationParams;
-                const handler = (config: EffectRefRangeParams) => {
-                    return this.refRangeHandle(config, unitId, subUnitId);
-                };
-
-                const permissionRanges = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).reduce((p, c) => {
-                    return [...p, ...c.ranges];
-                }, [] as IRange[]);
-
-                permissionRanges.forEach((range) => {
-                    this.disposableCollection.add(this._refRangeService.registerRefRange(range, handler, unitId, subUnitId));
-                });
-
                 this._selectionProtectionRenderModel.clear();
             }
         }));
@@ -601,13 +414,14 @@ export class RangeProtectionRefRangeService extends Disposable {
         this.disposeWithMe(this._commandService.onCommandExecuted((command: ICommandInfo) => {
             if (mutationIdByRowCol.includes(command.id) || mutationIdArrByMove.includes(command.id)) {
                 const { unitId, subUnitId } = command.params as IMoveRowsMutationParams;
+                this._registerRanges(unitId, subUnitId);
                 this._rangeProtectionCache.reBuildCache(unitId, subUnitId);
             }
         }));
     }
 
     private _initRemoveSheet() {
-        this._sheetInterceptorService.interceptCommand(
+        this.disposeWithMe(this._sheetInterceptorService.interceptCommand(
             {
                 getMutations: (commandInfo) => {
                     const undos: IMutationInfo[] = [];
@@ -615,18 +429,14 @@ export class RangeProtectionRefRangeService extends Disposable {
                     const preRedos: IMutationInfo[] = [];
                     const preUndos: IMutationInfo[] = [];
                     if (commandInfo.id === RemoveSheetCommand.id) {
-                        const params = commandInfo.params as { unitId: string; subUnitId: string };
-                        const deleteRuleIds: string[] = [];
-                        const addRuleArr: IRangeProtectionRule[] = [];
-                        this._rangeProtectionRuleModel.getSubunitRuleList(params.unitId, params.subUnitId).forEach((rule) => {
-                            // preRedos.push({ id: DeleteRangeProtectionMutation.id, params: { unitId: params.unitId, subUnitId: params.subUnitId, ruleIds: [rule.id] } });
-                            // undos.push({ id: AddRangeProtectionMutation.id, params: { unitId: params.unitId, subUnitId: params.subUnitId, name: '', rules: [rule] } });
-                            deleteRuleIds.push(rule.id);
-                            addRuleArr.push(rule);
-                        });
-                        if (deleteRuleIds.length && addRuleArr.length) {
-                            preRedos.push({ id: DeleteRangeProtectionMutation.id, params: { unitId: params.unitId, subUnitId: params.subUnitId, ruleIds: deleteRuleIds } });
-                            undos.push({ id: AddRangeProtectionMutation.id, params: { unitId: params.unitId, subUnitId: params.subUnitId, name: '', rules: addRuleArr } });
+                        const { unitId, subUnitId } = commandInfo.params as { unitId: string; subUnitId: string };
+                        const rules = this._selectionProtectionRuleModel.getSubunitRuleList(unitId, subUnitId);
+                        if (rules.length) {
+                            const ruleIds = rules.map((rule) => rule.id);
+                            preRedos.push({ id: DeleteRangeProtectionMutation.id, params: { unitId, subUnitId, ruleIds } });
+                            undos.push({ id: AddRangeProtectionMutation.id, params: { unitId, subUnitId, name: '', rules } });
+                            const pointUndo = this._getWorksheetPointUndo(unitId, subUnitId, ruleIds.length);
+                            if (pointUndo) undos.push(pointUndo);
                         }
                     }
                     return {
@@ -637,6 +447,6 @@ export class RangeProtectionRefRangeService extends Disposable {
                     };
                 },
             }
-        );
+        ));
     }
 }

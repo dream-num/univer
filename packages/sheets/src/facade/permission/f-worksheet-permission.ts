@@ -14,12 +14,37 @@
  * limitations under the License.
  */
 
-import type { ICollaborator } from '@univerjs/protocol';
+import type { UnitAction } from '@univerjs/protocol';
 import type {
-    IAddRangeProtectionMutationParams,
-    IAddWorksheetProtectionParams,
-    IDeleteWorksheetProtectionParams,
+    IAddRangeProtectionBatchParams,
+    IAddWorksheetProtectionConfigParams,
     IRangeProtectionRule,
+} from '@univerjs/sheets';
+import {
+    cellToRange,
+    IAuthzIoService,
+    ICommandService,
+    Inject,
+    Injector,
+    IPermissionService,
+    Rectangle,
+} from '@univerjs/core';
+import { FBase } from '@univerjs/core/facade';
+import {
+    AddRangeProtectionCommand,
+    AddWorksheetProtectionCommand,
+    defaultWorksheetPermissionPoint,
+    DeleteRangeProtectionCommand,
+    DeleteWorksheetProtectionCommand,
+    EditStateEnum,
+    RangeProtectionPermissionEditPoint,
+    RangeProtectionPermissionViewPoint,
+    RangeProtectionRuleModel,
+    SetWorksheetPermissionPointsCommand,
+    SheetPermissionInitController,
+    ViewStateEnum,
+    WorkbookCreateProtectPermission,
+    WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
 import type { FRange } from '../f-range';
 import type { FWorksheet } from '../f-worksheet';
@@ -30,43 +55,10 @@ import type {
     WorksheetMode,
     WorksheetPermissionSnapshot,
 } from './permission-types';
-import {
-    cellToRange,
-    generateRandomId,
-    IAuthzIoService,
-    ICommandService,
-    Inject,
-    Injector,
-    IPermissionService,
-    Rectangle,
-} from '@univerjs/core';
-import { FBase } from '@univerjs/core/facade';
-import { UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
-import {
-    AddRangeProtectionMutation,
-    AddWorksheetProtectionMutation,
-    DeleteRangeProtectionMutation,
-    DeleteWorksheetProtectionMutation,
-    EditStateEnum,
-    getAllWorksheetPermissionPoint,
-    getAllWorksheetPermissionPointByPointPanel,
-    RangeProtectionPermissionEditPoint,
-    RangeProtectionPermissionViewPoint,
-    RangeProtectionRuleModel,
-    ViewStateEnum,
-    WorksheetProtectionPointModel,
-    WorksheetProtectionRuleModel,
-} from '@univerjs/sheets';
-import { FRangeProtectionRule } from './f-range-protection-rule';
+import { FRangeProtectionRule, getProtectionRanges } from './f-range-protection-rule';
 import { WORKSHEET_PERMISSION_POINT_MAP } from './permission-point-map';
 import { WorksheetPermissionPoint } from './permission-types';
-import {
-    determineEditState,
-    determineScope,
-    determineViewState,
-    getListRangeProtectionRules,
-    handleWorksheetRangePermissionIsEmpty,
-} from './util';
+import { determineEditState, determineViewState, getListRangeProtectionRules } from './util';
 
 /**
  * Implementation class for WorksheetPermission
@@ -85,8 +77,8 @@ export class FWorksheetPermission extends FBase {
         @IAuthzIoService private readonly _authzIoService: IAuthzIoService,
         @ICommandService private readonly _commandService: ICommandService,
         @Inject(RangeProtectionRuleModel) private readonly _rangeProtectionRuleModel: RangeProtectionRuleModel,
-        @Inject(WorksheetProtectionPointModel) private readonly _worksheetProtectionPointModel: WorksheetProtectionPointModel,
-        @Inject(WorksheetProtectionRuleModel) private readonly _worksheetProtectionRuleModel: WorksheetProtectionRuleModel
+        @Inject(WorksheetProtectionRuleModel) private readonly _worksheetProtectionRuleModel: WorksheetProtectionRuleModel,
+        @Inject(SheetPermissionInitController) private readonly _permissionInit: SheetPermissionInitController
     ) {
         super();
 
@@ -141,71 +133,26 @@ export class FWorksheetPermission extends FBase {
             throw new Error('Worksheet is already protected. Call unprotect() first.');
         }
 
-        const editState = determineEditState(options?.allowedUsers);
-        const viewState = determineViewState(options?.allowViewByOthers);
-        const scope = determineScope(editState, viewState);
-
-        // Fetch existing collaborators if allowedUsers is provided
-        const collaborators: ICollaborator[] = [];
-        if (editState === EditStateEnum.DesignedUserCanEdit) {
-            const existingCollaborators = await this._authzIoService.listCollaborators({
-                objectID: this._unitId,
-                unitID: this._unitId,
-            });
-
-            options!.allowedUsers!.forEach((userId) => {
-                const existingCollaborator = existingCollaborators.find((c) => c.subject?.userID === userId || c.id === userId);
-                if (!existingCollaborator) {
-                    console.error(`User ${userId} not found in existing collaborators`);
-                    return;
-                }
-
-                collaborators.push({
-                    id: existingCollaborator.id,
-                    role: UnitRole.Editor,
-                    subject: existingCollaborator.subject,
-                });
-            });
-        }
-
-        const permissionId = await this._authzIoService.create({
-            objectType: UnitObject.Worksheet,
-            worksheetObject: {
-                collaborators,
-                unitID: this._unitId,
-                strategies: [
-                    { role: UnitRole.Editor, action: UnitAction.Edit },
-                    { role: UnitRole.Reader, action: UnitAction.View },
-                ],
-                name: options?.name || '',
-                scope,
-            },
-        });
-
-        const result = this._commandService.syncExecuteCommand<IAddWorksheetProtectionParams>(AddWorksheetProtectionMutation.id, {
-            unitId: this._unitId,
-            subUnitId: this._subUnitId,
-            rule: {
-                permissionId,
-                description: options?.name,
-                unitType: UnitObject.Worksheet,
+        const permissionId = await this._commandService.executeCommand<IAddWorksheetProtectionConfigParams, string | false>(
+            AddWorksheetProtectionCommand.id,
+            {
                 unitId: this._unitId,
                 subUnitId: this._subUnitId,
-                viewState,
-                editState,
-            },
-        });
-
-        if (!result) {
-            throw new Error('Failed to create worksheet protection');
-        }
-
+                config: {
+                    name: options?.name,
+                    editState: determineEditState(options?.allowedUsers),
+                    viewState: determineViewState(options?.allowViewByOthers),
+                    allowedUsers: options?.allowedUsers,
+                },
+            }
+        );
+        if (!permissionId) throw new Error('Failed to create worksheet protection');
         return permissionId;
     }
 
     /**
      * Remove worksheet protection.
-     * This deletes the protection rule and resets all permission points to allowed.
+     * Worksheet permission settings remain active while a protected range exists.
      * @returns {Promise<boolean>} A promise resolving to whether protection was removed; also resolves to `true` if already unprotected.
      * @example
      * ```ts
@@ -216,27 +163,23 @@ export class FWorksheetPermission extends FBase {
      * ```
      */
     async unprotect(): Promise<boolean> {
-        if (!this.isProtected()) {
+        const rule = this._worksheetProtectionRuleModel.getRule(this._unitId, this._subUnitId);
+        if (!rule) {
             return true; // Already unprotected
         }
 
-        const result = this._commandService.syncExecuteCommand<IDeleteWorksheetProtectionParams>(DeleteWorksheetProtectionMutation.id, {
+        const pending = this._permissionInit.getPendingProtectionRead([rule]);
+        if (pending && !await pending) return false;
+        return this._commandService.syncExecuteCommand(DeleteWorksheetProtectionCommand.id, {
             unitId: this._unitId,
             subUnitId: this._subUnitId,
+            rule,
         });
-
-        [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
-            const instance = new F(this._unitId, this._subUnitId);
-            this._permissionService.updatePermissionPoint(instance.id, true);
-        });
-        this._worksheetProtectionPointModel.deleteRule(this._unitId, this._subUnitId);
-
-        return result;
     }
 
     /**
      * Set permission mode for the worksheet.
-     * Automatically creates worksheet protection if not already protected.
+     * Requires worksheet protection.
      * @param {WorksheetMode} mode The permission mode to set ('editable' | 'readOnly' | 'filterOnly' | 'commentOnly').
      * @returns {Promise<void>} A promise that resolves when the mode is set.
      * @example
@@ -248,13 +191,7 @@ export class FWorksheetPermission extends FBase {
      * ```
      */
     async setMode(mode: WorksheetMode): Promise<void> {
-        // Ensure worksheet protection exists before setting permission points
-
-        const pointsToSet = this._getModePermissions(mode);
-
-        await Promise.all(
-            Object.entries(pointsToSet).map(([point, value]) => this.setPoint(point as WorksheetPermissionPoint, value))
-        );
+        await this._setPoints(this._getModePermissions(mode));
     }
 
     /**
@@ -322,7 +259,7 @@ export class FWorksheetPermission extends FBase {
 
     /**
      * Set a specific permission point for the worksheet.
-     * Automatically creates worksheet protection if not already protected.
+     * Requires worksheet protection.
      * @param {WorksheetPermissionPoint} point The permission point to set.
      * @param {boolean} value The value to set (true = allowed, false = denied).
      * @returns {Promise<void>} A promise that resolves when the point is set.
@@ -336,42 +273,41 @@ export class FWorksheetPermission extends FBase {
      * ```
      */
     async setPoint(point: WorksheetPermissionPoint, value: boolean): Promise<void> {
-        const PermissionPointClass = WORKSHEET_PERMISSION_POINT_MAP[point];
-        if (!PermissionPointClass) {
-            throw new Error(`Unknown worksheet permission point: ${point}`);
+        await this._setPoints({ [point]: value });
+    }
+
+    private async _setPoints(points: Partial<WorksheetPermissionSnapshot>): Promise<void> {
+        const unitId = this._unitId;
+        const subUnitId = this._subUnitId;
+        const rule = this._worksheetProtectionRuleModel.getRule(unitId, subUnitId);
+        if (!rule) {
+            throw new Error('Cannot set permission points because worksheet protection does not exist. Call protect() first.');
         }
 
-        // Set worksheet permission points require worksheet protection to exist first
-        const worksheetProtectionRule = this._worksheetProtectionRuleModel.getRule(this._unitId, this._subUnitId);
-        if (!worksheetProtectionRule) {
-            throw new Error(`Cannot set ${point} permission point because worksheet protection does not exist. Call protect() first.`);
+        const panelChanges: Array<{ action: UnitAction; allowed: boolean }> = [];
+        const worksheetChanges: Array<{ action: UnitAction; allowed: boolean }> = [];
+        for (const [key, value] of Object.entries(points)) {
+            if (typeof value !== 'boolean') continue;
+            const Point = WORKSHEET_PERMISSION_POINT_MAP[key as WorksheetPermissionPoint];
+            if (!Point) throw new Error(`Unknown worksheet permission point: ${key}`);
+            const action = new Point(unitId, subUnitId).subType;
+            const changes = defaultWorksheetPermissionPoint.includes(action) ? panelChanges : worksheetChanges;
+            changes.push({ action, allowed: value });
         }
 
-        const instance = new PermissionPointClass(this._unitId, this._subUnitId);
-        const permissionPoint = this._permissionService.getPermissionPoint(instance.id);
-        if (permissionPoint && permissionPoint.value === value) {
-            return; // Value unchanged, no update needed
+        // The effective value can be a temporary denial while the protection is loading.
+        for (const changes of [panelChanges, worksheetChanges]) {
+            if (!changes.length) continue;
+            if (this._worksheetProtectionRuleModel.getRule(unitId, subUnitId) !== rule) {
+                throw new Error('Worksheet protection changed while setting permission points');
+            }
+            const saved = await this._commandService.executeCommand(SetWorksheetPermissionPointsCommand.id, {
+                unitId,
+                subUnitId,
+                changes,
+            });
+            if (!saved) throw new Error('Failed to set worksheet permission points');
         }
-
-        if (!permissionPoint) {
-            this._permissionService.addPermissionPoint(instance);
-        }
-
-        await this._authzIoService.update({
-            objectType: UnitObject.Worksheet,
-            objectID: worksheetProtectionRule.permissionId,
-            unitID: this._unitId,
-            share: undefined,
-            name: worksheetProtectionRule.description || '',
-            strategies: [{
-                action: instance.subType,
-                role: value ? UnitRole.Editor : UnitRole.Owner,
-            }],
-            scope: undefined,
-            collaborators: undefined,
-        });
-
-        this._permissionService.updatePermissionPoint(instance.id, value);
     }
 
     /**
@@ -568,28 +504,59 @@ export class FWorksheetPermission extends FBase {
      * ```
      */
     async applyConfig(config: IWorksheetPermissionConfig): Promise<void> {
-        // Apply mode
-        if (config.mode) {
-            await this.setMode(config.mode);
-        }
-
-        // Apply permission point configuration
+        const points: Partial<WorksheetPermissionSnapshot> = config.mode ? this._getModePermissions(config.mode) : {};
         if (config.points) {
             for (const [point, value] of Object.entries(config.points)) {
                 if (typeof value === 'boolean') {
-                    await this.setPoint(point as WorksheetPermissionPoint, value);
+                    points[point as WorksheetPermissionPoint] = value;
                 }
             }
         }
-
-        // Batch create range protection
-        if (config.rangeProtections && config.rangeProtections.length > 0) {
-            const protectionConfigs = config.rangeProtections.map((protection: { rangeRefs: string[]; options?: IRangeProtectionOptions }) => ({
-                ranges: protection.rangeRefs.map((rangeRef: string) => this._worksheet.getRange(rangeRef)),
-                options: protection.options,
-            }));
-            await this.protectRanges(protectionConfigs);
+        // Validate qualified references before changing any worksheet points.
+        const configs = config.rangeProtections?.map(({ rangeRefs, options }) => ({
+            ranges: rangeRefs.map((ref) => this._worksheet.getRange(ref)),
+            options,
+        }));
+        const rules = configs?.length ? this._prepareRangeRules(configs) : undefined;
+        if (rules) {
+            const create = new WorkbookCreateProtectPermission(this._unitId);
+            if (this._permissionService.getPermissionPoint(create.id)?.value === false) {
+                throw new Error('Failed to create range protection rules');
+            }
         }
+        if (Object.keys(points).length) await this._setPoints(points);
+        if (rules) await this._createRangeRules(rules);
+    }
+
+    private _prepareRangeRules(
+        configs: Array<{ ranges: FRange[]; options?: IRangeProtectionOptions }>
+    ): IAddRangeProtectionBatchParams['rules'] {
+        const rules = configs.map(({ ranges, options }) => ({
+            ranges: getProtectionRanges(ranges, this._unitId, this._subUnitId),
+            name: options?.name,
+            editState: determineEditState(options?.allowedUsers),
+            viewState: determineViewState(options?.allowViewByOthers),
+            allowedUsers: options?.allowedUsers,
+        }));
+        const conflict = this._rangeProtectionRuleModel.findConflictingRule(this._unitId, this._subUnitId, rules);
+        if (conflict !== -1) {
+            const refs = configs[conflict].ranges.map((range) => range.getA1Notation()).join(', ');
+            throw new Error(`The specified ranges overlap with existing protected ranges: ${refs}`);
+        }
+        return rules;
+    }
+
+    private async _createRangeRules(rules: IAddRangeProtectionBatchParams['rules']): Promise<IRangeProtectionRule[]> {
+        const created = await this._commandService.executeCommand<IAddRangeProtectionBatchParams, IRangeProtectionRule[] | false>(
+            AddRangeProtectionCommand.id,
+            {
+                unitId: this._unitId,
+                subUnitId: this._subUnitId,
+                rules,
+            }
+        );
+        if (!created) throw new Error('Failed to create range protection rules');
+        return created;
     }
 
     /**
@@ -624,110 +591,16 @@ export class FWorksheetPermission extends FBase {
             throw new Error('Configs cannot be empty');
         }
 
-        const rules = this._rangeProtectionRuleModel.getSubunitRuleList(this._unitId, this._subUnitId);
-
-        // Fetch existing collaborators once if any config has allowedUsers
-        let existingCollaborators: ICollaborator[] = [];
-        let fetchCollaborators = false;
-
-        const addRules: IRangeProtectionRule[] = [];
-
-        for (let i = 0; i < configs.length; i++) {
-            const { ranges, options } = configs[i];
-
-            if (
-                ranges.some((range) =>
-                    rules.some((rule) =>
-                        rule.ranges.some((ruleRange) => Rectangle.intersects(ruleRange, range.getRange()))
-                    )
-                )
-            ) {
-                throw new Error(`The specified ranges overlap with existing protected ranges: ${ranges.map((r) => r.getA1Notation()).join(', ')}`);
-            }
-
-            const editState = determineEditState(options?.allowedUsers);
-            const viewState = determineViewState(options?.allowViewByOthers);
-            const scope = determineScope(editState, viewState);
-
-            const collaborators: ICollaborator[] = [];
-            if (editState === EditStateEnum.DesignedUserCanEdit) {
-                if (!fetchCollaborators) {
-                    existingCollaborators = await this._authzIoService.listCollaborators({
-                        objectID: this._unitId,
-                        unitID: this._unitId,
-                    });
-                    fetchCollaborators = true;
-                }
-
-                options!.allowedUsers!.forEach((userId) => {
-                    const existingCollaborator = existingCollaborators.find((c) => c.subject?.userID === userId || c.id === userId);
-                    if (!existingCollaborator) {
-                        console.error(`User ${userId} not found in existing collaborators`);
-                        return;
-                    }
-
-                    collaborators.push({
-                        id: existingCollaborator.id,
-                        role: UnitRole.Editor,
-                        subject: existingCollaborator.subject,
-                    });
-                });
-            }
-
-            // Create permission ID with collaborators support
-            const permissionId = await this._authzIoService.create({
-                objectType: UnitObject.SelectRange,
-                selectRangeObject: {
-                    collaborators,
-                    unitID: this._unitId,
-                    name: options?.name || '',
-                    scope,
-                },
-            });
-            const ruleId = `ruleId_${generateRandomId(6)}`;
-
-            addRules.push({
-                ranges: ranges.map((r) => r.getRange()),
-                permissionId,
-                id: ruleId,
-                description: options?.name,
-                unitType: UnitObject.SelectRange,
-                unitId: this._unitId,
-                subUnitId: this._subUnitId,
-                viewState,
-                editState,
-            });
-        }
-
-        const result = this._commandService.syncExecuteCommand<IAddRangeProtectionMutationParams>(AddRangeProtectionMutation.id, {
-            unitId: this._unitId,
-            subUnitId: this._subUnitId,
-            rules: addRules,
-        });
-
-        if (!result) {
-            throw new Error('Failed to create range protection rules');
-        }
-
-        const rangeProtectionRules = addRules.map((item, i) => {
-            const rule = this._injector.createInstance(
-                FRangeProtectionRule,
-                this._unitId,
-                this._subUnitId,
-                item.id,
-                item.permissionId,
-                configs[i].ranges,
-                configs[i].options || {}
-            );
-
-            // Set permission points based on options (for local runtime control)
-            // rule.setPoint(RangePermissionPoint.Edit, configs[i].options?.allowEdit ?? false);
-            // rule.setPoint(RangePermissionPoint.View, configs[i].options?.allowViewByOthers ?? true);
-
-            return rule;
-        });
-
-        return rangeProtectionRules;
+        const created = await this._createRangeRules(this._prepareRangeRules(configs));
+        return created.map((rule, i) => this._injector.createInstance(
+            FRangeProtectionRule,
+            this._unitId,
+            this._subUnitId,
+            rule.id,
+            rule.permissionId,
+            this._worksheet,
+            configs[i].options ?? {}
+        ));
     }
 
     /**
@@ -753,17 +626,19 @@ export class FWorksheetPermission extends FBase {
             return true;
         }
 
-        const result = await this._commandService.executeCommand(DeleteRangeProtectionMutation.id, {
+        const rules: IRangeProtectionRule[] = [];
+        for (const id of ruleIds) {
+            const rule = this._rangeProtectionRuleModel.getRule(this._unitId, this._subUnitId, id);
+            if (!rule) return false;
+            rules.push(rule);
+        }
+        const pending = this._permissionInit.getPendingProtectionRead(rules);
+        if (pending && !await pending) return false;
+        return this._commandService.syncExecuteCommand(DeleteRangeProtectionCommand.id, {
             unitId: this._unitId,
             subUnitId: this._subUnitId,
-            ruleIds,
+            ruleIds: rules.map((rule) => rule.id),
         });
-
-        if (result) {
-            handleWorksheetRangePermissionIsEmpty(this._injector, this._unitId, this._subUnitId);
-        }
-
-        return result;
     }
 
     /**
@@ -823,7 +698,6 @@ export class FWorksheetPermission extends FBase {
             return;
         }
 
-        const ranges = rule.ranges.map((range) => this._worksheet.getRange(range));
         const options: IRangeProtectionOptions = {
             name: rule.description || '',
             allowViewByOthers: rule.viewState !== ViewStateEnum.NoOneElseCanView,
@@ -850,7 +724,7 @@ export class FWorksheetPermission extends FBase {
             this._subUnitId,
             rule.id,
             rule.permissionId,
-            ranges,
+            this._worksheet,
             options
         );
     }

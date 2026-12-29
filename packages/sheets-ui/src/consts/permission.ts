@@ -41,21 +41,3 @@ export const subUnitPermissionTypeMap: Partial<Record<UnitAction, string>> = {
     [UnitAction.PivotTable]: 'PivotTable',
     [UnitAction.EditExtraObject]: 'EditExtraObject',
 };
-
-export const defaultWorksheetUnitActionList: UnitAction[] = [
-    UnitAction.Copy,
-    UnitAction.SetCellStyle,
-    UnitAction.SetCellValue,
-    UnitAction.SetRowStyle,
-    UnitAction.SetColumnStyle,
-    UnitAction.InsertRow,
-    UnitAction.InsertColumn,
-    UnitAction.InsertHyperlink,
-    UnitAction.DeleteRow,
-    UnitAction.DeleteColumn,
-    UnitAction.Sort,
-    UnitAction.Filter,
-    UnitAction.PivotTable,
-    UnitAction.EditExtraObject,
-    UnitAction.View,
-];

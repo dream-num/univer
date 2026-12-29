@@ -43,6 +43,7 @@ import {
     MAX_ROW_COUNT,
     moveRangeByOffset,
     ObjectMatrix,
+    PermissionStatus,
     Range,
     RANGE_TYPE,
     Rectangle,
@@ -73,7 +74,7 @@ import type { IClearSelectionFormatCommandParams } from '../../commands/commands
 import type { ICopySheetCommandParams } from '../../commands/commands/copy-worksheet.command';
 import type { IDeleteRangeMoveLeftCommandParams } from '../../commands/commands/delete-range-move-left.command';
 import type { IDeleteRangeMoveUpCommandParams } from '../../commands/commands/delete-range-move-up.command';
-import type { IDeleteRangeProtectionCommandParams } from '../../commands/commands/delete-range-protection.command';
+import type { DeleteRangeProtectionParams } from '../../commands/commands/delete-range-protection.command';
 import type { IDeleteWorksheetProtectionParams } from '../../commands/commands/delete-worksheet-protection.command';
 import type { IInsertRangeMoveDownCommandParams } from '../../commands/commands/insert-range-move-down.command';
 import type { IInsertRangeMoveRightCommandParams } from '../../commands/commands/insert-range-move-right.command';
@@ -97,6 +98,7 @@ import type { ICancelFrozenCommandParams, ISetFrozenCommandParams } from '../../
 import type { ISetGridlinesColorCommandParams } from '../../commands/commands/set-gridlines-color.command';
 import type { ISetProtectionParams } from '../../commands/commands/set-protection.command';
 import type { ISetRangeCustomMetadataCommandParams } from '../../commands/commands/set-range-custom-metadata.command';
+import type { ISetRangePermissionPointParams } from '../../commands/commands/set-range-permission-point.command';
 import type { ISetRangeValuesCommandParams } from '../../commands/commands/set-range-values.command';
 import type {
     ISetRowHiddenCommandParams,
@@ -135,7 +137,10 @@ import { ClearSelectionFormatCommand } from '../../commands/commands/clear-selec
 import { CopySheetCommand } from '../../commands/commands/copy-worksheet.command';
 import { DeleteRangeMoveLeftCommand } from '../../commands/commands/delete-range-move-left.command';
 import { DeleteRangeMoveUpCommand } from '../../commands/commands/delete-range-move-up.command';
-import { DeleteRangeProtectionCommand } from '../../commands/commands/delete-range-protection.command';
+import {
+    DeleteRangeProtectionCommand,
+    getRangeRulesToDelete,
+} from '../../commands/commands/delete-range-protection.command';
 import { DeleteWorksheetProtectionCommand } from '../../commands/commands/delete-worksheet-protection.command';
 import { InsertDefinedNameCommand } from '../../commands/commands/insert-defined-name.command';
 import { InsertRangeMoveDownCommand } from '../../commands/commands/insert-range-move-down.command';
@@ -160,6 +165,7 @@ import { CancelFrozenCommand, SetFrozenCommand } from '../../commands/commands/s
 import { SetGridlinesColorCommand } from '../../commands/commands/set-gridlines-color.command';
 import { SetProtectionCommand } from '../../commands/commands/set-protection.command';
 import { SetRangeCustomMetadataCommand } from '../../commands/commands/set-range-custom-metadata.command';
+import { SetRangePermissionPointCommand } from '../../commands/commands/set-range-permission-point.command';
 import { SetRangeValuesCommand } from '../../commands/commands/set-range-values.command';
 import {
     SetRowHiddenCommand,
@@ -207,6 +213,9 @@ import { WorkbookEditablePermission } from '../../services/permission/permission
 import { WorkbookHideSheetPermission } from '../../services/permission/permission-point/workbook/hide-sheet';
 import { WorkbookInsertColumnPermission } from '../../services/permission/permission-point/workbook/insert-column';
 import { WorkbookInsertRowPermission } from '../../services/permission/permission-point/workbook/insert-row';
+import {
+    WorkbookManageCollaboratorPermission,
+} from '../../services/permission/permission-point/workbook/manage-collaborator';
 import { WorkbookMoveSheetPermission } from '../../services/permission/permission-point/workbook/move-sheet';
 import { WorkbookRenameSheetPermission } from '../../services/permission/permission-point/workbook/rename-sheet';
 import { WorksheetDeleteColumnPermission } from '../../services/permission/permission-point/worksheet/delete-column';
@@ -852,21 +861,28 @@ export class SheetPermissionCheckController extends Disposable {
 
             // worksheet and range protection
             case AddWorksheetProtectionCommand.id:
-                params = commandInfo.params as IAddWorksheetProtectionParams | undefined;
-
-                permission = params
-                    ? this.permissionCheckByPoints([new WorkbookCreateProtectPermission(params.unitId)])
-                    : false;
+            case AddRangeProtectionCommand.id: {
+                const target = commandInfo.params as IAddRangeProtectionCommandParams | Pick<IAddWorksheetProtectionParams, 'unitId'> | undefined;
+                const unitId = target && ('unitId' in target ? target.unitId : target.rule?.unitId);
+                permission = !!unitId && this.permissionCheckByPoints([new WorkbookCreateProtectPermission(unitId)]);
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.manageProtectionErr');
                 break;
-            case AddRangeProtectionCommand.id:
-                params = commandInfo.params as IAddRangeProtectionCommandParams | undefined;
-
-                permission = params?.rule
-                    ? this.permissionCheckByPoints([new WorkbookCreateProtectPermission(params.rule.unitId)])
-                    : false;
+            }
+            case SetRangePermissionPointCommand.id: {
+                const target = commandInfo.params as ISetRangePermissionPointParams | undefined;
+                const rule = target && this._rangeProtectionRuleModel.getRule(target.unitId, target.subUnitId, target.ruleId);
+                const manage = target && rule && new RangeProtectionPermissionManageCollaPoint(
+                    target.unitId,
+                    target.subUnitId,
+                    rule.permissionId
+                );
+                const point = manage && this._permissionService.getPermissionPoint(manage.id);
+                // The command must obtain an explicit grant for a point that is still loading.
+                permission = !!point && rule?.permissionId === target?.permissionId
+                    && (point.status !== PermissionStatus.DONE || point.value === true);
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.manageProtectionErr');
                 break;
+            }
             case SetProtectionCommand.id:
                 params = commandInfo.params as ISetProtectionParams | undefined;
 
@@ -881,16 +897,14 @@ export class SheetPermissionCheckController extends Disposable {
                     : false;
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.manageProtectionErr');
                 break;
-            case DeleteRangeProtectionCommand.id:
-                params = commandInfo.params as IDeleteRangeProtectionCommandParams | undefined;
-
-                permission = params?.rule
-                    ? this.permissionCheckByPoints([
-                        new RangeProtectionPermissionDeleteProtectionPoint(params.unitId, params.subUnitId, params.rule.permissionId),
-                    ])
-                    : false;
+            case DeleteRangeProtectionCommand.id: {
+                const targets = commandInfo.params as DeleteRangeProtectionParams | undefined;
+                const rules = targets && getRangeRulesToDelete(this._rangeProtectionRuleModel, targets);
+                permission = !!targets && !!rules && this.permissionCheckByPoints(rules.map((rule) =>
+                    new RangeProtectionPermissionDeleteProtectionPoint(targets.unitId, targets.subUnitId, rule.permissionId)));
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.manageProtectionErr');
                 break;
+            }
 
             // text to number
             case TextToNumberCommand.id:
@@ -1066,11 +1080,16 @@ export class SheetPermissionCheckController extends Disposable {
 
             case SetWorksheetPermissionPointsCommand.id:
                 params = commandInfo.params as ISetWorksheetPermissionPointsCommandParams | undefined;
-                // This command is the creation branch of the worksheet-protection dialog
-                // (`SetWorksheetProtectionMutation` handles updates to an existing rule).
-                permission = params
-                    ? this.permissionCheckByPoints([new WorkbookCreateProtectPermission(params.rule.unitId)])
-                    : false;
+                if (params && 'changes' in params) {
+                    permission = this.permissionCheckByPoints([
+                        new WorkbookCreateProtectPermission(params.unitId),
+                        new WorkbookManageCollaboratorPermission(params.unitId),
+                    ]);
+                } else {
+                    permission = params
+                        ? this.permissionCheckByPoints([new WorkbookCreateProtectPermission(params.rule.unitId)])
+                        : false;
+                }
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.manageProtectionErr');
                 break;
 

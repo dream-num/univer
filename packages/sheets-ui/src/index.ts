@@ -18,6 +18,8 @@ import './global.css';
 
 export { getEditorObject } from './basics/editor/get-editor-object';
 export {
+    checkSheetClipboardPermission,
+    getSheetCopyPermissions,
     SheetCopyCommand,
     SheetCutCommand,
     SheetPasteBesidesBorderCommand,
@@ -182,6 +184,7 @@ export {
     getCurrentExclusiveRangeInterest$,
     getCurrentRangeDisable$,
     getObservableWithExclusiveRange$,
+    getSheetCopyDisabled$,
     getWorkbookPermissionDisable$,
 } from './menu/menu-util';
 export { menuSchema as SheetsUIMenuSchema } from './menu/schema';

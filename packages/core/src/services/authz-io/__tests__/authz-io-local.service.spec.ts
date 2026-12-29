@@ -14,14 +14,17 @@
  * limitations under the License.
  */
 
-import type { Univer } from '../../../univer';
 import { UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { UnitModel, UniverInstanceType } from '../../../common/unit';
+import type { Univer } from '../../../univer';
+import type { AuthzIoLocalService } from '../authz-io-local.service';
 import { createTestBed } from '../../__tests__/create-test-bed';
+import { UnitModel, UniverInstanceType } from '../../../common/unit';
 import { IUniverInstanceService } from '../../instance/instance.service';
 import { IResourceLoaderService } from '../../resource-loader/type';
+import { IResourceManagerService } from '../../resource-manager/type';
+import { createDefaultUser } from '../../user-manager/const';
 import { UserManagerService } from '../../user-manager/user-manager.service';
 import { IAuthzIoService } from '../type';
 
@@ -80,6 +83,163 @@ describe('AuthzIoLocalService', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it('keeps the worksheet policy separate from the current user’s effective permissions', async () => {
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService) as AuthzIoLocalService;
+        const users = injector.get(UserManagerService);
+        const strategies = [
+            { action: UnitAction.Copy, role: UnitRole.Editor },
+            { action: UnitAction.EditExtraObject, role: UnitRole.Owner },
+        ];
+        const objectType = UnitObject.Worksheet;
+        const objectID = await auth.create({
+            objectType,
+            worksheetObject: { unitID: unitId, name: '', collaborators: [], strategies, scope: undefined },
+        });
+        const actions = strategies.map(({ action }) => action);
+        const request = { unitID: unitId, objectID, objectType, actions };
+        for (const role of [UnitRole.Owner, UnitRole.Editor]) {
+            users.setCurrentUser(createDefaultUser(role));
+            const expected = [
+                { action: UnitAction.Copy, allowed: true },
+                { action: UnitAction.EditExtraObject, allowed: role === UnitRole.Owner },
+            ];
+            const [policy] = await auth.list({ unitID: unitId, objectIDs: [objectID], actions });
+            expect(policy.strategies).toEqual(strategies);
+            expect(policy.actions).toEqual(expected);
+            expect(await auth.allowed(request)).toEqual(expected);
+            expect((await auth.batchAllowed([request]))[0].actions).toEqual(expected);
+        }
+
+        users.setCurrentUser(createDefaultUser(UnitRole.Owner));
+        auth.setPermissionOverride(objectID, UnitAction.Copy, false);
+        const [overridden] = await auth.list({ unitID: unitId, objectIDs: [objectID], actions });
+        expect(overridden.actions).toContainEqual({ action: UnitAction.Copy, allowed: false });
+        expect(await auth.allowed(request)).toEqual(overridden.actions);
+        auth.clearPermissionOverride(objectID, UnitAction.Copy);
+        expect(await auth.allowed(request)).toContainEqual({ action: UnitAction.Copy, allowed: true });
+    });
+
+    it('applies editor grants on protected ranges to owners and editors only', async () => {
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService) as AuthzIoLocalService;
+        const users = injector.get(UserManagerService);
+        const objectType = UnitObject.SelectRange;
+        const objectID = await auth.create({
+            objectType,
+            selectRangeObject: { unitID: unitId, name: '', collaborators: [], scope: undefined },
+        });
+        const target = { unitID: unitId, objectID, objectType };
+        const strategies = [
+            { action: UnitAction.Edit, role: UnitRole.Editor },
+            { action: UnitAction.Delete, role: UnitRole.Owner },
+        ];
+        await auth.update({ ...target, name: '', strategies, share: undefined, scope: undefined, collaborators: undefined });
+        const actions = strategies.map(({ action }) => action);
+        for (const role of [UnitRole.Reader, UnitRole.Editor, UnitRole.Owner]) {
+            users.setCurrentUser(createDefaultUser(role));
+            const expected = [
+                { action: UnitAction.Edit, allowed: role !== UnitRole.Reader },
+                { action: UnitAction.Delete, allowed: role === UnitRole.Owner },
+            ];
+            const [policy] = await auth.list({ unitID: unitId, objectIDs: [objectID], actions });
+            expect(policy.strategies).toEqual(strategies);
+            expect(policy.actions).toEqual(expected);
+            expect(await auth.allowed({ ...target, actions })).toEqual(expected);
+        }
+
+        auth.setPermissionOverride(objectID, UnitAction.Edit, false);
+        expect(await auth.allowed({ ...target, actions: [UnitAction.Edit] })).toEqual([{ action: UnitAction.Edit, allowed: false }]);
+    });
+
+    it('retains the worksheet reader grant when an update restricts editing', async () => {
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService);
+        const objectType = UnitObject.Worksheet;
+        const view = { action: UnitAction.View, role: UnitRole.Reader };
+        const objectID = await auth.create({
+            objectType,
+            worksheetObject: {
+                unitID: unitId,
+                name: '',
+                collaborators: [],
+                strategies: [view, { action: UnitAction.Edit, role: UnitRole.Editor }],
+                scope: undefined,
+            },
+        });
+        await auth.update({
+            objectType,
+            objectID,
+            unitID: unitId,
+            name: '',
+            strategies: [view, { action: UnitAction.Edit, role: UnitRole.Owner }],
+            share: undefined,
+            collaborators: undefined,
+            scope: undefined,
+        });
+        injector.get(UserManagerService).setCurrentUser(createDefaultUser(UnitRole.Editor));
+        expect(await auth.allowed({ unitID: unitId, objectID, objectType, actions: [UnitAction.View, UnitAction.Edit] }))
+            .toEqual([{ action: UnitAction.View, allowed: true }, { action: UnitAction.Edit, allowed: false }]);
+    });
+
+    it('saves and unloads only the permissions belonging to the target workbook', async () => {
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService) as AuthzIoLocalService;
+        const loader = injector.get(IResourceLoaderService);
+        const otherId = 'other';
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, { id: otherId });
+        const create = (unitID: string) => auth.create({
+            objectType: UnitObject.SelectRange,
+            selectRangeObject: { unitID, name: unitID, collaborators: [], scope: undefined },
+        });
+        const first = await create(unitId);
+        const second = await create(otherId);
+        const saved = (id: string) => {
+            const resource = loader.saveUnit(id)!.resources.find((item) => item.name === 'SHEET_AuthzIoMockService_PLUGIN')!;
+            return JSON.parse(resource.data);
+        };
+        const read = (unitID: string, objectID: string) => auth.allowed({
+            unitID,
+            objectID,
+            objectType: UnitObject.SelectRange,
+            actions: [UnitAction.Edit],
+        });
+        auth.setPermissionOverride(first, UnitAction.Edit, false);
+        auth.setPermissionOverride(second, UnitAction.Edit, false);
+        expect(await read(otherId, first)).toEqual([{ action: UnitAction.Edit, allowed: true }]);
+        expect(Object.keys(saved(unitId))).toEqual([first]);
+        expect(Object.keys(saved(otherId))).toEqual([second]);
+        const mixed = { ...saved(unitId), ...saved(otherId) };
+        expect(injector.get(IUniverInstanceService).disposeUnit(otherId)).toBe(true);
+        expect(saved(unitId)[first].name).toBe(unitId);
+        expect(await read(unitId, first)).toEqual([{ action: UnitAction.Edit, allowed: false }]);
+
+        // An older snapshot may contain policies from both workbooks.
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: otherId,
+            resources: [{ name: 'SHEET_AuthzIoMockService_PLUGIN', data: JSON.stringify(mixed) }],
+        });
+        expect(Object.keys(saved(otherId))).toEqual([second]);
+        expect(await read(otherId, second)).toEqual([{ action: UnitAction.Edit, allowed: true }]);
+        expect(await read(unitId, first)).toEqual([{ action: UnitAction.Edit, allowed: false }]);
+    });
+
+    it('clears workbook overrides on unload even when no protection policy was created', async () => {
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService) as AuthzIoLocalService;
+        const read = () => auth.allowed({
+            unitID: unitId,
+            objectID: unitId,
+            objectType: UnitObject.Workbook,
+            actions: [UnitAction.Edit],
+        });
+        auth.setPermissionOverride(unitId, UnitAction.Edit, false);
+        expect(await read()).toEqual([{ action: UnitAction.Edit, allowed: false }]);
+        expect(injector.get(IUniverInstanceService).disposeUnit(unitId)).toBe(true);
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, { id: unitId });
+        expect(await read()).toEqual([{ action: UnitAction.Edit, allowed: true }]);
     });
 
     it('should persist and reload permission resources through a real workbook lifecycle', async () => {
@@ -162,7 +322,8 @@ describe('AuthzIoLocalService', () => {
         });
 
         expect(unloaded[0].name).toBe('');
-        expect(unloaded[0].actions).toEqual([{ action: UnitAction.Edit, allowed: false }]);
+        // The unloaded rule no longer overrides the default grant for an owner.
+        expect(unloaded[0].actions).toEqual([{ action: UnitAction.Edit, allowed: true }]);
 
         univer.createUnit(UniverInstanceType.UNIVER_SHEET, snapshot!);
 
@@ -176,6 +337,57 @@ describe('AuthzIoLocalService', () => {
         expect(reloaded[0].actions).toEqual([{ action: UnitAction.Edit, allowed: false }]);
     });
 
+    it.each([
+        ['documentObject', UnitObject.DocumentParagraph, UniverInstanceType.UNIVER_DOC],
+        ['slideObject', UnitObject.SlidePage, UniverInstanceType.UNIVER_SLIDE],
+        ['boardObject', UnitObject.BoardElement, UniverInstanceType.UNIVER_BOARD],
+        ['baseObject', UnitObject.BaseField, UniverInstanceType.UNIVER_BASE],
+    ] as const)('applies and persists %s policies only in their own unit', async (field, objectType, unitType) => {
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService);
+        const users = injector.get(UserManagerService);
+        const resources = injector.get(IResourceManagerService);
+        const setRole = (role: UnitRole) => users.setCurrentUser({ userID: UnitRole[role], name: UnitRole[role] });
+        const unitID = 'protected-unit';
+        const name = 'Protected object';
+        const action = UnitAction.Edit;
+        const strategies = [{ action, role: UnitRole.Owner }];
+        const objectID = await auth.create({
+            objectType,
+            [field]: { unitID, name, collaborators: [], strategies, scope: undefined },
+        });
+        const target = { unitID, objectID, objectType };
+        const request = { ...target, actions: [action] };
+        const list = () => auth.list({ unitID, objectIDs: [objectID], actions: [action] });
+        expect((await list())[0]).toMatchObject({ objectType, name, strategies });
+        expect(await auth.allowed(request)).toEqual([{ action, allowed: true }]);
+
+        setRole(UnitRole.Editor);
+        expect(await auth.allowed(request)).toEqual([{ action, allowed: false }]);
+
+        const update = { ...target, name, scope: undefined, share: undefined, collaborators: undefined };
+        setRole(UnitRole.Owner);
+        await auth.update({ ...update, strategies: [{ action, role: UnitRole.Editor }] });
+        expect(await auth.allowed(request)).toEqual([{ action, allowed: true }]);
+        setRole(UnitRole.Editor);
+        expect((await auth.batchAllowed([request]))[0].actions).toEqual([{ action, allowed: true }]);
+        setRole(UnitRole.Reader);
+        expect(await auth.allowed(request)).toEqual([{ action, allowed: false }]);
+
+        setRole(UnitRole.Owner);
+        await auth.update({ ...update, strategies });
+        const snapshot = resources.getResources(unitID, unitType);
+        expect(resources.getResources('other-unit', unitType)).not.toContainEqual(
+            expect.objectContaining({ data: expect.stringContaining(objectID) })
+        );
+        resources.unloadResources(unitID, unitType);
+        expect((await list())[0].name).toBe('');
+        resources.loadResources(unitID, snapshot);
+        setRole(UnitRole.Editor);
+        expect((await list())[0]).toMatchObject({ objectType, name, strategies, actions: [{ action, allowed: false }] });
+        expect(await auth.allowed(request)).toEqual([{ action, allowed: false }]);
+    });
+
     it('should persist and reload permission resources for board units', async () => {
         const injector = univer.__getInjector();
         const authzIoService = injector.get(IAuthzIoService);
@@ -187,8 +399,8 @@ describe('AuthzIoLocalService', () => {
             id: 'board-resource',
         });
         const objectID = await authzIoService.create({
-            objectType: UnitObject.Workbook,
-            worksheetObject: {
+            objectType: UnitObject.BoardElement,
+            boardObject: {
                 unitID: board.getUnitId(),
                 name: 'Board permission',
                 collaborators: [],

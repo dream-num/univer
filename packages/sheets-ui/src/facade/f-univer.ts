@@ -30,9 +30,17 @@ import { CanceledError, DisposableCollection, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, IC
 import { FUniver } from '@univerjs/core/facade';
 import { RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { COMMAND_LISTENER_SKELETON_CHANGE, getSkeletonChangedEffectedRange, INTERCEPTOR_POINT, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    COMMAND_LISTENER_SKELETON_CHANGE,
+    getSkeletonChangedEffectedRange,
+    INTERCEPTOR_POINT,
+    SheetInterceptorService,
+    SheetPermissionCheckController,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import {
     DragManagerService,
+    getSheetCopyPermissions,
     HoverManagerService,
     IEditorBridgeService,
     ISheetClipboardService,
@@ -921,7 +929,7 @@ export class FUniverSheetsUIMixin extends FUniver implements IFUniverSheetsUIMix
                     switch (commandInfo.id) {
                         case CopyCommand.id:
                         case CutCommand.id:
-                            this._beforeClipboardChange();
+                            this._beforeClipboardChange(commandInfo.id);
                             break;
                     }
                 })
@@ -935,7 +943,7 @@ export class FUniverSheetsUIMixin extends FUniver implements IFUniverSheetsUIMix
                     switch (commandInfo.id) {
                         case CopyCommand.id:
                         case CutCommand.id:
-                            this._clipboardChanged();
+                            this._clipboardChanged(commandInfo.id);
                             break;
                     }
                 })
@@ -1000,11 +1008,17 @@ export class FUniverSheetsUIMixin extends FUniver implements IFUniverSheetsUIMix
         );
     }
 
-    private _generateClipboardCopyParam(): IBeforeClipboardChangeEventParams | IClipboardChangedEventParams | undefined {
+    private _generateClipboardCopyParam(commandId: string): IBeforeClipboardChangeEventParams | IClipboardChangedEventParams | undefined {
         const workbook = this.getActiveWorkbook();
         const worksheet = workbook?.getActiveSheet();
         const range = workbook?.getActiveRange();
         if (!workbook || !worksheet || !range) {
+            return;
+        }
+
+        // BeforeClipboardChange runs before the command guard. Only the command should show a denial message.
+        const permissions = this._injector.get(SheetPermissionCheckController);
+        if (!permissions.permissionCheckWithRanges(getSheetCopyPermissions(commandId), undefined, workbook.getId(), worksheet.getSheetId())) {
             return;
         }
 
@@ -1025,8 +1039,8 @@ export class FUniverSheetsUIMixin extends FUniver implements IFUniverSheetsUIMix
         return eventParams;
     }
 
-    private _beforeClipboardChange(): void {
-        const eventParams = this._generateClipboardCopyParam() as IBeforeClipboardChangeEventParams;
+    private _beforeClipboardChange(commandId: string): void {
+        const eventParams = this._generateClipboardCopyParam(commandId) as IBeforeClipboardChangeEventParams;
         if (!eventParams) return;
 
         this.fireEvent(this.Event.BeforeClipboardChange, eventParams);
@@ -1035,8 +1049,8 @@ export class FUniverSheetsUIMixin extends FUniver implements IFUniverSheetsUIMix
         }
     }
 
-    private _clipboardChanged(): void {
-        const eventParams = this._generateClipboardCopyParam() as IClipboardChangedEventParams;
+    private _clipboardChanged(commandId: string): void {
+        const eventParams = this._generateClipboardCopyParam(commandId) as IClipboardChangedEventParams;
         if (!eventParams) return;
 
         this.fireEvent(this.Event.ClipboardChanged, eventParams);

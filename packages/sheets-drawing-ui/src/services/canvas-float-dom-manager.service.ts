@@ -56,6 +56,7 @@ import {
     fromEventSubject,
     generateRandomId,
     ICommandService,
+    ILogService,
     Inject,
     IUniverInstanceService,
     LifecycleService,
@@ -750,6 +751,13 @@ export const calcSheetFloatDomPosition = (
     return domPos;
 };
 
+interface IChartPlaceholder {
+    search: IDrawingSearch;
+    config: IRectProps;
+    disposables: DisposableCollection;
+    waiting?: boolean;
+}
+
 export class SheetCanvasFloatDomManagerService extends Disposable {
     /**
      * for update dom container position when scrolling and zoom
@@ -773,6 +781,8 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
     private readonly _floatDomMoveDisposables = new Map<string, IDisposable>();
     private readonly _renderObjectFactories = new Map<DrawingTypeEnum, SheetFloatDomRenderObjectFactory[]>();
+    private readonly _chartPlaceholders = new Map<BaseObject, IChartPlaceholder>();
+    private _chartRenderFrame?: number;
 
     constructor(
         @Inject(IRenderManagerService) private _renderManagerService: IRenderManagerService,
@@ -782,7 +792,8 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         @Inject(CanvasFloatDomService) private readonly _canvasFloatDomService: CanvasFloatDomService,
         @ISheetDrawingService private readonly _sheetDrawingService: ISheetDrawingService,
         @Inject(LifecycleService) protected readonly _lifecycleService: LifecycleService,
-        @Optional(CanvasFloatDomPreviewService) private readonly _canvasFloatDomPreviewService?: CanvasFloatDomPreviewService
+        @Optional(CanvasFloatDomPreviewService) private readonly _canvasFloatDomPreviewService?: CanvasFloatDomPreviewService,
+        @Optional(ILogService) private readonly _logService?: ILogService
     ) {
         super();
         this._drawingAddListener();
@@ -807,6 +818,10 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
     }
 
     override dispose(): void {
+        if (this._chartRenderFrame !== undefined) {
+            cancelAnimationFrame(this._chartRenderFrame);
+        }
+        this._chartPlaceholders.clear();
         this._moveTransformConstraints.clear();
         for (const id of Array.from(this._domLayerInfoMap.keys())) {
             this._removeDom(id);
@@ -822,12 +837,16 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
      * Register a factory that creates the canvas-side render object for a sheet
      * float-dom drawing type. The latest registered factory wins; disposing the
      * returned handle unregisters it and restores the previous factory or the
-     * default {@link Rect} fallback.
+     * default {@link Rect} fallback. For restored charts, a late factory also
+     * replaces placeholders created before any chart factory was available.
      */
     registerRenderObjectFactory(drawingType: DrawingTypeEnum, factory: SheetFloatDomRenderObjectFactory): IDisposable {
         const factories = this._renderObjectFactories.get(drawingType) ?? [];
         factories.push(factory);
         this._renderObjectFactories.set(drawingType, factories);
+        if (drawingType === DrawingTypeEnum.DRAWING_CHART) {
+            this._scheduleChartReplacements();
+        }
 
         return {
             dispose: () => {
@@ -852,6 +871,121 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         const factories = this._renderObjectFactories.get(context.drawingType);
         const factory = factories?.[factories.length - 1];
         return factory?.(context) ?? new Rect(context.key, context.config);
+    }
+
+    private _scheduleChartReplacements(): void {
+        if (this._chartRenderFrame !== undefined || !this._chartPlaceholders.size) {
+            return;
+        }
+
+        // A failed factory is retried only on a subsequent registration, never once per frame.
+        const pending = this._chartPlaceholders.entries();
+        const flush = () => {
+            this._chartRenderFrame = undefined;
+            const start = performance.now();
+            while (this._renderObjectFactories.has(DrawingTypeEnum.DRAWING_CHART)) {
+                const item = pending.next();
+                if (item.done) {
+                    return;
+                }
+                const [rect, entry] = item.value;
+                if (!entry.waiting) {
+                    this._replaceChartPlaceholder(rect, entry);
+                }
+                if (this._chartPlaceholders.size && performance.now() - start >= 8) {
+                    this._chartRenderFrame = requestAnimationFrame(flush);
+                    return;
+                }
+            }
+        };
+        // A plugin may still be constructing its subscriptions when it registers its factory.
+        this._chartRenderFrame = requestAnimationFrame(flush);
+    }
+
+    private _replaceChartPlaceholder(rect: BaseObject, entry: IChartPlaceholder): void {
+        const { search, disposables, config } = entry;
+        const { unitId, subUnitId, drawingId } = search;
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+        const info = this._domLayerInfoMap.get(drawingId);
+        if (workbook?.getActiveSheet().getSheetId() !== subUnitId || info?.rect !== rect) {
+            return;
+        }
+
+        const drawing = this._drawingManagerService.getDrawingByParam(search) as IFloatDomData | undefined;
+        const render = this._getSceneAndTransformerByDrawingSearch(unitId);
+        if (drawing?.drawingType !== DrawingTypeEnum.DRAWING_CHART || drawing.hidden || !drawing.transform
+            || render?.scene.getObjectIncludeInGroup(rect.oKey) !== rect) {
+            return;
+        }
+
+        const { scene, transformer } = render;
+        if (transformer.isTransforming) {
+            // The transformer holds a snapshot of the objects participating in the gesture.
+            entry.waiting = true;
+            disposables.add(transformer.changeEnd$.pipe(take(1)).subscribe(() => {
+                entry.waiting = false;
+                this._scheduleChartReplacements();
+            }));
+            return;
+        }
+
+        let next: Rect;
+        try {
+            next = this._createRenderObject({
+                ...search,
+                key: rect.oKey,
+                drawingType: DrawingTypeEnum.DRAWING_CHART,
+                config: { ...config, ...rect.getState(), zIndex: rect.zIndex },
+                data: drawing.data,
+            });
+        } catch (error) {
+            this._logService?.error(error);
+            return;
+        }
+        // A factory can synchronously remove its drawing or switch sheets.
+        if (this._chartPlaceholders.get(rect) !== entry || info.rect !== rect || workbook.getActiveSheet().getSheetId() !== subUnitId) {
+            next.dispose();
+            return;
+        }
+        this._chartPlaceholders.delete(rect);
+        if (next === rect) {
+            return;
+        }
+
+        this._swapChartObject(scene, info, next, drawing, disposables);
+    }
+
+    private _swapChartObject(scene: Scene, info: ICanvasFloatDomInfo, next: Rect, drawing: IFloatDomData, disposables: DisposableCollection): void {
+        const { rect, unitId, subUnitId, id } = info;
+        const transformer = scene.getTransformerByCreate();
+        next.objectType = ObjectType.CHART;
+        applySheetFloatDomTransformerConfig(next, drawing);
+        const selected = transformer.getSelectedObjectMap().get(rect.oKey) === rect;
+        const editable = this._sheetDrawingService.getDrawingEditable() && drawing.allowTransform !== false && transformer.isAttachedTo(rect);
+        scene.detachTransformerFrom(rect);
+        if (selected) {
+            transformer.clearControlByIds([rect.oKey]);
+        }
+        const group = rect.isInGroup ? rect.parent : null;
+        group?.removeObject(rect);
+        // A nested group's removal does not necessarily reach the scene layer.
+        scene.removeObject(rect);
+        rect.parent = null;
+        info.rect = next;
+        scene.addObject(next, DRAWING_OBJECT_LAYER_INDEX);
+        group?.addObject(next);
+        if (editable) {
+            scene.attachTransformerTo(next);
+            if (selected) {
+                transformer.setSelectedControl(next);
+            }
+        }
+
+        // Keep the mounted host and its binding identity. Existing geometry observers
+        // read the original rect in their callbacks, including after a debounced resize.
+        disposables.add(next.onTransformChange$.subscribeEvent(() => rect.transformByState(next.getState())));
+        disposables.add(() => rect.dispose());
+        this._add$.next({ unitId, subUnitId, id });
     }
 
     private _forwardWheelToCanvas(canvas: HTMLCanvasElement, event: WheelEvent): void {
@@ -1281,7 +1415,6 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
     private _drawingAddListener() {
         this.disposeWithMe(
-
             this._drawingManagerService.add$.subscribe((params: IDrawingSearch[]) => {
                 (params).forEach((param) => {
                     const { unitId, subUnitId, drawingId } = param;
@@ -1379,6 +1512,8 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         imageConfig.rotateEnabled = false;
                     }
 
+                    // A factory may deliberately return a plain Rect. Only track our own fallback.
+                    const placeholder = isChart && !rectShape && !this._renderObjectFactories.has(drawingType);
                     const rect = rectShape ?? this._createRenderObject({
                         key: rectShapeKey,
                         config: imageConfig,
@@ -1406,6 +1541,10 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         insertGroupObject({ drawingId: groupId, unitId, subUnitId }, rect, scene, this._drawingManagerService);
                     }
                     const disposableCollection = new DisposableCollection();
+                    if (placeholder) {
+                        this._chartPlaceholders.set(rect, { search: { unitId, subUnitId, drawingId }, config: imageConfig, disposables: disposableCollection });
+                        disposableCollection.add(() => this._chartPlaceholders.delete(rect));
+                    }
                     const shouldUsePreviewObject = shouldUseFloatDomPreviewObject(floatDomParam);
                     const previewObjectKey = shouldUsePreviewObject ? this._getFloatDomPreviewObjectKey(rectShapeKey) : undefined;
                     if (shouldUsePreviewObject) {

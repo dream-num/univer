@@ -22,6 +22,7 @@ import type {
     ParsedPattern,
     RenderToken,
 } from './types';
+import { resolveLocale } from './locale';
 import { parseFormatSection } from './parse-format-section';
 import { tokenize } from './tokenize';
 
@@ -95,9 +96,8 @@ export function parsePattern(pattern: string): ParsedPattern {
             }
             textPartition = part;
         }
-        // Excel takes the date language from the first section, even if another section matches.
-        if (index === 0) {
-            localeOverride = part.locale;
+        if (part.locale) {
+            localeOverride = resolveLocale(part.locale);
         }
         partitions.push(part);
 

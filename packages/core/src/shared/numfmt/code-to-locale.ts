@@ -50,8 +50,6 @@ export const codeToLocale = Object.freeze<Record<number, string>>({
     1026: 'bg', // Bulgarian
     1109: 'my', // Burmese
     1027: 'ca', // Catalan
-    4: 'zh_Hans', // Chinese - Simplified
-    31748: 'zh_Hant', // Chinese - Traditional
     2052: 'zh_CN', // Chinese - China
     3076: 'zh_HK', // Chinese - Hong Kong SAR
     5124: 'zh_MO', // Chinese - Macau SAR
@@ -78,10 +76,10 @@ export const codeToLocale = Object.freeze<Record<number, string>>({
     11273: 'en_TT', // English - Trinidad
     1033: 'en_US', // English - United States
     12297: 'en_ZW', // English - Zimbabwe
-    1061: 'et_EE', // Estonian
+    1061: 'et', // Estonian
     1071: 'mk', // FYRO Macedonia
     1080: 'fo', // Faroese
-    1065: 'fa_IR', // Farsi - Persian
+    1065: 'fa', // Farsi - Persian
     1124: 'fil', // Filipino
     1035: 'fi', // Finnish
     2060: 'fr_BE', // French - Belgium
@@ -155,8 +153,6 @@ export const codeToLocale = Object.freeze<Record<number, string>>({
     2073: 'ru_MO', // Russian - Moldova
     1083: 'se', // Sami Lappish
     1103: 'sa', // Sanskrit
-    9242: 'sr_Latn_RS', // Serbian - Latin (Serbia)
-    10266: 'sr_Cyrl_RS', // Serbian - Cyrillic (Serbia)
     3098: 'sr_SP', // Serbian - Cyrillic
     2074: 'sr_SP', // Serbian - Latin
     1072: 'st', // Sesotho (Sutu)
@@ -167,7 +163,6 @@ export const codeToLocale = Object.freeze<Record<number, string>>({
     1060: 'sl', // Slovenian
     1143: 'so', // Somali
     1070: 'sb', // Sorbian
-    22538: 'es_419', // Spanish - Latin America
     11274: 'es_AR', // Spanish - Argentina
     16394: 'es_BO', // Spanish - Bolivia
     13322: 'es_CL', // Spanish - Chile
@@ -202,8 +197,8 @@ export const codeToLocale = Object.freeze<Record<number, string>>({
     1090: 'tk', // Turkmen
     1058: 'uk', // Ukrainian
     1056: 'ur', // Urdu
-    2115: 'uz_Cyrl_UZ', // Uzbek - Cyrillic
-    1091: 'uz_Latn_UZ', // Uzbek - Latin
+    2115: 'uz_UZ', // Uzbek - Cyrillic
+    1091: 'uz_UZ', // Uzbek - Latin
     1075: 've', // Venda
     1066: 'vi', // Vietnamese
     1106: 'cy', // Welsh

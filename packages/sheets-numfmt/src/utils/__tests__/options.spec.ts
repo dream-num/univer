@@ -58,6 +58,15 @@ describe('getDateFormatOptions', () => {
         expect(getDateFormatOptions(LocaleType.EN_US, 'd mmmm', 'fr-BE')[0]).toEqual({ label: '5 August', value: 'd mmmm' });
     });
 
+    it.each([
+        ['zh-Hant-HK', 'd mmmm'],
+        ['es-MX', 'h:mm AM/PM'],
+    ])('previews %s using the same registered locale as the formatted cell', (locale, pattern) => {
+        const option = getDateFormatOptions(locale).find(({ value }) => value === pattern);
+        const displayed = numfmt.format(pattern, 11175.5625, { locale: getNumfmtLocaleTag(locale) });
+        expect(option?.label).toBe(displayed);
+    });
+
     it('does not offer Chinese literals in English presets', () => {
         for (const option of getDateFormatOptions(LocaleType.EN_US)) {
             expect(option.label).not.toMatch(/[年月日]|上午|下午/);
@@ -80,30 +89,6 @@ describe('getDateFormatOptions', () => {
         const options = getDateFormatOptions('unsupported' as LocaleType);
         expect(options.some((option) => option.label === '1930-08-05')).toBe(true);
         expect(options.some((option) => /[年月日]|上午|下午/.test(option.label))).toBe(false);
-    });
-
-    it('keeps the selected month and day period when the region follows an unregistered workbook locale', () => {
-        const locale = 'ms-MY';
-        const options = getDateFormatOptions(locale);
-        for (const label of ['5 Ogos', '1:30 PTG']) {
-            const option = options.find((item) => item.label === label);
-            expect(option).toBeDefined();
-            const displayed = numfmt.format(option!.value, 11175.5625, { locale: getNumfmtLocaleTag(locale) });
-            expect(displayed).toBe(label);
-        }
-        expect(getDateFormatOptions(locale, 'd mmmm')[0]).toEqual({ label: '5 August', value: 'd mmmm' });
-    });
-
-    it('formats explicit three-subtag and unregistered BCP 47 regional date presets', () => {
-        const serbianLatin = getDateFormatOptions(LocaleType.EN_US, undefined, 'sr-Latn-RS');
-        const serbianNamedMonth = serbianLatin.find(({ value }) => value === '[$-sr-Latn-RS]d mmmm');
-        expect(serbianNamedMonth?.label).toBe('5 avgust');
-        expect(numfmt.format(serbianNamedMonth!.value, 11175, { locale: 'en' })).toBe('5 avgust');
-
-        const malay = getDateFormatOptions(LocaleType.EN_US, undefined, 'ms-MY');
-        const malayNamedMonth = malay.find(({ value }) => value === '[$-ms-MY]d mmmm');
-        expect(malayNamedMonth?.label).toBe('5 Ogos');
-        expect(numfmt.format(malayNamedMonth!.value, 11175, { locale: 'en' })).toBe('5 Ogos');
     });
 });
 

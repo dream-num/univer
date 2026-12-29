@@ -16,11 +16,10 @@
 
 import type { ParseOptions } from './parse-value';
 import type { ParseData } from './types';
-import { getStoredLocaleTag } from '../../types/enum/locale-type';
+import { getRegionLocale, getStoredLocaleTag } from '../../types/enum/locale-type';
 import { tokenTypes } from './api';
 import { reCurrencySymbols } from './constants';
 import { currencySymbolFromLiteral } from './currency-symbols';
-import { resolveEffectiveLocale, resolveNormalizedLocaleKey } from './locale';
 import { parseDate, parseNumber, parseTime } from './parse-value';
 import { tokenize } from './tokenize';
 
@@ -58,7 +57,6 @@ const NUMFMT_LOCALE_TAGS = [
     'en-GB',
     'en-IE',
     'es',
-    'es-419',
     'es-MX',
     'es-PY',
     'es-UY',
@@ -99,7 +97,6 @@ const NUMFMT_LOCALE_TAGS = [
     'sk',
     'sl',
     'sr',
-    'sr-Latn',
     'sv',
     'ta',
     'te',
@@ -117,20 +114,46 @@ function isNumfmtLocaleTag(tag: string): tag is INumfmtLocaleTag {
     return NUMFMT_LOCALE_TAG_SET.has(tag);
 }
 
-// The same workbook tag is resolved for every formatted cell. Only cache the immutable built-in mapping.
+// The workbook locale is resolved for every cell. Only the built-in mapping is cached.
 let lastWorkbookLocale: string | undefined;
 let lastNumfmtTag: INumfmtLocaleTag = 'en';
 
 export function getNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
-    if (lastWorkbookLocale === locale) {
-        return lastNumfmtTag;
+    if (locale !== lastWorkbookLocale) {
+        lastNumfmtTag = resolveNumfmtLocaleTag(locale);
+        lastWorkbookLocale = locale;
+    }
+    return lastNumfmtTag;
+}
+
+function resolveNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
+    const stored = getStoredLocaleTag(locale);
+    const parsed = stored && getRegionLocale(stored);
+    if (!parsed) {
+        return 'en';
     }
 
-    const stored = getStoredLocaleTag(locale);
-    const key = stored && resolveNormalizedLocaleKey(stored, (candidate) => isNumfmtLocaleTag(candidate.replace(/_/g, '-')));
-    lastWorkbookLocale = locale;
-    lastNumfmtTag = key ? (key.replace(/_/g, '-') as INumfmtLocaleTag) : 'en';
-    return lastNumfmtTag;
+    const language = parsed.language;
+    if (language === 'zh') {
+        const maximized = parsed.maximize();
+        if (maximized.script === 'Hant') {
+            return maximized.region === 'HK' || maximized.region === 'MO' ? 'zh-HK' : 'zh-TW';
+        }
+        return 'zh-CN';
+    }
+
+    if (parsed.region) {
+        const regionalTag = `${language}-${parsed.region}`;
+        if (isNumfmtLocaleTag(regionalTag)) {
+            return regionalTag;
+        }
+    }
+
+    if (language === 'no') {
+        return 'nb';
+    }
+
+    return isNumfmtLocaleTag(language) ? language : 'en';
 }
 
 /**
@@ -263,11 +286,9 @@ export const getNumfmtParseValueFilter = (value: string, options: ParseOptions =
                 unwrapParens(value).replace(CURRENCY_SYMBOL_PREFIX_REG, '').trim()
             );
 
-            const decimal = resolveEffectiveLocale(options.locale ?? '')?.decimal;
-            if (decimal === ',') {
-                if (normalized.includes('.') && !/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(normalized)) return null;
-            } else if (normalized.includes(',') && !/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(normalized)) {
-                return null;
+            if (normalized.includes(',')) {
+                const validGrouping = /^-?\d{1,3}(,\d{3})*(\.\d+)?$/.test(normalized);
+                if (!validGrouping) return null;
             }
         }
     }

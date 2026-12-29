@@ -35,9 +35,7 @@ export const getDateFormatOptions = (locale?: string, currentPattern?: string, r
     }
 
     const effectiveRegion = region ?? locale;
-    // When the workbook falls back to English, carry the locale in presets that use names or day periods.
-    const embedLocale = region !== undefined || (!getDateFormatLocale(locale) && !numfmt.getLocale(locale));
-    const regionTag = embedLocale && getRegionLocale(effectiveRegion)?.baseName;
+    const regionTag = region && getRegionLocale(region)?.baseName;
     const patterns = getDateFormatPatterns(effectiveRegion, region !== undefined || !getDateFormatLocale(effectiveRegion)).map((pattern) =>
         regionTag && /mmm|ddd|am\/pm/i.test(pattern) ? `[$-${regionTag}]${pattern}` : pattern);
     if (currentPattern && !patterns.includes(currentPattern)) {

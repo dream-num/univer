@@ -18,15 +18,11 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type { LocaleData, LocaleSettings, LocaleToken } from './types';
-import { getRegionLocale, getStoredLocaleTag } from '../../types/enum/locale-type';
 import { codeToLocale } from './code-to-locale';
 
 // Locale: [language[_territory][.codeset][@modifier]]
 const re_locale = /^([a-z\d]+)(?:[_-]([a-z\d]+))?(?:\.([a-z\d]+))?(?:@([a-z\d]+))?$/i;
-const re_hex = /^[a-f\d]+$/i;
 const locales: Record<string, LocaleData> = {};
-const intlLocaleCache = new Map<string, LocaleData | null>();
-const MAX_INTL_LOCALE_CACHE_SIZE = 128;
 
 /**
  * Split a semicolon delimited string and replace instances of characters
@@ -132,15 +128,6 @@ const baseLocaleData: LocaleData = {
  * @property {string} territory - The territory section (`CN` for `zh_CN`)
  */
 
-function parseBcp47Tag(locale: string): string | null {
-    const candidate = locale.includes('_') ? locale.replace(/_/g, '-') : locale;
-    const canonical = getStoredLocaleTag(candidate);
-    if (!canonical || /^x-/i.test(canonical)) {
-        return null;
-    }
-    return canonical;
-}
-
 /**
  * Parse a regular IETF BCP 47 locale tag and emit an object of its parts.
  * Irregular tags and subtags are not supported.
@@ -150,26 +137,14 @@ function parseBcp47Tag(locale: string): string | null {
  */
 export function parseLocale(locale: string): LocaleToken {
     const lm = re_locale.exec(locale);
-    if (lm) {
-        return {
-            lang: lm[1] + (lm[2] ? `_${lm[2]}` : ''),
-            language: lm[1],
-            territory: lm[2] || '',
-        };
+    if (!lm) {
+        throw new SyntaxError(`Malformed locale: ${locale}`);
     }
-
-    // Fallback for valid BCP 47 tags that `re_locale` cannot parse (such as tags with
-    // a script subtag like `sr-Latn-RS` / `zh-Hant-HK` or BCP 47 extensions).
-    const bcp47 = parseBcp47Tag(locale);
-    const parsed = bcp47 ? getRegionLocale(bcp47) : undefined;
-    if (parsed) {
-        const language = parsed.language;
-        const territory = parsed.region || '';
-        const lang = [language, parsed.script, territory].filter(Boolean).join('_');
-        return { lang, language, territory };
-    }
-
-    throw new SyntaxError(`Malformed locale: ${locale}`);
+    return {
+        lang: lm[1] + (lm[2] ? `_${lm[2]}` : ''),
+        language: lm[1],
+        territory: lm[2] || '',
+    };
 }
 
 // MS code format is: aabbcccc [$-aabbcccc]
@@ -180,62 +155,12 @@ export function resolveLocale(locale: string | number): string | null {
     if (typeof locale === 'number') {
         return codeToLocale[locale & 0xFFFF] || null;
     }
-    if (re_hex.test(locale)) {
-        const wincode = Number.parseInt(locale, 16);
-        if (Number.isFinite(wincode) && codeToLocale[wincode & 0xFFFF]) {
-            return codeToLocale[wincode & 0xFFFF] || null;
-        }
+    const wincode = Number.parseInt(locale, 16);
+    if (Number.isFinite(wincode) && codeToLocale[wincode & 0xFFFF]) {
+        return codeToLocale[wincode & 0xFFFF] || null;
     }
     if (re_locale.test(locale)) {
         return locale;
-    }
-    // A valid tag can be unsupported by Intl (e.g. en-GB-oed). Do not pass it to parseLocale.
-    const tag = parseBcp47Tag(locale);
-    if (!tag || getRegionLocale(tag)) {
-        return tag;
-    }
-    // Excel falls back to the Chinese script for legacy extlang tags such as zh-yue-HK.
-    if (/^zh-[a-z]{3}-/i.test(tag)) {
-        const chinese = getRegionLocale(tag.replace(/^zh-[a-z]{3}-/i, 'zh-'));
-        if (chinese) {
-            return chinese.maximize().script === 'Hant' ? 'zh_TW' : 'zh_CN';
-        }
-    }
-    return null;
-}
-
-/**
- * Resolve a BCP 47 tag to a normalized underscore-separated registry key
- * (e.g. `zh_HK`, `sr_Latn`, `en_GB`, `nb`, `de`) accepted by `hasKey`.
- * @internal
- */
-export function resolveNormalizedLocaleKey(tag: string, hasKey: (key: string) => boolean): string | null {
-    const canonical = parseBcp47Tag(tag);
-    const parsed = canonical ? getRegionLocale(canonical) : undefined;
-    if (!parsed) {
-        return null;
-    }
-
-    const { language, script, region } = parsed;
-    if (language === 'zh') {
-        const maximized = parsed.maximize();
-        const key = maximized.script === 'Hant'
-            ? (maximized.region === 'HK' ? 'zh_HK' : 'zh_TW')
-            : 'zh_CN';
-        return hasKey(key) ? key : null;
-    }
-
-    const candidates = [
-        script && region ? `${language}_${script}_${region}` : null,
-        script ? `${language}_${script}` : null,
-        region ? `${language}_${region}` : null,
-        language === 'no' ? 'nb' : null,
-        language,
-    ];
-    for (const candidate of candidates) {
-        if (candidate && hasKey(candidate)) {
-            return candidate;
-        }
     }
     return null;
 }
@@ -251,142 +176,12 @@ export function resolveNormalizedLocaleKey(tag: string, hasKey: (key: string) =>
  */
 export function getLocale(locale: string | number): LocaleData | null {
     const tag = resolveLocale(locale);
-    return tag ? getRegisteredLocale(tag) : null;
-}
-
-function getRegisteredLocale(tag: string): LocaleData | null {
-    const c = parseLocale(tag);
-    if (locales[c.lang]) {
-        return locales[c.lang];
+    let obj: LocaleData | null = null;
+    if (tag) {
+        const c = parseLocale(tag);
+        obj = locales[c.lang] || locales[c.language] || null;
     }
-
-    const normalizedKey = resolveNormalizedLocaleKey(tag, (key) => Boolean(locales[key]));
-    return (
-        (normalizedKey ? locales[normalizedKey] : null)
-        || locales[c.language]
-        || locales[c.language.toLowerCase()]
-        || null
-    );
-}
-
-// Excel's Gregorian names differ from the host ICU in these regional formats.
-// Apply these only to synthesized data so explicit registrations still take priority.
-const persianMonths = _('ژانويه;فوريه;مارس;آوريل;مه;ژوئن;ژوئيه;اوت;سپتامبر;اُكتبر;نوامبر;دسامبر');
-const persianWeekdays = _('يكشنبه;دوشنبه;سه\u00A0شنبه;چهارشنبه;پنجشنبه;جمعه;شنبه');
-const uzbekCyrillic = {
-    mmm: _('янв;фев;мар;апр;май;июн;июл;авг;сен;окт;ноя;дек'),
-    mmmm: _('январ;феврал;март;апрел;май;июн;июл;август;сентябр;октябр;ноябр;декабр'),
-    ddd: _('якш;душ;сеш;чор;пай;жум;шан'),
-    dddd: _('якшанба;душанба;сешанба;чоршанба;пайшанба;жума;шанба'),
-};
-const excelDateNames: Record<string, LocaleSettings> = {
-    'uz-Cyrl-UZ': { ...uzbekCyrillic, ampm: _('ТО;ТК') },
-    'uz-UZ': { ...uzbekCyrillic, ampm: _('TO;TK') },
-    'uz-Latn-UZ': {
-        mmm: _('Yan;Fev;Mar;Apr;May;Iyn;Iyl;Avg;Sen;Okt;Noy;Dek'),
-        mmmm: _('Yanvar;Fevral;Mart;Aprel;May;Iyun;Iyul;Avgust;Sentabr;Oktabr;Noyabr;Dekabr'),
-        ddd: _('Yak;Dush;Sesh;Chor;Pay;Jum;Shan'),
-        dddd: _('yakshanba;dushanba;seshanba;chorshanba;payshanba;juma;shanba'),
-        ampm: _('TO;TK'),
-    },
-    'et-EE': { mmm: _('jaan;veebr;märts;apr;mai;juuni;juuli;aug;sept;okt;nov;dets') },
-    'fa-IR': {
-        mmm: persianMonths,
-        mmmm: persianMonths,
-        ddd: persianWeekdays,
-        dddd: persianWeekdays,
-        ampm: _('ق.ظ.;ب.ظ.'),
-    },
-    'ms-BN': { ddd: _('Ahad;Isnin;Sel;Rabu;Khamis;Jumaat;Sabtu') },
-    'ig-NG': {
-        ampm: _('N’ụtụtụ;N’abalị'),
-        mmm: _('Jen;Feb;Mac;Epr;Mey;Jun;Jul;Ọgọ;Sep;Ọkt;Nọv;Dis'),
-        mmmm: _('Jenụwarị;Febụwarị;Machị;Eprelu;Mey;Juun;Julaị;Ọgọst;Septemba;Ọcktọba;Nọvemba;Disemba'),
-        ddd: _('Ụka;Mọn;Tiu;Wen;Tọọ;Fraị;Sat'),
-        dddd: _('Ụbọchị Ụka;Mọnde;Tiuzdee;Wenezdee;Tọọzdee;Fraịdee;Satọdee'),
-    },
-};
-
-function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
-    try {
-        const names = excelDateNames[getRegionLocale(canonicalTag)?.baseName ?? canonicalTag];
-        if (!Intl.DateTimeFormat.supportedLocalesOf(canonicalTag).length) {
-            return names?.mmmm && names.dddd && names.ampm ? createLocale(names) : null;
-        }
-
-        const numberParts = new Intl.NumberFormat(canonicalTag, { numberingSystem: 'latn' }).formatToParts(12345.6);
-        const group = numberParts.find((part) => part.type === 'group')?.value;
-        const decimal = numberParts.find((part) => part.type === 'decimal')?.value;
-
-        const monthLong = new Intl.DateTimeFormat(canonicalTag, { month: 'long', calendar: 'gregory', timeZone: 'UTC' });
-        const monthShort = new Intl.DateTimeFormat(canonicalTag, { month: 'short', calendar: 'gregory', timeZone: 'UTC' });
-        const mmmm = Array.from({ length: 12 }, (_, index) => monthLong.format(new Date(Date.UTC(2024, index, 15))));
-        const mmm = Array.from({ length: 12 }, (_, index) => monthShort.format(new Date(Date.UTC(2024, index, 15))));
-
-        // 2024-01-07 UTC is Sunday.
-        const weekdayLong = new Intl.DateTimeFormat(canonicalTag, { weekday: 'long', calendar: 'gregory', timeZone: 'UTC' });
-        const weekdayShort = new Intl.DateTimeFormat(canonicalTag, { weekday: 'short', calendar: 'gregory', timeZone: 'UTC' });
-        const dddd = Array.from({ length: 7 }, (_, index) => weekdayLong.format(new Date(Date.UTC(2024, 0, 7 + index))));
-        const ddd = Array.from({ length: 7 }, (_, index) => weekdayShort.format(new Date(Date.UTC(2024, 0, 7 + index))));
-
-        const clock = new Intl.DateTimeFormat(canonicalTag, { hour: 'numeric', hour12: true, calendar: 'gregory', timeZone: 'UTC' });
-        const am = clock.formatToParts(new Date(Date.UTC(2024, 0, 15, 9))).find((part) => part.type === 'dayPeriod')?.value;
-        const pm = clock.formatToParts(new Date(Date.UTC(2024, 0, 15, 15))).find((part) => part.type === 'dayPeriod')?.value;
-        const ampm = am && pm && am !== pm ? [am, pm] : undefined;
-
-        const dateParts = new Intl.DateTimeFormat(canonicalTag, { calendar: 'gregory', timeZone: 'UTC' }).formatToParts(0);
-        const firstDatePart = dateParts.find((part) => part.type === 'day' || part.type === 'month' || part.type === 'year')?.type;
-
-        return createLocale({
-            ...(group ? { group } : {}),
-            ...(decimal ? { decimal } : {}),
-            ...(ampm ? { ampm } : {}),
-            mmmm,
-            mmm,
-            dddd,
-            ddd,
-            preferMDY: firstDatePart === 'month',
-            ...names,
-        });
-    } catch {
-        return null;
-    }
-}
-
-/**
- * Prefer registered locales. Normalize LCID registry keys and locale tags to BCP 47
- * before using the cached Intl fallback for regional or script variants.
- * @internal
- */
-export function resolveEffectiveLocale(locale: string | number): LocaleData | null {
-    const tag = resolveLocale(locale);
-    if (!tag) {
-        return null;
-    }
-
-    const registered = getRegisteredLocale(tag);
-    if (registered) {
-        return registered;
-    }
-
-    const canonical = parseBcp47Tag(tag);
-    if (!canonical || !canonical.includes('-')) {
-        return null;
-    }
-
-    if (intlLocaleCache.has(canonical)) {
-        return intlLocaleCache.get(canonical) ?? null;
-    }
-
-    const synthesized = buildIntlLocaleData(canonical);
-    if (intlLocaleCache.size >= MAX_INTL_LOCALE_CACHE_SIZE) {
-        const oldestKey = intlLocaleCache.keys().next().value;
-        if (oldestKey !== undefined) {
-            intlLocaleCache.delete(oldestKey);
-        }
-    }
-    intlLocaleCache.set(canonical, synthesized);
-    return synthesized;
+    return obj;
 }
 
 // creates a new locale options object
@@ -457,33 +252,34 @@ export function listLocales(): string[] {
 export const defaultLocale = createLocale({ group: ',', preferMDY: true });
 defaultLocale.isDefault = true;
 
-const chineseMonthNames = _('一月;二月;三月;四月;五月;六月;七月;八月;九月;十月;十一月;十二月');
-const chineseMonthNumbers = _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月');
+addLocale({
+    group: ',',
+    ampm: _('上午;下午'),
+    mmmm: _('一月;二月;三月;四月;五月;六月;七月;八月;九月;十月;十一月;十二月'),
+    mmm: _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月'),
+    dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
+    ddd: _('周日;周一;周二;周三;周四;周五;周六'),
+}, 'zh_CN');
 const _zh = {
     group: ',',
     ampm: _('上午;下午'),
-    mmmm: chineseMonthNames,
-    mmm: chineseMonthNumbers,
+    mmmm: _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月'),
+    mmm: _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月'),
     dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
-    ddd: _('週日;週一;週二;週三;週四;週五;週六'),
+    ddd: _('周日;周一;周二;周三;周四;周五;周六'),
 };
 addLocale({
     ..._zh,
-    ddd: _('周日;周一;周二;周三;周四;周五;周六'),
-}, 'zh_CN');
-addLocale({
-    ..._zh,
     nan: '非數值',
-    mmmm: chineseMonthNumbers,
+    dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
 }, 'zh_TW');
 addLocale({
     ..._zh,
-    mmm: chineseMonthNames,
+    dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
 }, 'zh_HK');
 
 addLocale({
     ..._zh,
-    mmmm: chineseMonthNumbers,
     ampm: _('午前;午後'),
     dddd: _('日~;月~;火~;水~;木~;金~;土~', '曜日'),
     ddd: _('日;月;火;水;木;金;土'),
@@ -561,7 +357,7 @@ const _fr = xm({
 }, -1, 13);
 addLocale({ ..._fr }, 'fr');
 addLocale({ ..._fr, mmm: _('janv.;févr.;mars;avr.;mai;juin;juill.;août;sept.;oct.;nov.;déc.') }, 'fr_CA');
-addLocale({ ..._fr, group: "'", decimal: '.' }, 'fr_CH');
+addLocale({ group: "'", decimal: '.', ..._fr }, 'fr_CH');
 
 const _de = xm({
     mmmm: _('Januar;Februar;März;April;Mai;Juni;Juli;August;September;Oktober;November;Dezember'),
@@ -671,22 +467,15 @@ const _es = {
     ddd: _('dom;lun;mar;mié;jue;vie;sáb'),
     bool: _('VERDADERO;FALSO'),
 };
+const _esM3 = _('ene;feb;mar;abr;may;jun;jul;ago;sep;oct;nov;dic');
 const _esM13 = _('ene.;feb.;mar.;abr.;may.;jun.;jul.;ago.;sept.;oct.;nov.;dic.');
 addLocale({ ..._es }, 'es');
-addLocale({ ..._es, decimal: '.', group: ',', ampm: _('a.m.;p.m.') }, 'es_419');
 addLocale({ ..._es }, 'es_AR');
 addLocale({ ..._es }, 'es_BO');
 addLocale({ ..._es }, 'es_CL');
 addLocale({ ..._es }, 'es_CO');
 addLocale({ ..._es }, 'es_EC');
-addLocale({
-    ..._es,
-    group: ',',
-    decimal: '.',
-    mmm: _('ene.;feb.;mar.;abr.;may.;jun.;jul.;ago.;sep.;oct.;nov.;dic.'),
-    ddd: _('dom.;lun.;mar.;mié.;jue.;vie.;sáb.'),
-    ampm: _('a. m.;p. m.'),
-}, 'es_MX');
+addLocale({ ..._es, mmm: _esM3, ampm: _('a.m.;p.m.') }, 'es_MX');
 addLocale({ ..._es, mmm: _esM13 }, 'es_PY');
 addLocale({ ..._es, mmm: _esM13 }, 'es_UY');
 addLocale({ ..._es, mmm: _esM13, mmmm: _('enero;febrero;marzo;abril;mayo;junio;julio;agosto;setiembre;octubre;noviembre;diciembre') }, 'es_VE');
@@ -912,13 +701,6 @@ addLocale(xm({
     mmmm: _('јануар;фебруар;март;април;мај;јун;јул;август;септембар;октобар;новембар;децембар'),
     dddd: _('недеља;понедељак;уторак;среда;четвртак;петак;субота'),
 }, 3, 3), 'sr');
-
-addLocale(xm({
-    group: '.',
-    decimal: ',',
-    mmmm: _('januar;februar;mart;april;maj;jun;jul;avgust;septembar;oktobar;novembar;decembar'),
-    dddd: _('nedelja;ponedeljak;utorak;sreda;četvrtak;petak;subota'),
-}, 3, 3), 'sr_Latn');
 
 addLocale({
     group: ',',

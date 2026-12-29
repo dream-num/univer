@@ -16,7 +16,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { getLocale, listLocales } from '../locale';
-import { getNumfmtLocaleTag, getNumfmtParseValueFilter, isPatternEqualWithoutDecimal } from '../utils';
+import { parseDate } from '../parse-value';
+import { getNumfmtLocaleTag, isPatternEqualWithoutDecimal } from '../utils';
 
 describe('getNumfmtLocaleTag', () => {
     it.each([
@@ -30,11 +31,12 @@ describe('getNumfmtLocaleTag', () => {
         ['zh-Hant', 'zh-TW'],
         ['zh-Hant-TW', 'zh-TW'],
         ['zh-HK', 'zh-HK'],
-        ['zh-MO', 'zh-TW'],
+        ['zh-MO', 'zh-HK'],
         ['zh-Hant-HK', 'zh-HK'],
         ['zh-Hans-HK', 'zh-CN'],
         ['en-US', 'en'],
         ['en-GB', 'en-GB'],
+        ['EN-latn-gb', 'en-GB'],
         ['en-AU', 'en-AU'],
         ['en-CA', 'en-CA'],
         ['en-IE', 'en-IE'],
@@ -49,7 +51,7 @@ describe('getNumfmtLocaleTag', () => {
         ['it-IT', 'it'],
         ['it-CH', 'it-CH'],
         ['es-ES', 'es'],
-        ['es-419', 'es-419'],
+        ['es-419', 'es'],
         ['es-MX', 'es-MX'],
         ['es-VE', 'es-VE'],
         ['pt-BR', 'pt'],
@@ -68,8 +70,9 @@ describe('getNumfmtLocaleTag', () => {
         ['uk-UA', 'uk'],
         ['he-IL', 'he'],
         ['fil-PH', 'fil'],
-        ['sr-Latn-RS', 'sr-Latn'],
+        ['sr-Latn-RS', 'sr'],
         ['sr-Cyrl-RS', 'sr'],
+        ['ms-MY', 'en'],
         ['th-TH', 'th'],
         ['fa-IR', 'en'],
         ['x-univer', 'en'],
@@ -81,39 +84,17 @@ describe('getNumfmtLocaleTag', () => {
         expect(getLocale(tag)).not.toBeNull();
     });
 
-    it('resolves en-GB to a day-first numfmt locale and en-US to a month-first one', () => {
-        expect(getLocale(getNumfmtLocaleTag('en-GB'))?.preferMDY).toBe(false);
-        expect(getLocale(getNumfmtLocaleTag('en-US'))?.preferMDY).toBe(true);
+    it('interprets ambiguous dates using the active workbook locale', () => {
+        const input = '03/04/2023';
+        expect(parseDate(input, { locale: getNumfmtLocaleTag('en-GB') })?.z).toBe('dd/mm/yyyy');
+        expect(parseDate(input, { locale: getNumfmtLocaleTag('en-US') })?.z).toBe('mm/dd/yyyy');
     });
 
-    it('uses Swiss separators for fr-CH, de-CH, and it-CH', () => {
-        for (const tag of ['fr-CH', 'de-CH', 'it-CH']) {
-            const locale = getLocale(getNumfmtLocaleTag(tag));
-            expect(locale?.group).toBe("'");
-            expect(locale?.decimal).toBe('.');
-        }
-    });
-
-    it('keeps getNumfmtLocaleTag aligned with every built-in numfmt locale entry', () => {
+    it('preserves the formatting data for every built-in locale', () => {
         for (const registered of listLocales()) {
             const resolved = getNumfmtLocaleTag(registered.replace(/_/g, '-'));
             expect(getLocale(resolved), registered).toEqual(getLocale(registered));
         }
-    });
-});
-
-describe('localized numeric input', () => {
-    it.each([
-        ['es-MX', '12.50', 12.5],
-        ['es-419', '12.50', 12.5],
-        ['es-MX', '1,234.56', 1234.56],
-        ['nl-NL', '1.234,56', 1234.56],
-        ['fr-CA', '1\u202F234,56', 1234.56],
-        ['sr-Latn-RS', '(1.234,56)', -1234.56],
-        ['en-US', '1,23', undefined],
-        ['nl-NL', '1.23', undefined],
-    ])('parses %s input %s using workbook separators', (tag, input, expected) => {
-        expect(getNumfmtParseValueFilter(input, { locale: getNumfmtLocaleTag(tag) })?.v).toBe(expected);
     });
 });
 

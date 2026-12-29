@@ -28,11 +28,9 @@ import {
     getNumfmtParseValueFilter,
     Inject,
     Injector,
-    isDefaultFormat,
     isRealNum,
     isTextFormat,
     IUniverInstanceService,
-    numfmt,
     Optional,
     toDisposable,
     willLoseNumericPrecision,
@@ -104,15 +102,18 @@ export class NumfmtEditorController extends Disposable {
             toDisposable(
                 this._sheetInterceptorService.writeCellInterceptor.intercept(BEFORE_CELL_EDIT, {
                     handler: (value, context, next) => {
-                        // The rendered value may be rounded. Edit the raw number using the workbook's decimal separator.
-                        const { row, col, unitId, subUnitId } = context;
-                        const numfmtCell = this._numfmtService.getValue(unitId, subUnitId, row, col);
-                        const locale = this._sheetsNumfmtCellContentController.getLocale(context.workbook);
-                        const decimal = numfmt.getLocale(locale)?.decimal ?? '.';
-                        if (decimal !== '.' && isDefaultFormat(numfmtCell?.pattern) && value?.t === CellValueType.NUMBER
-                            && !value.f && typeof value.v === 'number' && !Number.isInteger(value.v)) {
-                            return next({ ...value, v: String(value.v).replace('.', decimal) });
-                        }
+                        /**
+                         * This value is get by `worksheet.getCell()`, it has been processed by cell content interceptor, and used to display in cell render, so it should be the final value after all the processing of number format.
+                         * But the editor has different requirement for different number format type, so we need to get the raw cell value and number format value to determine the final value for editor.
+                         */
+                        const row = context.row;
+                        const col = context.col;
+                        const numfmtCell = this._numfmtService.getValue(
+                            context.unitId,
+                            context.subUnitId,
+                            row,
+                            col
+                        );
                         if (numfmtCell) {
                             const rawCell = context.worksheet.getCellRaw(row, col);
                             if (!rawCell?.f && rawCell?.t === CellValueType.NUMBER && isRealNum(rawCell.v)) {
@@ -120,7 +121,7 @@ export class NumfmtEditorController extends Disposable {
                                 const canonicalValue = serializeTemporalEditorValue({
                                     serial: Number(rawCell.v),
                                     pattern: numfmtCell.pattern,
-                                    locale,
+                                    locale: this._sheetsNumfmtCellContentController.getLocale(context.workbook),
                                     dateSystem: context.workbook.getDateSystem(),
                                 });
                                 if (canonicalValue != null) {
@@ -130,14 +131,16 @@ export class NumfmtEditorController extends Disposable {
 
                             const type = getPatternType(numfmtCell.pattern);
                             switch (type) {
+                                /**
+                                 * For scientific, currency, grouped and number format, the editor should display the raw number value without format, unlike the cell render which display the formatted value.
+                                 */
                                 case 'scientific':
                                 case 'currency':
                                 case 'grouped':
                                 case 'number': {
-                                    const cell: Nullable<ICellData> = { ...rawCell };
+                                    const cell: Nullable<ICellData> = { ...context.worksheet.getCellRaw(row, col) };
                                     if (cell?.t === CellValueType.NUMBER && isRealNum(cell.v)) {
-                                        const number = stripErrorMargin(Number(cell.v));
-                                        cell.v = decimal === '.' ? number : String(number).replace('.', decimal);
+                                        cell.v = stripErrorMargin(Number(cell.v));
                                     }
                                     return next && next(cell);
                                 }
@@ -147,9 +150,9 @@ export class NumfmtEditorController extends Disposable {
                                  * If the editor also display '100.12%', will lose precision when before edit.
                                  */
                                 case 'percent': {
-                                    const cell: Nullable<ICellDataForSheetInterceptor> = { ...rawCell };
+                                    const cell: Nullable<ICellDataForSheetInterceptor> = { ...context.worksheet.getCellRaw(row, col) };
                                     if (cell?.t === CellValueType.NUMBER && isRealNum(cell.v)) {
-                                        cell.v = `${stripErrorMargin(Number(cell.v) * 100)}%`.replace('.', decimal);
+                                        cell.v = `${stripErrorMargin(Number(cell.v) * 100)}%`;
                                         cell.isPercentFormat = true;
                                     }
                                     return next && next(cell);

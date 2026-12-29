@@ -20,7 +20,7 @@
 import type { LocaleData, ParseData } from './types';
 import { DateSystem } from '../../types/enum/date-system';
 import { currencyInputCharacters, reCurrencySymbols } from './constants';
-import { defaultLocale, resolveEffectiveLocale } from './locale';
+import { defaultLocale, getLocale } from './locale';
 import { excelDateTimePartsToSerial } from './serial-date';
 
 // eslint-disable-next-line ts/naming-convention
@@ -204,7 +204,7 @@ const isDigit = (digit: string | undefined): boolean =>
 /** Parse a numeric string and return its value and inferred format. */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function parseNumber(value: string, options: ParseOptions = {}): ParseData<number> | null {
-    const l10n = resolveEffectiveLocale(options.locale || '') || defaultLocale;
+    const l10n = getLocale(options.locale || '') || defaultLocale;
     const decimal = l10n.decimal;
     const groupingChars = [...(dec2group[decimal] || [AP, AG])];
     if (
@@ -643,7 +643,7 @@ const getDateLocaleLookups = (locale: LocaleData): DateLocaleLookups => {
 
 /** Parse a date or datetime string and return its serial value and format. */
 export function parseDate(value: string, options: ParseOptions = {}): ParseData<number> | null {
-    const l10n = resolveEffectiveLocale(options.locale || '') || defaultLocale;
+    const l10n = getLocale(options.locale || '') || defaultLocale;
     const localeData: IDateLocaleData = {
         ...getDateLocaleLookups(l10n),
         locale: options.locale,
@@ -714,7 +714,7 @@ const normAMPMStr = (string: string): string =>
 /** Parse a time string and return its day fraction and inferred format. */
 // eslint-disable-next-line complexity
 export function parseTime(value: string, options: ParseOptions = {}): ParseData<number> | null {
-    const l10n = resolveEffectiveLocale(options.locale || '') || defaultLocale;
+    const l10n = getLocale(options.locale || '') || defaultLocale;
     const parts = /^\s*([10]?\d|2[0-4])(?::([0-5]\d|\d))?(?::([0-5]\d|\d))?(\.\d{1,10})?(?=\s*[^\s\d]|$)/.exec(value);
     let ampm = '';
     if (parts) {
@@ -774,7 +774,7 @@ export function parseTime(value: string, options: ParseOptions = {}): ParseData<
 
 /** Parse a localized or English boolean string. */
 export function parseBool(value: string, options: ParseOptions = {}): ParseData<boolean> | null {
-    const l10n: LocaleData = resolveEffectiveLocale(options.locale || '') || defaultLocale;
+    const l10n: LocaleData = getLocale(options.locale || '') || defaultLocale;
     const normalizedValue = value.trim().toLowerCase();
     const localizedTrue = l10n.bool[0].toLowerCase();
     if (normalizedValue === 'true' || normalizedValue === localizedTrue) {

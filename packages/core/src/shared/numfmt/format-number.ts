@@ -26,7 +26,7 @@ import type {
 } from './types';
 import { indexColors, TOKEN_TEXT } from './constants';
 import { decimalFromNumber } from './decimal';
-import { defaultLocale, resolveEffectiveLocale } from './locale';
+import { defaultLocale, getLocale } from './locale';
 import { parseFormatSection } from './parse-format-section';
 import { runPart } from './run-part';
 
@@ -107,7 +107,7 @@ export function formatValue(
     options: ResolvedFormatOptions
 ): string {
     const parts = pattern.partitions;
-    const locale = resolveEffectiveLocale(options.locale);
+    const locale = getLocale(pattern.locale || options.locale);
     let renderValue = value;
     // not a number?
     const textPart = parts[3] ? parts[3] : defaultText;
@@ -132,9 +132,12 @@ export function formatValue(
     }
     // find and run the pattern part that applies to this number
     const part = getValueFormatSection(value as number | bigint, parts);
-    if (!part) return options.overflow;
-    const decimalValue = typeof value === 'number' ? decimalFromNumber(value) : null;
+    const decimalValue =
+        part && typeof value === 'number' && Number.isFinite(value)
+            ? decimalFromNumber(value)
+            : null;
 
-    const dateLocale = isParsedSection(part) && part.date && pattern.locale ? resolveEffectiveLocale(pattern.locale) : null;
-    return runPart(value, part, options, locale, decimalValue, dateLocale);
+    if (!part) return options.overflow;
+
+    return runPart(value, part, options, locale, decimalValue);
 }

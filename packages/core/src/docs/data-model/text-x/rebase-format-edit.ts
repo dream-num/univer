@@ -21,12 +21,12 @@ import { TextXActionType } from './action-types';
 import { textXApply } from './apply';
 import {
     captureDeletedFormat,
-    decideDeletedFormat,
     restoreFormatActions,
     sameProperty,
     sortDeletedFormats,
 } from './format-revision';
 import { getRevisionUpdates } from './revision-update';
+import { getTextRunSlice } from './utils';
 
 // Both orders of delivery must capture the same fragment. Its coordinates
 // refer to the deletion before OT, not the collapsed range in the live body.
@@ -34,14 +34,8 @@ function rebaseFragment(
     deletion: IDocumentDeleteRevision,
     captured: NonNullable<IDocumentRevisionUpdate['captured']>,
     id: string,
-    format: IDocumentFormatRevision,
-    decision: IDocumentRevisionUpdate['decision']
+    format: IDocumentFormatRevision
 ): IDocumentDeleteRevision {
-    if (decision) {
-        if (!deletion.sourceFormats?.some((span) => span.revisionId === id)) return deletion;
-        return decideDeletedFormat(deletion, id, format, decision === 'reject');
-    }
-
     if (deletion.sourceFormats?.some((span) => span.revisionId === id)) return deletion;
     const next = { ...deletion };
     if (next.sourceFormats) next.sourceFormats = [...next.sourceFormats];
@@ -57,6 +51,63 @@ function rebaseFragment(
     const actions = restoreFormatActions(deletion.fragment, { ...format, spans, properties });
     next.fragment = textXApply(Tools.deepClone(deletion.fragment), actions);
     return next;
+}
+
+// Both edits start from the same text. Project the actual decision onto the
+// captured intervals, including partial trims of other pending proposals.
+function rebaseDecidedFragment(
+    deletion: IDocumentDeleteRevision,
+    captured: NonNullable<IDocumentRevisionUpdate['captured']>,
+    formats: IDocumentRevisionUpdate[],
+    actions: TextXAction[]
+): IDocumentDeleteRevision {
+    const { sourceFormats } = deletion;
+    if (!sourceFormats?.length) return deletion;
+    const affected = new Set(formats.map((update) => update.revisionId));
+    const remaining = sourceFormats.filter((span) => !affected.has(span.revisionId));
+    if (remaining.length === sourceFormats.length) return deletion;
+
+    const next: IDocumentDeleteRevision = { ...deletion, sourceFormats: remaining };
+    for (const { revisionId, revision } of formats) {
+        if (revision?.kind !== 'format' || !sourceFormats.some((span) => span.revisionId === revisionId)) continue;
+        captureDeletedFormat(next, captured, revisionId, revision);
+    }
+    if (next.sourceFormats?.length) sortDeletedFormats(next);
+    else delete next.sourceFormats;
+
+    const patches = capturedFormatActions(actions, captured);
+    if (patches.length) next.fragment = textXApply(Tools.deepClone(deletion.fragment), patches);
+    return next;
+}
+
+function capturedFormatActions(
+    actions: TextXAction[],
+    captured: NonNullable<IDocumentRevisionUpdate['captured']>
+): TextXAction[] {
+    const patches: TextXAction[] = [];
+    let offset = 0;
+    let cursor = 0;
+    for (const action of actions) {
+        const start = offset;
+        offset += action.len;
+        if (action.t !== TextXActionType.RETAIN || !action.body?.textRuns) continue;
+        for (const piece of captured) {
+            const from = Math.max(start, piece.start);
+            const to = Math.min(offset, piece.end);
+            if (from >= to) continue;
+            const position = piece.fragmentStart + from - piece.start;
+            if (position > cursor) patches.push({ t: TextXActionType.RETAIN, len: position - cursor });
+            const textRuns = getTextRunSlice(action.body, from - start, to - start);
+            patches.push({
+                t: TextXActionType.RETAIN,
+                len: to - from,
+                coverType: action.coverType,
+                body: { dataStream: '', textRuns },
+            });
+            cursor = position + to - from;
+        }
+    }
+    return patches;
 }
 
 // A Word run can carry the previous author's properties along with the
@@ -125,7 +176,9 @@ export function rebaseFormatEdit(
             if (!current) continue;
 
             if ('at' in current && edit.captured?.length) {
-                const next = rebaseFragment(current, edit.captured, id, format, decision);
+                const next = decision
+                    ? rebaseDecidedFragment(current, edit.captured, formats, actions)
+                    : rebaseFragment(current, edit.captured, id, format);
                 if (current !== next) writeChange(edit, id, next);
             } else if (replaced && current.kind === 'format' && current.target === 'textRun') {
                 const next = rebaseRun(current, format, decision);

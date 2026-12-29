@@ -47,7 +47,7 @@ import {
     captureDeletedFormat,
     captureFormatChanges,
     continueFormatRevision,
-    decideDeletedFormat,
+    decideDeletedFormats,
     decideTextFormat,
     rebaseFollowingFormats,
     restoreFormatActions,
@@ -1028,6 +1028,7 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
             competing = decideTextFormat(body, revisionId, revision, reject, updates);
         } else {
             updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
+            updates.push(...decideDeletedFormats(body, revisionId, reject, updates).updates);
             if (revision.target === 'blockSetting') {
                 competing = decideCompetingBlockSettings(body, revisionId, revision, reject, updates);
             }
@@ -1037,11 +1038,6 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         } else if (reject) {
             const moved = getDocumentMovedFormats(body, undefined, revisionId).get(revisionId);
             actions = restoreFormatActions(body, moved ?? revision);
-        }
-        for (const [id, deletion] of Object.entries(body.revisions!)) {
-            if (!('at' in deletion) || !deletion.sourceFormats?.some((part) => part.revisionId === revisionId)) continue;
-            const updated = decideDeletedFormat(deletion, revisionId, revision, reject);
-            updates.push({ revisionId: id, revision: updated });
         }
     } else if ('spans' in revision) {
         actions = decideSpannedRevision(body, revisionId, revision, reject, updates);

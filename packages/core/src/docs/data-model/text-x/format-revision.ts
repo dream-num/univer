@@ -331,6 +331,24 @@ function reconnectFormats(body: IDocumentBody, updates: IDocumentRevisionUpdate[
     }
 }
 
+// Once text is deleted, its format spans share coordinates only within that deletion.
+function overlapsInDeletedText(body: IDocumentBody, earlierId: string, laterId: string, property: Property): boolean {
+    const key = propertyPath(property);
+    const covers = (span: IDocumentFormatRevisionSpan) => !span.propertyKeys || span.propertyKeys.includes(key);
+    for (const deletion of Object.values(body.revisions ?? {})) {
+        if (!('at' in deletion) || !deletion.sourceFormats) continue;
+        const spans = deletion.sourceFormats;
+        for (const earlier of spans) {
+            if (earlier.revisionId !== earlierId || !covers(earlier)) continue;
+            if (spans.some((later) => later.revisionId === laterId && covers(later) &&
+                later.start < earlier.end && earlier.start < later.end)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /** Following proposals inherit the effective baseline of the decision on their predecessor. */
 export function rebaseFollowingFormats(body: IDocumentBody, id: string, revision: IDocumentFormatRevision, reject: boolean): IDocumentRevisionUpdate[] {
     const updates: IDocumentRevisionUpdate[] = [];
@@ -348,9 +366,12 @@ export function rebaseFollowingFormats(body: IDocumentBody, id: string, revision
 
             // Only the inherited baseline follows a rejection. A later accepted
             // value can already have removed this property from the overlap.
-            const inherited = !text || (Tools.diffValue(original.after, property.before) &&
-                revision.spans.some((span) => next.spans.some((s) => s.start < span.end && span.start < s.end) &&
-                    propertiesForSpan(revision, span).includes(original)));
+            let inherited = !text;
+            if (text && Tools.diffValue(original.after, property.before)) {
+                const visible = revision.spans.some((span) => propertiesForSpan(revision, span).includes(original) &&
+                    next.spans.some((s) => s.start < span.end && span.start < s.end));
+                inherited = visible || overlapsInDeletedText(body, id, revisionId, original);
+            }
             if (!inherited && !original.previousRevisionId) return [property];
             if (reject && inherited) {
                 if (Tools.diffValue(original.before, updated.after)) return [];
@@ -387,8 +408,9 @@ function competingProperty(a: Property, b: Property): boolean {
     return sameProperty(a, b) && a.previousRevisionId === b.previousRevisionId && Tools.diffValue(a.before, b.before);
 }
 
-function isSameProposal(a: Property, b: Property) {
-    return competingProperty(a, b) && Tools.diffValue(a.after, b.after);
+function settlesFormat(body: IDocumentBody, earlierId: string, earlier: Property, accepted: Property): boolean {
+    return (competingProperty(earlier, accepted) && Tools.diffValue(earlier.after, accepted.after)) ||
+        repeatsFormat(body, earlierId, earlier, accepted);
 }
 
 // A batch can retire all or part of another proposal. Both the reviewer and
@@ -402,7 +424,10 @@ export function linkDuplicateTextFormats(body: IDocumentBody, link: (id: string,
     for (const [index, range] of ranges.entries()) {
         for (let i = index + 1; i < ranges.length && ranges[i].start < range.end; i++) {
             const peer = ranges[i];
-            if (peer.id === range.id || !range.properties.some((p) => peer.properties.some((q) => isSameProposal(p, q)))) continue;
+            if (peer.id === range.id) continue;
+            const linked = range.properties.some((p) => peer.properties.some((q) =>
+                settlesFormat(body, range.id, p, q) || settlesFormat(body, peer.id, q, p)));
+            if (!linked) continue;
             link(range.id, peer.id);
             link(peer.id, range.id);
         }
@@ -447,7 +472,8 @@ export function followsFormat(body: IDocumentBody, earlierId: string, later: Pro
 function trimAcceptedFormat(
     accepted: IDocumentFormatRevision,
     peer: IDocumentFormatRevision,
-    settledBy: (earlier: Property, accepted: Property) => boolean
+    settledBy: (earlier: Property, accepted: Property) => boolean,
+    held?: ReadonlySet<string>
 ): IDocumentFormatRevision | null {
     const slices = splitFormatChanges(formatSlices(peer), { accepted });
     const pending = slices.flatMap(({ spans: [{ start, end }], properties }) => {
@@ -455,8 +481,9 @@ function trimAcceptedFormat(
         const rest = properties.filter((p) => !settled.some((q) => settledBy(p, q)));
         return rest.length ? [{ start, end, rest }] : [];
     });
-    if (!pending.length) return null;
-    const properties = peer.properties.filter((p) => pending.some(({ rest }) => rest.some((q) => sameProperty(p, q))));
+    const properties = peer.properties.filter((p) => held?.has(propertyPath(p)) ||
+        pending.some(({ rest }) => rest.some((q) => sameProperty(p, q))));
+    if (!properties.length) return null;
     const spans: IDocumentFormatRevisionSpan[] = [];
     for (const { start, end, rest } of pending) {
         const propertyKeys = rest.length === properties.length ? undefined : rest.map(propertyPath);
@@ -475,8 +502,10 @@ export function decideTextFormat(
     updates: IDocumentRevisionUpdate[]
 ) {
     updates.push(...rebaseFollowingFormats(body, id, revision, reject));
-    const actions = decideCompetingTextFormats(body, id, revision, reject, updates);
+    const fragments = decideDeletedFormats(body, id, reject, updates);
+    const actions = decideCompetingTextFormats(body, id, revision, reject, updates, { held: fragments.held });
     if (updates.length > 1) reconnectFormats(body, updates, revision);
+    updates.push(...fragments.updates);
     return actions;
 }
 
@@ -488,17 +517,21 @@ export function decideCompetingTextFormats(
     id: string,
     revision: IDocumentFormatRevision,
     reject: boolean,
-    updates: IDocumentRevisionUpdate[]
+    updates: IDocumentRevisionUpdate[],
+    context: { history?: IDocumentBody; held?: ReadonlyMap<string, ReadonlySet<string>> } = {}
 ): TextXAction[] | undefined {
     // Imported formatting can be repeated in the source and destination
     // of a Word move. Its existing move history determines the outcome.
     if (revision.target !== 'textRun' || revision.source) return;
+    const { history = body, held } = context;
     const peers: Record<string, IDocumentFormatRevision> = Object.create(null);
     for (const [peerId, peer] of Object.entries(body.revisions ?? {})) {
         if (id === peerId || peer.kind !== 'format' || peer.target !== 'textRun' || peer.source) continue;
-        if (!peer.spans.some((a) => revision.spans.some((b) => a.start < b.end && b.start < a.end))) continue;
+        const overlaps = peer.spans.some((a) => revision.spans.some((b) => a.start < b.end && b.start < a.end));
+        if (!overlaps && !held?.has(peerId)) continue;
         const related = peer.properties.some((p) => revision.properties.some((q) =>
-            competingProperty(p, q) || (reject ? repeatsFormat(body, id, q, p) : repeatsFormat(body, peerId, p, q))));
+            competingProperty(p, q) ||
+            (reject ? repeatsFormat(history, id, q, p) : repeatsFormat(history, peerId, p, q))));
         if (related) peers[peerId] = peer;
     }
     const ids = Object.keys(peers).sort();
@@ -510,8 +543,12 @@ export function decideCompetingTextFormats(
     } else {
         for (const peerId of ids) {
             const peer = peers[peerId];
-            const remaining = trimAcceptedFormat(revision, peer, (p, q) =>
-                isSameProposal(p, q) || repeatsFormat(body, peerId, p, q));
+            const remaining = trimAcceptedFormat(
+                revision,
+                peer,
+                (p, q) => settlesFormat(history, peerId, p, q),
+                held?.get(peerId)
+            );
             if (remaining !== peer) updates.push({ revisionId: peerId, revision: remaining });
         }
     }
@@ -526,7 +563,7 @@ export function decideCompetingTextFormats(
         });
         const patches: Property[] = [];
         for (const property of properties) {
-            if (reject && alternatives.some((other) => repeatsFormat(body, id, property, other))) continue;
+            if (reject && alternatives.some((other) => repeatsFormat(history, id, property, other))) continue;
             const alternative = alternatives.find((other) => competingProperty(property, other));
             if (!alternative) {
                 if (reject) patches.push(property);
@@ -592,22 +629,89 @@ export function sortDeletedFormats(deletion: IDocumentDeleteRevision) {
         (a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0));
 }
 
-export function decideDeletedFormat(
+// A proposal can own properties in the live text and in several deletions.
+// Decide each fragment first so a visible trim only retires an exhausted owner.
+export function decideDeletedFormats(
+    body: IDocumentBody,
+    id: string,
+    reject: boolean,
+    decisions: IDocumentRevisionUpdate[]
+) {
+    // A rejection can also retire a later reset of the same property.
+    const retired = new Set(decisions.filter((update) => update.revision === null).map((update) => update.revisionId));
+    const updates: IDocumentRevisionUpdate[] = [];
+    const held = new Map<string, Set<string>>();
+    for (const [revisionId, deletion] of Object.entries(body.revisions ?? {})) {
+        if (!('at' in deletion) || !deletion.sourceFormats?.length) continue;
+        const next = decideDeletedFormat(deletion, id, reject, retired, body);
+        if (next !== deletion) updates.push({ revisionId, revision: next });
+        if (reject) continue;
+        // An empty set means the last held span was settled by this acceptance.
+        for (const span of deletion.sourceFormats) {
+            if (!held.has(span.revisionId)) held.set(span.revisionId, new Set());
+        }
+        for (const span of next.sourceFormats ?? []) {
+            const owner = body.revisions?.[span.revisionId];
+            if (owner?.kind !== 'format') continue;
+            const keys = held.get(span.revisionId)!;
+            for (const property of propertiesForSpan(owner, span)) keys.add(propertyPath(property));
+        }
+    }
+    return { updates, held };
+}
+
+// Project each owner into fragment coordinates. Its property history still
+// belongs to the document, including intermediate proposals outside this slice.
+function fragmentFormats(deletion: IDocumentDeleteRevision, history: IDocumentBody) {
+    const formats: Record<string, IDocumentFormatRevision> = Object.create(null);
+    for (const { revisionId, ...span } of deletion.sourceFormats ?? []) {
+        const owner = history.revisions?.[revisionId];
+        if (owner?.kind !== 'format') continue;
+        formats[revisionId] ??= { ...owner, spans: [] };
+        formats[revisionId].spans.push(span);
+    }
+    return formats;
+}
+
+function decideDeletedFormat(
     deletion: IDocumentDeleteRevision,
     revisionId: string,
-    revision: IDocumentFormatRevision,
-    reject: boolean
+    reject: boolean,
+    retired: ReadonlySet<string>,
+    history: IDocumentBody
 ): IDocumentDeleteRevision {
-    const spans = deletion.sourceFormats!.filter((part) => part.revisionId === revisionId);
+    const { sourceFormats } = deletion;
+    if (!sourceFormats?.some((part) => retired.has(part.revisionId))) return deletion;
+
     const updated = { ...deletion };
-    const remaining = deletion.sourceFormats!.filter((part) => part.revisionId !== revisionId);
-    if (remaining.length) updated.sourceFormats = remaining;
-    else delete updated.sourceFormats;
-    if (reject) {
-        updated.fragment = textXApply(
-            Tools.deepClone(deletion.fragment),
-            restoreFormatActions(deletion.fragment, { ...revision, spans })
-        );
+    const formats = fragmentFormats(deletion, history);
+    const target = formats[revisionId];
+    const changes: IDocumentRevisionUpdate[] = [{ revisionId, revision: null }];
+    if (target) {
+        const fragment = { ...deletion.fragment, revisions: formats };
+        const actions = decideCompetingTextFormats(fragment, revisionId, target, reject, changes, { history }) ??
+            (reject ? restoreFormatActions(fragment, target) : []);
+        if (actions.length) updated.fragment = textXApply(Tools.deepClone(deletion.fragment), actions);
+    }
+
+    const remaining = sourceFormats.filter((part) =>
+        !retired.has(part.revisionId) && !changes.some((change) => change.revisionId === part.revisionId));
+    for (const change of changes) {
+        const peer = change.revision;
+        if (peer?.kind !== 'format' || retired.has(change.revisionId)) continue;
+        for (const span of peer.spans) {
+            const part = { ...span, revisionId: change.revisionId };
+            if (!part.propertyKeys && peer.properties.length < formats[change.revisionId].properties.length) {
+                part.propertyKeys = peer.properties.map(propertyPath);
+            }
+            remaining.push(part);
+        }
+    }
+    if (remaining.length) {
+        updated.sourceFormats = remaining;
+        if (changes.length > 1) sortDeletedFormats(updated);
+    } else {
+        delete updated.sourceFormats;
     }
     return updated;
 }

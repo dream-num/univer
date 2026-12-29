@@ -1081,13 +1081,17 @@ export class FDocument extends FBaseInitialable {
      */
     insertParagraph(index: number, text: string = '', segmentId: string = ''): FDocumentParagraph {
         const offset = this._getParagraphInsertOffset(index, segmentId);
+        // A tracked append splits the last paragraph just like Enter. The required
+        // final mark must stay outside the suggestion so rejection restores the original.
+        const splitLast = offset > 0 && this.getWriteMode() === 'suggest' && this.getBody(segmentId).dataStream[offset] === '\n';
+        const position = splitLast ? offset - 1 : offset;
         const result = replaceBodyRange(
             {
-                startOffset: offset,
-                endOffset: offset,
+                startOffset: position,
+                endOffset: position,
                 segmentId,
             },
-            buildPlainTextInsertBody(`${text}\r`),
+            buildPlainTextInsertBody(splitLast ? `\r${text}` : `${text}\r`),
             this._documentDataModel,
             this._commandService
         );

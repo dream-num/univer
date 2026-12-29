@@ -36,6 +36,59 @@ function isPiece(item: IDocumentRevisionUpdate): item is IDeletionPiece {
 
 export class DocumentRevisionConflictError extends Error {}
 
+function capturedSources(changes: IDocumentRevisionUpdate[], captured: ICaptured[]) {
+    const spans: NonNullable<IDocumentDeleteRevision['sourceSpans']> = [];
+    for (const { revision, revisionId } of changes) {
+        if (revision?.kind !== 'insert' || revision.moveId) continue;
+        for (const span of revision.spans) {
+            for (const range of captured) {
+                const start = Math.max(span.start, range.start);
+                const end = Math.min(span.end, range.end);
+                if (start >= end) continue;
+                const offset = range.fragmentStart - range.start;
+                spans.push({ revisionId, start: start + offset, end: end + offset });
+            }
+        }
+    }
+    return spans;
+}
+
+/**
+ * Replaying an insertion decision changes ownership without changing the text.
+ * Map the original spans into the text a later edit has since deleted.
+ */
+export function rebaseDeletionSources(
+    actions: TextXAction[],
+    peers: IDocumentRevisionUpdate[],
+    moved: IDocumentRevisionUpdate[],
+    previous: IDocumentRevisionUpdate[]
+): void {
+    if (!previous.length || !peers.some((u) => u.captured?.length) || !actions.every((a) => a.t === TextXActionType.RETAIN)) {
+        return;
+    }
+
+    const pending = new Set(moved.map((entry) => entry.revisionId));
+    const old = new Map(previous.map((entry) => [entry.revisionId, entry.revision]));
+    const changes = getRevisionUpdates(actions).filter((u) => !u.decision && pending.has(u.revisionId));
+    const restored = changes.filter((u) => old.get(u.revisionId) === null && u.revision?.kind === 'insert');
+    const removed = new Set(changes.filter((u) => !u.revision && old.get(u.revisionId)?.kind === 'insert').map((u) => u.revisionId));
+    if (!restored.length && !removed.size) return;
+
+    for (const { revisionId, revision, captured } of peers) {
+        if (!captured?.length || !revision || !('at' in revision) || revision.moveId || pending.has(revisionId)) continue;
+        const sources = revision.sourceSpans ?? [];
+        const spans = sources.filter((span) => !removed.has(span.revisionId));
+        const added = capturedSources(restored, captured);
+        if (!added.length && sources.length === spans.length) continue;
+        const next = { ...revision };
+        spans.push(...added);
+        if (spans.length) next.sourceSpans = spans.sort((a, b) => a.start - b.start);
+        else delete next.sourceSpans;
+        moved.push({ revisionId, revision: next });
+        previous.push({ revisionId, revision });
+    }
+}
+
 export function sliceDeletion(deletion: IDocumentDeleteRevision, from: number, to: number): IDocumentDeleteRevision {
     const part = { ...deletion, fragment: getBodySliceForTextXAction(deletion.fragment, from, to, false) };
     for (const key of ['sourceSpans', 'sourceFormats', 'movePrefixes'] as const) {

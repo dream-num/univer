@@ -47,6 +47,7 @@ import {
     DocumentRevisionConflictError,
     mergeDeletionSplits,
     rebaseCapturedDeletion,
+    rebaseDeletionSources,
     splitDeletionAtInput,
     splitDeletionHistory,
 } from './rebase-deletion';
@@ -193,6 +194,12 @@ function addCoveredSource(updates: IDocumentRevisionUpdate[], source: IDocumentR
     const index = order ? updates.findIndex((item) => order.indexOf(item.revisionId) > order.indexOf(source.revisionId)) : -1;
     if (index < 0) updates.push(source);
     else updates.splice(index, 0, source);
+}
+
+function withdrawsSource(update: IDocumentRevisionUpdate, other: IDocumentRevisionUpdate[]): boolean {
+    const revision = update.revision;
+    return !!update.captured?.length && !!revision && 'at' in revision && !!revision.sourceSpans?.some((span) =>
+        other.some((change) => change.revisionId === span.revisionId && !change.revision && !change.decision));
 }
 
 function rebaseCoveredInsertions(updates: IDocumentRevisionUpdate[], peers: IDocumentRevisionUpdate[]): void {
@@ -559,8 +566,14 @@ export class TextX {
             if (!own.length) preserveConcurrentBreaks(first, after, peers);
             const peerAfterOwn = TextX.transform(second, first, opposite);
             if (rebaseDecision) rebaseDecisionRanges(first, second, after);
-            const moved = updates.filter((u) => !splits || !splits.left.includes(u)).flatMap((update) => splitDeletionAtInput(update, second, peers, after) ??
-                moveRevisionUpdates([rebaseCapturedDeletion(update, second, priority === 'left').update], peerAfterOwn));
+            // Withdrawing a suggestion removes its text even when a later deletion
+            // holds it. Neither replay direction may restore the withdrawn source.
+            const moved = updates.filter((u) => !splits || !splits.left.includes(u)).flatMap((update) => {
+                const split = splitDeletionAtInput(update, second, peers, after);
+                if (split) return split;
+                const firstWriter = priority === 'left' && !withdrawsSource(update, peers);
+                return moveRevisionUpdates([rebaseCapturedDeletion(update, second, firstWriter).update], peerAfterOwn);
+            });
             if (splits) moved.push(...mergeDeletionSplits(splits, after, peerAfterOwn));
             const peerMove = revisionPositionMap(after);
             for (const item of peers) {
@@ -570,7 +583,7 @@ export class TextX {
                         if (index === 0) delete piece.createsSplit;
                         moved.push(piece);
                     }
-                } else if (priority === 'left') {
+                } else if (priority === 'left' || withdrawsSource(item, own)) {
                     const clipped = rebaseCapturedDeletion(item, first, false);
                     if (clipped.clipped) {
                         const { revisionId, revision } = clipped.update;
@@ -590,6 +603,7 @@ export class TextX {
                 return rebaseCapturedDeletion(item, peerAfterOwn, priority === 'left').update;
             });
             const old = moveRevisionUpdates(previous, second);
+            rebaseDeletionSources(thisActions, peers, moved, old);
             rebaseFormatEdit(moved, old, own, thisActions, peers);
             rebaseFormatEdit(moved, old, peers, otherActions, own);
             const peerDecisionsOnly = peers.filter((peer) => peer.decision);
@@ -943,10 +957,17 @@ export class TextX {
         for (const { id } of anchors) {
             if (!updates.some((update) => update.revisionId === id)) restoreIds.delete(id);
         }
-        return appendRevisionAnchors(appendRevisionUpdates(text, updates, Array.from(restoreIds, (revisionId) => ({
-            revisionId,
-            revision: Tools.deepClone(doc.revisions?.[revisionId] ?? null),
-        }))), anchors);
+        // Re-inverting an undo builds the redo. The document holds the fragment,
+        // but only the inverse operation knows which source characters it captured.
+        const captures = new Map(getRevisionUpdates(actions, true)
+            .filter((item) => item.captured?.length)
+            .map((item) => [item.revisionId, item.captured]));
+        const previous = Array.from(restoreIds, (revisionId) => {
+            const revision = Tools.deepClone(doc.revisions?.[revisionId] ?? null);
+            const captured = revision && 'at' in revision && captures.get(revisionId);
+            return { revisionId, revision, ...(captured ? { captured } : {}) };
+        });
+        return appendRevisionAnchors(appendRevisionUpdates(text, updates, previous), anchors);
     }
 
     private _actions: TextXAction[] = [];

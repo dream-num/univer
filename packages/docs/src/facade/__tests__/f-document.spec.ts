@@ -393,6 +393,26 @@ describe('FDocument', () => {
         univer.dispose();
     });
 
+    it.each(['append', 'insert'])('restores the final paragraph after rejecting a suggested %s at the end', async (method) => {
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const before = document.save().body!;
+        document.setWriteMode('suggest');
+        const added = method === 'append'
+            ? document.appendParagraph('Summary')
+            : document.insertParagraph(document.getParagraphs().length, 'Summary');
+        expect(added.getText()).toBe('Summary');
+        expect(document.getReviewedText('original')).toBe(before.dataStream);
+        const changes = document.getAllTrackedChanges();
+        expect(changes.length).toBeGreaterThan(0);
+        for (const change of changes) {
+            expect(change.reject()).toBe(true);
+        }
+        expect(document.getAllTrackedChanges()).toHaveLength(0);
+        expect(document.save().body?.dataStream).toBe(before.dataStream);
+        expect(document.getParagraphs()).toHaveLength(1);
+    });
+
     it('edits document text through body and paragraph operations', () => {
         expect(document.insertText(6, 'Univer')).toBe(true);
         expect(document.save().body?.dataStream).toBe('Hello,Univer\r\n');

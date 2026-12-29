@@ -527,6 +527,55 @@ describe('tracked document text', () => {
         { st: 3, ed: 4, ts: { fs: 12 } },
     ];
 
+    it.each(['accept', 'reject'] as const)('restores deleted text after %s on the whole line size', (decision) => {
+        const body = suggestSizes(16, 18);
+        TextX.apply(body, track(body, remove(1, 2), 'alice'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, '0', decision));
+        TextX.apply(body, buildDocumentRevisionDecision(body, '1', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'alice1', 'reject'));
+
+        expect(body.dataStream).toBe('共七天。\r\n');
+        expect(body.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: decision === 'accept' ? 16 : 12 } }]);
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each([1, 2])('keeps pending bold when a size reset is invalidated in a deletion of length %i', (length) => {
+        const body = suggestSizes(16, 12);
+        TextX.apply(body, boldMiddle(body));
+        TextX.apply(body, track(body, remove(1, length), 'bob'));
+        const vote = buildDocumentRevisionDecision(body, '0', 'reject');
+        const undo = TextX.invert(TextX.makeInvertible(structuredClone(vote), body));
+        const rejected = TextX.apply(structuredClone(body), vote);
+
+        const undone = TextX.apply(structuredClone(rejected), undo);
+        expect(undone.revisions).toEqual(body.revisions);
+        expect(undone.dataStream).toBe(body.dataStream);
+
+        TextX.apply(rejected, buildDocumentRevisionDecision(rejected, 'bob1', 'reject'));
+        expect(rejected.dataStream).toBe('共七天。\r\n');
+        expect(rejected.revisions?.alice1).toMatchObject({ spans: [{ start: 1, end: 3 }] });
+        expect(rejected.textRuns).toContainEqual({ st: 1, ed: 3, ts: { fs: 12, bl: 1 } });
+
+        TextX.apply(rejected, buildDocumentRevisionDecision(rejected, 'alice1', 'reject'));
+        expect(rejected.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+        expect(rejected.revisions).toBeUndefined();
+    });
+
+    it.each([1, 2])('converges when a size reset is invalidated during a deletion of length %i', (length) => {
+        const body = suggestSizes(16, 12);
+        const vote = buildDocumentRevisionDecision(body, '0', 'reject');
+        const deletion = track(body, remove(1, length), 'bob');
+        const deleted = TextX.apply(structuredClone(body), deletion);
+        const serial = buildDocumentRevisionDecision(deleted, '0', 'reject');
+
+        const result = converge(body, deletion, vote, 'left');
+        expect(result).toEqual(TextX.apply(deleted, serial));
+        TextX.apply(result, buildDocumentRevisionDecision(result, 'bob1', 'reject'));
+        expect(result.dataStream).toBe(body.dataStream);
+        expect(result.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+        expect(result.revisions).toBeUndefined();
+    });
+
     it.each([['0', '2'], ['2', '0']])('preserves 14 pt when rejecting repeated 16 pt edits in order %s, %s', (a, b) => {
         const body = suggestSizes(16, 14, 16);
         TextX.apply(body, buildDocumentRevisionDecision(body, '1', 'accept'));
@@ -558,6 +607,78 @@ describe('tracked document text', () => {
             TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
         }
         expect(body.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each(['accept', 'reject'] as const)('converges when a deletion overlaps a repeated size %s', (decision) => {
+        const body = suggestSizes(16, 14, 16);
+        const id = decision === 'reject' ? '0' : '2';
+        const vote = buildDocumentRevisionDecision(body, id, decision);
+        const deletion = track(body, remove(1, 1), 'bob');
+        const deleted = TextX.apply(structuredClone(body), deletion);
+        const serial = buildDocumentRevisionDecision(deleted, id, decision);
+        expect(converge(body, deletion, vote, 'left')).toEqual(TextX.apply(deleted, serial));
+    });
+
+    it('settles a duplicate proposal held entirely in deleted text', () => {
+        const body = concurrentFormats({ fs: 16 }, { fs: 16 });
+        TextX.apply(body, track(body, remove(1, 2), 'carol'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'alice1', 'accept'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'carol1', 'reject'));
+        expect(body.revisions).toBeUndefined();
+        expect(body.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 16 } }]);
+    });
+
+    it('keeps an earlier format on the deleted prefix outside the accepted range', () => {
+        const body = concurrentFormats({ fs: 16 }, { fs: 16 }, 1, 4);
+        TextX.apply(body, track(body, remove(0, 1), 'carol'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'bob1', 'accept'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'carol1', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'alice1', 'reject'));
+        expect(body.textRuns).toEqual([{ st: 0, ed: 1, ts: { fs: 12 } }, { st: 1, ed: 4, ts: { fs: 16 } }]);
+    });
+
+    it.each([[14, 1], [14, 2], [12, 1]])('keeps a repeat after %i pt in %i deleted characters', (size, length) => {
+        const body = suggestSizes(16, size, 16);
+        TextX.apply(body, track(body, remove(1, length), 'bob'));
+        const accept = buildDocumentRevisionDecision(body, '2', 'accept');
+        const undo = TextX.invert(TextX.makeInvertible(structuredClone(accept), body));
+        const accepted = TextX.apply(structuredClone(body), accept);
+        expect(TextX.apply(structuredClone(accepted), undo).revisions).toEqual(body.revisions);
+
+        const reopened: IDocumentBody = JSON.parse(JSON.stringify(accepted));
+        for (const id of ['0', '1', 'bob1']) {
+            TextX.apply(reopened, buildDocumentRevisionDecision(reopened, id, 'reject'));
+        }
+        expect(reopened.dataStream).toBe('共七天。\r\n');
+        expect(reopened.textRuns).toEqual(localSize(16));
+        expect(reopened.revisions).toBeUndefined();
+    });
+
+    it.each([1, 2])('preserves the later size inside a deletion of length %i until it is decided', (length) => {
+        const body = suggestSizes(16, 14, 16);
+        TextX.apply(body, track(body, remove(1, length), 'bob'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, '0', 'reject'));
+        expect(body.revisions?.bob1).toMatchObject({
+            fragment: { textRuns: [{ st: 0, ed: length, ts: { fs: 16 } }] },
+        });
+        TextX.apply(body, buildDocumentRevisionDecision(body, '1', 'accept'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, '2', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'bob1', 'reject'));
+        expect(body.textRuns).toEqual(localSize(14));
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it('projects a later repeat before accepting the shortened earlier suggestion in a batch', () => {
+        const body = suggestSizes(16, 12, 16);
+        const peers = getDocumentReviewDecisionDependencies(body);
+        expect(peers.get('0')?.has('2')).toBe(true);
+        expect(peers.get('2')).toContain('0');
+        expect(peers.get('0')).not.toContain('1');
+        for (const id of ['2', '1', '0']) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, 'accept'));
+        }
+        expect(body.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 16 } }]);
         expect(body.revisions).toBeUndefined();
     });
 
@@ -979,6 +1100,53 @@ describe('tracked document text', () => {
         const result = converge(body, decision, track(body, insert(2, '!'), 'B'), priority);
         expect(result.dataStream).toBe('甲!乙\r\n');
         expect(result.revisions).toEqual({ B1: expect.objectContaining({ spans: [{ start: 1, end: 2 }] }) });
+    });
+
+    it.each([1, 2])('restores insertion ownership after undoing acceptance across a deletion of length %i', (length) => {
+        const body: IDocumentBody = { dataStream: 'ac\r\n' };
+        TextX.apply(body, track(body, insert(1, 'XY'), 'A'));
+        const accept = TextX.makeInvertible(buildDocumentRevisionDecision(body, 'A1', 'accept'), body);
+        TextX.apply(body, accept);
+        const peer = track(body, remove(1, length), 'B');
+        const undo = TextX.transform(TextX.invert(accept), peer, 'right');
+        TextX.apply(body, peer);
+        TextX.apply(body, undo);
+        expect(body.revisions?.B1).toMatchObject({ sourceSpans: [{ revisionId: 'A1', start: 0, end: length }] });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'B1', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'A1', 'reject'));
+        expect(body.revisions).toBeUndefined();
+        expect(body.dataStream).toBe('ac\r\n');
+    });
+
+    it('keeps only one copy of a deletion when a peer deletes the same word before redo', () => {
+        const body: IDocumentBody = { dataStream: 'one two\r\n' };
+        const first = TextX.makeInvertible(track(body, remove(4, 3), 'A'), body);
+        TextX.apply(body, first);
+        const undo = TextX.makeInvertible(TextX.invert(first), body);
+        TextX.apply(body, undo);
+        const peer = track(body, remove(4, 3), 'B');
+        const redo = TextX.transform(TextX.invert(undo), peer, 'right');
+        TextX.apply(body, peer);
+        TextX.apply(body, redo);
+        expect(Object.keys(body.revisions!)).toEqual(['B1']);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'B1', 'reject'));
+        expect(body.dataStream).toBe('one two\r\n');
+    });
+
+    it.each([1, 2])('withdraws inserted text from a peer deletion of length %i on undo', (length) => {
+        const body: IDocumentBody = { dataStream: 'ac\r\n' };
+        const first = TextX.makeInvertible(track(body, insert(1, 'b'), 'A'), body);
+        TextX.apply(body, first);
+        const peer = track(body, remove(1, length), 'B');
+        const undo = TextX.transform(TextX.invert(first), peer, 'right');
+        TextX.apply(body, peer);
+        TextX.apply(body, undo);
+        if (length === 2) {
+            expect(body.revisions?.B1).toMatchObject({ fragment: { dataStream: 'c' } });
+            TextX.apply(body, buildDocumentRevisionDecision(body, 'B1', 'reject'));
+        }
+        expect(body.revisions).toBeUndefined();
+        expect(body.dataStream).toBe('ac\r\n');
     });
 
     it('rebases the stored deletion ranges in an undo when a peer types before the deleted text', () => {

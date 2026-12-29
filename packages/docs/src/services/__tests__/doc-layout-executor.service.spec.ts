@@ -176,11 +176,21 @@ describe('DocLayoutExecutorService', () => {
         const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, snapshot);
         setDocumentReviewView(model, 'original');
         setDocumentReviewFilter(model, { kind: 'insert' });
-        const start = service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
         const locale = injector.get(LocaleService);
-        locale.setLocale(locale.getCurrentLocale() === LocaleType.ZH_CN ? LocaleType.EN_US : LocaleType.ZH_CN);
+        const chinese = { review: { original: '原始版本' } };
+        locale.load({ [LocaleType.EN_US]: { review: { original: 'Original' } }, [LocaleType.ZH_CN]: chinese });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const start = service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
+        locale.setLocale(LocaleType.ZH_CN);
+        locale.setDirection('ltr');
         expect((await start)?.status).toBe(DocLayoutSessionStatus.ACCEPTED);
         expect(executor.createSession).toHaveBeenCalledOnce();
+        expect(executor.createSession).toHaveBeenCalledWith(expect.objectContaining({
+            locale: LocaleType.ZH_CN,
+            localeData: expect.objectContaining(chinese),
+            direction: 'ltr',
+        }));
         expect(executor.startLayout).toHaveBeenCalledWith(expect.objectContaining({
             review: expect.objectContaining({ view: 'original', filter: { kind: 'insert' } }),
         }));

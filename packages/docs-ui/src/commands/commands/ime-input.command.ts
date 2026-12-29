@@ -293,6 +293,8 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             IRichTextEditingMutationParams
         >(doMutation.id, doMutation.params);
 
+        if (!result) return false;
+
         const createdTextRuns = !hadTextRuns && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns !== undefined;
         imeInputManagerService.pushUndoRedoMutationParams(result, doMutation.params!, createdTextRuns);
         if (replacesComplexSelection) {
@@ -304,7 +306,7 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             });
         }
 
-        return Boolean(result);
+        return true;
     },
 };
 

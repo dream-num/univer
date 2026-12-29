@@ -115,5 +115,51 @@ describe('Test round function', () => {
                 [2.2, 2.1, -1.58, 22, 630, 0, -0, ErrorType.NA, ErrorType.NA],
             ]);
         });
+
+        it('Value is array containing StringValueObject elements', () => {
+            const singleCell = ArrayValueObject.create({
+                calculateValueList: [[StringValueObject.create('42')]],
+                rowCount: 1,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            expect(transformToValue(testFunction.calculate(singleCell, NumberValueObject.create(0)).getArrayValue())).toStrictEqual([[42]]);
+
+            const decimalCell = ArrayValueObject.create({
+                calculateValueList: [[StringValueObject.create('42.5')]],
+                rowCount: 1,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            expect(transformToValue(testFunction.calculate(decimalCell, StringValueObject.create('1')).getArrayValue())).toStrictEqual([[42.5]]);
+
+            const arrayLiteral = ArrayValueObject.create({
+                calculateValueList: [[StringValueObject.create('42.4'), StringValueObject.create('100.6')]],
+                rowCount: 1,
+                columnCount: 2,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            expect(transformToValue(testFunction.calculate(arrayLiteral, NumberValueObject.create(0)).getArrayValue())).toStrictEqual([[42, 101]]);
+
+            const nonNumericCell = ArrayValueObject.create({
+                calculateValueList: [[StringValueObject.create('abc')]],
+                rowCount: 1,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            expect(transformToValue(testFunction.calculate(nonNumericCell, NumberValueObject.create(0)).getArrayValue())).toStrictEqual([[ErrorType.VALUE]]);
+        });
     });
 });

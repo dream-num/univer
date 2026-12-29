@@ -56,6 +56,29 @@ function isCoveredByMerge(note: ISheetNote, range: IRange) {
         Rectangle.contains(range, cellToRange(note.row, note.col));
 }
 
+function resolveFallbackNoteId(sheetId: string, row: number, col: number, usedIds: Set<string>): string {
+    const baseId = `note_${sheetId}_${row}_${col}`;
+    let id = baseId;
+    let suffix = 1;
+    while (usedIds.has(id)) {
+        id = `${baseId}_${suffix++}`;
+    }
+    usedIds.add(id);
+    return id;
+}
+
+function collectExistingNoteIds(sheetNotes: INoteData[string]): Set<string> {
+    const usedIds = new Set<string>();
+    Object.values(sheetNotes).forEach((colNotes) => {
+        Object.values(colNotes).forEach((note) => {
+            if (note.id) {
+                usedIds.add(note.id);
+            }
+        });
+    });
+    return usedIds;
+}
+
 export class SheetsNoteResourceController extends Disposable {
     constructor(
         @IResourceManagerService private readonly _resourceManagerService: IResourceManagerService,
@@ -149,10 +172,13 @@ export class SheetsNoteResourceController extends Disposable {
                     Object.entries(value).forEach(([sheetId, sheetNotes]) => {
                         const worksheet = workbook?.getSheetBySheetId(sheetId);
                         const occupiedMerges = new Set<IRange>();
+                        const usedIds = collectExistingNoteIds(sheetNotes);
                         Object.entries(sheetNotes).forEach(([row, colNotes]) => {
                             Object.entries(colNotes).forEach(([col, note]) => {
-                                let noteRow = Number(row);
-                                let noteCol = Number(col);
+                                const rawRow = Number(row);
+                                const rawCol = Number(col);
+                                let noteRow = rawRow;
+                                let noteCol = rawCol;
                                 const merge = worksheet?.getMergedCell(noteRow, noteCol);
                                 // Keep the first saved note visible and preserve every additional note for unmerge.
                                 if (merge && !occupiedMerges.has(merge)) {
@@ -160,7 +186,10 @@ export class SheetsNoteResourceController extends Disposable {
                                     noteRow = merge.startRow;
                                     noteCol = merge.startColumn;
                                 }
-                                this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, note);
+                                const normalizedNote = note.id
+                                    ? note
+                                    : { ...note, id: resolveFallbackNoteId(sheetId, rawRow, rawCol, usedIds) };
+                                this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, normalizedNote);
                             });
                         });
                     });

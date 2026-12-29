@@ -50,6 +50,7 @@ const LOCALE_TAGS = new Set([
     'ru-RU',
     'sk-SK',
     'th-TH',
+    'tr-TR',
     'vi-VN',
     'zh-CN',
     'zh-HK',

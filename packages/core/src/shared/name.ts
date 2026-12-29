@@ -14,6 +14,13 @@
  * limitations under the License.
  */
 
+const INVALID_SHEET_NAME_CHARS_REGEX = /[:\\\/\?\*\[\]]/;
+const INVALID_CUSTOM_NAME_CHARS_REGEX = /[ :\\\/\?\*\[\]]/;
+const VALID_CUSTOM_NAME_START_REGEX = /^[\p{L}_]/u;
+const A1_REFERENCE_REGEX = /^\$?[A-Za-z]{1,3}\$?[0-9]+$/;
+const R1C1_REFERENCE_REGEX = /^[rR]\d+[cC]\d+$/;
+const PURE_NUMERIC_REGEX = /^\d+$/;
+
 /**
  * The name you entered for the worksheet or chart is invalid. Please ensure:
 
@@ -25,28 +32,13 @@
  * @returns {boolean} Returns true if the name is valid, false otherwise.
  */
 export function nameCharacterCheck(name: string) {
-    // Excel sheet name cannot be empty
-    if (name.length === 0) {
-        return false;
-    }
-
-    // Excel sheet name cannot exceed 31 characters
-    if (name.length > 31) {
-        return false;
-    }
-
-    // Excel sheet name cannot start or end with a single quote
-    if (name.startsWith("'") || name.endsWith("'")) {
-        return false;
-    }
-
-    // Excel sheet name cannot contain invalid characters
-    const invalidChars = /[:\\\/\?\*\[\]]/;
-    if (invalidChars.test(name)) {
-        return false;
-    }
-
-    return true;
+    return !(
+        name.length === 0
+        || name.length > 31
+        || name.startsWith("'")
+        || name.endsWith("'")
+        || INVALID_SHEET_NAME_CHARS_REGEX.test(name)
+    );
 }
 
 /**
@@ -64,51 +56,14 @@ export function nameCharacterCheck(name: string) {
  * @returns {boolean} Returns true if the name is valid, false otherwise.
  */
 export function customNameCharacterCheck(name: string, sheetNameSet: Set<string>): boolean {
-    // not empty
-    if (!name || name.length === 0) {
-        return false;
-    }
-
-    // Excel Define Name maximum length (use 255 to be safe)
-    if (name.length > 255) {
-        return false;
-    }
-
-    // cannot conflict with existing sheet names
-    if (sheetNameSet.has(name)) {
-        return false;
-    }
-
-    // cannot contain spaces or invalid chars : \ / ? * [ ]
-    const invalidChars = /[ :\\\/\?\*\[\]]/;
-    if (invalidChars.test(name)) {
-        return false;
-    }
-
-    // must start with a letter (including unicode letters, e.g. Chinese) or underscore
-    // use Unicode property escape \p{L} with 'u' flag to allow non-latin letters
-    const validStart = /^[\p{L}_]/u;
-    if (!validStart.test(name)) {
-        return false;
-    }
-
-    // cannot be a simple A1-style reference (e.g. A1, $A$1, AB123)
-    // column letters limited to reasonable length (1-3) and then numbers
-    const a1Ref = /^\$?[A-Za-z]{1,3}\$?[0-9]+$/;
-    if (a1Ref.test(name)) {
-        return false;
-    }
-
-    // cannot be R1C1 style reference like R1C1
-    const r1c1Ref = /^[rR]\d+[cC]\d+$/;
-    if (r1c1Ref.test(name)) {
-        return false;
-    }
-
-    // cannot be purely numeric
-    if (/^\d+$/.test(name)) {
-        return false;
-    }
-
-    return true;
+    return !(
+        !name
+        || name.length > 255
+        || sheetNameSet.has(name)
+        || INVALID_CUSTOM_NAME_CHARS_REGEX.test(name)
+        || !VALID_CUSTOM_NAME_START_REGEX.test(name)
+        || A1_REFERENCE_REGEX.test(name)
+        || R1C1_REFERENCE_REGEX.test(name)
+        || PURE_NUMERIC_REGEX.test(name)
+    );
 }

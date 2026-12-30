@@ -49,18 +49,13 @@ export class Styles {
         return this._index.find(data);
     }
 
-    /** Retains the legacy miss sentinel. The serialized argument is ignored. */
-    search(data: IStyleData, _styleObject: string): string {
-        return this.findStyleId(data) ?? '-1';
-    }
-
     get(id: string | Nullable<IStyleData>): Nullable<IStyleData> {
         if (typeof id !== 'string') return id;
         return this._styles[id];
     }
 
     /** Always registers a separate ID, even if an equivalent definition exists. */
-    add(data: IStyleData, _styleObject?: string): string {
+    add(data: IStyleData): string {
         let id = generateRandomId(6);
         while (Object.prototype.hasOwnProperty.call(this._styles, id)) {
             id = generateRandomId(6);

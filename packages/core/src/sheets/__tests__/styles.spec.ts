@@ -46,22 +46,21 @@ describe('Styles', () => {
         expect(styles.setValue({ fs: 12 })).toBe('title');
         styles.remove('title');
         styles.remove('title');
-        expect(styles.search({ fs: 12 }, '')).toBe('-1');
+        expect(styles.findStyleId({ fs: 12 })).toBeUndefined();
         expect(styles.setValue({ fs: 18 })).toBe('header');
         const id = styles.setValue({ fs: 12 })!;
         expect(styles.get(id)).toEqual({ fs: 12 });
     });
 
-    it('resolves legacy queries by value even with stale keys and preserves forced additions', () => {
+    it('finds styles by value and preserves forced additions', () => {
         const data = { fs: 12 };
         const styles = new Styles({ old: data });
-        const staleKey = JSON.stringify(data);
-        expect(styles.search({ fs: 18 }, staleKey)).toBe('-1');
+        expect(styles.findStyleId({ fs: 18 })).toBeUndefined();
         const added = { fs: 12 };
-        const id = styles.add(added, 'stale');
+        const id = styles.add(added);
         expect(id).not.toBe('old');
         expect(styles.get(id)).toBe(added);
-        expect(styles.search(data, staleKey)).toBe(id);
+        expect(styles.findStyleId(data)).toBe(id);
         styles.remove(id);
         expect(styles.setValue(added)).toBe('old');
         expect(styles.get('old')).toBe(data);

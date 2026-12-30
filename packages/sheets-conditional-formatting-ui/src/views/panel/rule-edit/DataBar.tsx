@@ -14,11 +14,9 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
 import type { IDataBar, IValueConfig } from '@univerjs/sheets-conditional-formatting';
-import type { IFormulaEditorRef } from '@univerjs/sheets-formula-ui';
-import { IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
-import { borderClassName, Checkbox, clsx, Radio, RadioGroup, Select } from '@univerjs/design';
+import { LocaleService } from '@univerjs/core';
+import { Checkbox, Radio, RadioGroup, Select } from '@univerjs/design';
 import {
     CFRuleType,
     CFValueType,
@@ -27,12 +25,13 @@ import {
     defaultDataBarPositiveColor,
 } from '@univerjs/sheets-conditional-formatting';
 import { FormulaEditor } from '@univerjs/sheets-formula-ui';
-import { useDependency, useSidebarClick } from '@univerjs/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDependency } from '@univerjs/ui';
+import { useEffect, useMemo, useState } from 'react';
 import type { LocaleKey } from '../../../locale/types';
 import type { IStyleEditorProps } from './type';
 import { ColorPicker } from '../../ColorPicker';
 import { ConditionalFormattingRulePreview } from '../../ConditionalFormattingRulePreview';
+import { RuleFormulaInput } from './RuleFormulaInput';
 import { RuleNumberInput } from './RuleNumberInput';
 import { previewClassName } from './styles';
 
@@ -51,19 +50,7 @@ const InputText = (props: {
     FormulaEditorComponent: NonNullable<IStyleEditorProps['FormulaEditorComponent']>;
 }) => {
     const { onChange, className, value, type, disabled = false, FormulaEditorComponent } = props;
-    const univerInstanceService = useDependency(IUniverInstanceService);
-    const unitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
-    const subUnitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()?.getSheetId();
 
-    const formulaEditorRef = useRef<IFormulaEditorRef>(null);
-    const [isFocusFormulaEditor, setIsFocusFormulaEditor] = useState(false);
-
-    useSidebarClick((e: MouseEvent) => {
-        const isOutSide = formulaEditorRef.current?.isClickOutSide(e);
-        isOutSide && setIsFocusFormulaEditor(false);
-    });
-
-    const _value = useRef(value);
     const config = useMemo(() => {
         if ([CFValueType.percentile, CFValueType.percent].includes(type)) {
             return {
@@ -78,29 +65,9 @@ const InputText = (props: {
     }, [type]);
 
     if (type === CFValueType.formula) {
-        const v = String(_value.current).startsWith('=') ? String(_value.current) || '' : '=';
         return (
             <div className="univer-w-full">
-                <FormulaEditorComponent
-                    ref={formulaEditorRef}
-                    className={clsx(`
-                      univer-box-border univer-h-8 univer-w-full univer-cursor-pointer univer-items-center
-                      univer-rounded-lg univer-bg-gray-0 univer-pt-2 univer-transition-colors
-                      hover:univer-border-primary-600
-                      dark:!univer-bg-gray-700 dark:!univer-text-gray-0
-                      [&>div:first-child]:univer-px-2.5
-                      [&>div]:univer-h-5 [&>div]:univer-ring-transparent
-                    `, borderClassName)}
-                    initValue={v as any}
-                    unitId={unitId}
-                    subUnitId={subUnitId}
-                    isFocus={isFocusFormulaEditor}
-                    onChange={(v = '') => {
-                        const formula = v || '';
-                        onChange(formula);
-                    }}
-                    onFocus={() => setIsFocusFormulaEditor(true)}
-                />
+                <RuleFormulaInput FormulaEditorComponent={FormulaEditorComponent} value={value} onChange={onChange} />
             </div>
         );
     }

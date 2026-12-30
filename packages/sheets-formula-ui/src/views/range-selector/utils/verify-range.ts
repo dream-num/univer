@@ -19,16 +19,19 @@ import { matchToken, sequenceNodeType } from '@univerjs/engine-formula';
 
 /**
  * @param {((string | ISequenceNode)[])} sequenceNodes
+ * @param {number} maxRangeCount Maximum number of reference nodes.
  * @return {*}
  */
-export const verifyRange = (sequenceNodes: (string | ISequenceNode)[]) => {
+export const verifyRange = (sequenceNodes: (string | ISequenceNode)[], maxRangeCount = Infinity) => {
+    let rangeCount = 0;
     const isFail = sequenceNodes.some((item) => {
         if (typeof item === 'string') {
             if (item !== matchToken.COMMA) {
                 return true;
             }
         } else {
-            if (item.nodeType !== sequenceNodeType.REFERENCE) {
+            rangeCount++;
+            if (item.nodeType !== sequenceNodeType.REFERENCE || rangeCount > maxRangeCount) {
                 return true;
             }
         }

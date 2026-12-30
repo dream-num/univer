@@ -105,11 +105,10 @@ export const MobileCellLinkEdit = () => {
         isDisplaySyncedWithPayloadRef.current = synced;
     });
 
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+    const workbook = editing && univerInstanceService.getUnit<Workbook>(editing.unitId, UniverInstanceType.UNIVER_SHEET);
     const definedName = useDefinedNameLink(editing?.unitId, type === SheetHyperLinkType.DEFINE_NAME ? payload : '');
     const { setOriginalLink } = definedName;
 
-    const subUnitId = workbook?.getActiveSheet().getSheetId() || '';
     // to polyfill the display value on old version data
     // case split tag is no longer needed
     const setNormalizedDisplay = useCallback((value: string) => {
@@ -329,7 +328,9 @@ export const MobileCellLinkEdit = () => {
     ];
 
     const handleRangeChange = useEvent((rangeText: string) => {
-        const newPayload = resolveRangePayload(rangeText, workbook?.getActiveSheet()?.getName() || '');
+        const sourceSheet = editing && workbook?.getSheetBySheetId(editing.subUnitId);
+        if (!sourceSheet) return;
+        const newPayload = resolveRangePayload(rangeText, sourceSheet.getName());
         if (!newPayload) {
             setPayload('');
             return;
@@ -343,8 +344,8 @@ export const MobileCellLinkEdit = () => {
         }
     });
 
-    if (!workbook) {
-        return;
+    if (!editing || !workbook) {
+        return null;
     }
 
     const hiddens = workbook.getHiddenWorksheets();
@@ -378,40 +379,38 @@ export const MobileCellLinkEdit = () => {
             return;
         }
 
-        if (editing) {
-            if (id) {
-                const commandId = editing.type === HyperLinkEditSourceType.EDITING ? UpdateRichHyperLinkCommand.id : UpdateHyperLinkCommand.id;
-                await commandService.executeCommand(commandId, {
-                    id,
-                    unitId: editing.unitId,
-                    subUnitId: editing.subUnitId,
-                    payload: {
-                        display: showLabel ? display : '',
-                        tooltip,
-                        payload: formatUrl(type, payload),
-                    },
+        if (id) {
+            const commandId = editing.type === HyperLinkEditSourceType.EDITING ? UpdateRichHyperLinkCommand.id : UpdateHyperLinkCommand.id;
+            await commandService.executeCommand(commandId, {
+                id,
+                unitId: editing.unitId,
+                subUnitId: editing.subUnitId,
+                payload: {
+                    display: showLabel ? display : '',
+                    tooltip,
+                    payload: formatUrl(type, payload),
+                },
+                row: editing.row,
+                column: editing.col,
+                documentId: editorBridgeService.getCurrentEditorId(),
+            });
+        } else {
+            const commandId = editing.type === HyperLinkEditSourceType.EDITING ? AddRichHyperLinkCommand.id : AddHyperLinkCommand.id;
+            await commandService.executeCommand(commandId, {
+                unitId: editing.unitId,
+                subUnitId: editing.subUnitId,
+                link: {
+                    id: generateRandomId(),
                     row: editing.row,
                     column: editing.col,
-                    documentId: editorBridgeService.getCurrentEditorId(),
-                });
-            } else {
-                const commandId = editing.type === HyperLinkEditSourceType.EDITING ? AddRichHyperLinkCommand.id : AddHyperLinkCommand.id;
-                await commandService.executeCommand(commandId, {
-                    unitId: editing.unitId,
-                    subUnitId: editing.subUnitId,
-                    link: {
-                        id: generateRandomId(),
-                        row: editing.row,
-                        column: editing.col,
-                        payload: formatUrl(type, payload),
-                        display: showLabel ? display : '',
-                        tooltip,
-                    },
-                    documentId: editorBridgeService.getCurrentEditorId(),
-                });
-            }
+                    payload: formatUrl(type, payload),
+                    display: showLabel ? display : '',
+                    tooltip,
+                },
+                documentId: editorBridgeService.getCurrentEditorId(),
+            });
         }
-        if (editing?.type === HyperLinkEditSourceType.VIEWING) {
+        if (editing.type === HyperLinkEditSourceType.VIEWING) {
             await resolverService.navigateToRange(editing.unitId, editing.subUnitId, {
                 startRow: editing.row,
                 endRow: editing.row,
@@ -422,10 +421,6 @@ export const MobileCellLinkEdit = () => {
 
         await commandService.executeCommand(CloseHyperLinkPopupOperation.id);
     };
-
-    if (!editing) {
-        return null;
-    }
 
     return (
         <div
@@ -502,8 +497,8 @@ export const MobileCellLinkEdit = () => {
             {type === SheetHyperLinkType.RANGE && (
                 <FormLayout error={showError && !payload ? localeService.t<LocaleKey>('sheets-hyper-link-ui.form.inputError') : ''}>
                     <MobileRangeSelector
-                        unitId={workbook.getUnitId()}
-                        subUnitId={subUnitId}
+                        unitId={editing.unitId}
+                        subUnitId={editing.subUnitId}
                         maxRangeCount={1}
                         supportAcrossSheet
                         initialValue={payload}

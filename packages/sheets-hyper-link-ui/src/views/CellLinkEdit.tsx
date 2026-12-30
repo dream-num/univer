@@ -15,17 +15,19 @@
  */
 
 import type { DocumentDataModel, Nullable, Workbook } from '@univerjs/core';
-import type { ISelectionWithStyle } from '@univerjs/sheets';
 import {
     BuildTextUtils,
+    cellToRange,
     ColorKit,
     CustomRangeType,
     DataStreamTreeTokenType,
+    delayAnimationFrame,
     DisposableCollection,
     generateRandomId,
     ICommandService,
     IUniverInstanceService,
     LocaleService,
+    RANGE_TYPE,
     ThemeService,
     Tools,
     UniverInstanceType,
@@ -39,7 +41,7 @@ import {
     serializeRangeWithSheet,
 } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SheetsSelectionsService } from '@univerjs/sheets';
+import { SelectRangeCommand } from '@univerjs/sheets';
 import { RangeSelector } from '@univerjs/sheets-formula-ui';
 import {
     AddHyperLinkCommand,
@@ -49,7 +51,7 @@ import {
     UpdateHyperLinkCommand,
     UpdateRichHyperLinkCommand,
 } from '@univerjs/sheets-hyper-link';
-import { IEditorBridgeService, IMarkSelectionService } from '@univerjs/sheets-ui';
+import { IEditorBridgeService, IMarkSelectionService, ScrollToRangeOperation } from '@univerjs/sheets-ui';
 import { KeyCode, useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../locale/types';
@@ -85,8 +87,6 @@ export const CellLinkEdit = () => {
     const textSelectionService = useDependency(DocSelectionManagerService);
     const themeService = useDependency(ThemeService);
     const [selectorDialogVisible, setSelectorDialogVisible] = useState(false);
-    const sheetsSelectionService = useDependency(SheetsSelectionsService);
-    const selections = useMemo(() => sheetsSelectionService.getCurrentSelections(), []);
 
     const customHyperLinkSidePanel = useMemo(() => {
         if (sidePanelService.isBuiltInLinkType(type)) {
@@ -105,11 +105,10 @@ export const CellLinkEdit = () => {
         isDisplaySyncedWithPayloadRef.current = synced;
     });
 
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+    const workbook = editing && univerInstanceService.getUnit<Workbook>(editing.unitId, UniverInstanceType.UNIVER_SHEET);
     const definedName = useDefinedNameLink(editing?.unitId, type === SheetHyperLinkType.DEFINE_NAME ? payload : '');
     const { setOriginalLink } = definedName;
 
-    const subUnitId = workbook?.getActiveSheet().getSheetId() || '';
     // to polyfill the display value on old version data
     // case split tag is no longer needed
     const setNormalizedDisplay = useCallback((value: string) => {
@@ -329,7 +328,9 @@ export const CellLinkEdit = () => {
     ];
 
     const handleRangeChange = useEvent((rangeText: string) => {
-        const newPayload = resolveRangePayload(rangeText, workbook?.getActiveSheet()?.getName() || '');
+        const sourceSheet = editing && workbook?.getSheetBySheetId(editing.subUnitId);
+        if (!sourceSheet) return;
+        const newPayload = resolveRangePayload(rangeText, sourceSheet.getName());
         if (!newPayload) {
             setPayload('');
             return;
@@ -343,8 +344,8 @@ export const CellLinkEdit = () => {
         }
     });
 
-    if (!workbook) {
-        return;
+    if (!editing || !workbook) {
+        return null;
     }
 
     const hiddens = workbook.getHiddenWorksheets();
@@ -378,40 +379,38 @@ export const CellLinkEdit = () => {
             return;
         }
 
-        if (editing) {
-            if (id) {
-                const commandId = editing.type === HyperLinkEditSourceType.EDITING ? UpdateRichHyperLinkCommand.id : UpdateHyperLinkCommand.id;
-                await commandService.executeCommand(commandId, {
-                    id,
-                    unitId: editing.unitId,
-                    subUnitId: editing.subUnitId,
-                    payload: {
-                        display: showLabel ? display : '',
-                        tooltip,
-                        payload: formatUrl(type, payload),
-                    },
+        if (id) {
+            const commandId = editing.type === HyperLinkEditSourceType.EDITING ? UpdateRichHyperLinkCommand.id : UpdateHyperLinkCommand.id;
+            await commandService.executeCommand(commandId, {
+                id,
+                unitId: editing.unitId,
+                subUnitId: editing.subUnitId,
+                payload: {
+                    display: showLabel ? display : '',
+                    tooltip,
+                    payload: formatUrl(type, payload),
+                },
+                row: editing.row,
+                column: editing.col,
+                documentId: editorBridgeService.getCurrentEditorId(),
+            });
+        } else {
+            const commandId = editing.type === HyperLinkEditSourceType.EDITING ? AddRichHyperLinkCommand.id : AddHyperLinkCommand.id;
+            await commandService.executeCommand(commandId, {
+                unitId: editing.unitId,
+                subUnitId: editing.subUnitId,
+                link: {
+                    id: generateRandomId(),
                     row: editing.row,
                     column: editing.col,
-                    documentId: editorBridgeService.getCurrentEditorId(),
-                });
-            } else {
-                const commandId = editing.type === HyperLinkEditSourceType.EDITING ? AddRichHyperLinkCommand.id : AddHyperLinkCommand.id;
-                await commandService.executeCommand(commandId, {
-                    unitId: editing.unitId,
-                    subUnitId: editing.subUnitId,
-                    link: {
-                        id: generateRandomId(),
-                        row: editing.row,
-                        column: editing.col,
-                        payload: formatUrl(type, payload),
-                        display: showLabel ? display : '',
-                        tooltip,
-                    },
-                    documentId: editorBridgeService.getCurrentEditorId(),
-                });
-            }
+                    payload: formatUrl(type, payload),
+                    display: showLabel ? display : '',
+                    tooltip,
+                },
+                documentId: editorBridgeService.getCurrentEditorId(),
+            });
         }
-        if (editing?.type === HyperLinkEditSourceType.VIEWING) {
+        if (editing.type === HyperLinkEditSourceType.VIEWING) {
             await resolverService.navigateToRange(editing.unitId, editing.subUnitId, {
                 startRow: editing.row,
                 endRow: editing.row,
@@ -423,9 +422,22 @@ export const CellLinkEdit = () => {
         await commandService.executeCommand(CloseHyperLinkPopupOperation.id);
     };
 
-    if (!editing) {
-        return null;
-    }
+    const restoreEditingCell = async () => {
+        const { unitId, subUnitId, row, col } = editing;
+        const switchingSheets = workbook.getActiveSheet().getSheetId() !== subUnitId;
+        const sheet = await resolverService.navigateToSheetById(unitId, subUnitId);
+        if (!sheet) return;
+
+        // The popup takes the first anchor per frame. Sheet activation already emitted one for the old viewport.
+        if (switchingSheets) {
+            await delayAnimationFrame();
+            if (popupService.currentEditing !== editing || workbook.getActiveSheet() !== sheet) return;
+        }
+
+        const range = { ...(sheet.getMergedCell(row, col) ?? cellToRange(row, col)), rangeType: RANGE_TYPE.NORMAL };
+        await commandService.executeCommand(ScrollToRangeOperation.id, { unitId, range, forceTop: true });
+        await commandService.executeCommand(SelectRangeCommand.id, { unitId, subUnit: subUnitId, range });
+    };
 
     return (
         <div
@@ -502,12 +514,11 @@ export const CellLinkEdit = () => {
             {type === SheetHyperLinkType.RANGE && (
                 <FormLayout error={showError && !payload ? localeService.t<LocaleKey>('sheets-hyper-link-ui.form.inputError') : ''}>
                     <RangeSelector
-                        unitId={workbook.getUnitId()}
-                        subUnitId={subUnitId}
+                        unitId={editing.unitId}
+                        subUnitId={editing.subUnitId}
                         maxRangeCount={1}
                         supportAcrossSheet
                         initialValue={payload}
-                        resetRange={selections as ISelectionWithStyle[]}
                         onChange={(_, text) => handleRangeChange(text)}
                         onRangeSelectorDialogVisibleChange={async (visible) => {
                             setSelectorDialogVisible(visible);
@@ -516,7 +527,7 @@ export const CellLinkEdit = () => {
                                     editorBridgeService.enableForceKeepVisible();
                                 }
                             } else {
-                                await resolverService.navigateToRange(editing.unitId, editing.subUnitId, { startRow: editing.row, endRow: editing.row, startColumn: editing.col, endColumn: editing.col }, true);
+                                await restoreEditingCell();
                                 editorBridgeService.disableForceKeepVisible();
                             }
                         }}

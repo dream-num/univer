@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { ICommandInfo } from '@univerjs/core';
 import { ContextService, CustomRangeType, ICommandService, IContextService, Injector, IUniverInstanceService } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
@@ -119,14 +120,14 @@ class TestDialogService {
 }
 
 class TestCommandService {
-    private readonly _listeners: Array<(commandInfo: { id: string }) => void> = [];
+    private readonly _listeners: Array<(commandInfo: ICommandInfo) => void> = [];
 
-    onCommandExecuted(listener: (commandInfo: { id: string }) => void) {
+    onCommandExecuted(listener: (commandInfo: ICommandInfo) => void) {
         this._listeners.push(listener);
         return { dispose: () => {} };
     }
 
-    emit(commandInfo: { id: string }) {
+    emit(commandInfo: ICommandInfo) {
         this._listeners.forEach((listener) => listener(commandInfo));
     }
 }
@@ -211,10 +212,27 @@ describe('SheetsHyperLinkPopupService', () => {
         expect(sheetCanvasPopManagerService.cellPopups).toHaveLength(1);
         expect(service.currentPopup).not.toBeNull();
 
-        commandService.emit({ id: SetWorksheetActiveOperation.id });
+        commandService.emit({ id: SetWorksheetActiveOperation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-2' } });
 
         expect(sheetCanvasPopManagerService.cellDisposable.disposeCount).toBe(1);
         expect(service.currentPopup).toBeNull();
+    });
+
+    it('keeps the link draft when the range selector returns to the source sheet', () => {
+        const { service, commandService } = createService();
+        const source = { unitId: 'unit-1', subUnitId: 'sheet-1' };
+        const target = { unitId: source.unitId, subUnitId: 'sheet-2' };
+        const cell = { ...source, row: 25, col: 3, type: HyperLinkEditSourceType.VIEWING };
+        service.startAddEditing(cell);
+
+        service.setIsKeepVisible(true);
+        commandService.emit({ id: SetWorksheetActiveOperation.id, params: target });
+        service.setIsKeepVisible(false);
+        commandService.emit({ id: SetWorksheetActiveOperation.id, params: source });
+        expect(service.currentEditing).toMatchObject(cell);
+
+        commandService.emit({ id: SetWorksheetActiveOperation.id, params: target });
+        expect(service.currentEditing).toBeNull();
     });
 
     it('routes popups by source type and popup callbacks close the active popup', () => {

@@ -48,15 +48,18 @@ export function focusFormulaEditor(
     }
 }
 
-export function shouldRefocusFormulaEditorOnMouseUp(options: {
-    isFocusing: boolean | undefined;
+export function getFormulaEditorMouseUpActions(options: {
+    isActive: boolean;
+    isFocusingAtRender: boolean | undefined;
     isPointerSelecting: boolean | undefined;
-}): boolean {
-    if (options.isPointerSelecting || options.isFocusing) {
-        return false;
-    }
-
-    return true;
+}) {
+    // Pointer-down can focus the DOM before the formula bar has synchronized its caret.
+    // Keep the render-time focus check and notify an inactive host independently.
+    const refocus = !options.isPointerSelecting && !options.isFocusingAtRender;
+    return {
+        notifyFocus: refocus || (!options.isPointerSelecting && !options.isActive),
+        refocus,
+    };
 }
 
 export function hasActiveFormulaEmbedInteraction(scopeElement: HTMLElement | null | undefined): boolean {

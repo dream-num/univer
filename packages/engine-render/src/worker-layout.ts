@@ -1112,9 +1112,10 @@ export class DocumentLayoutSession extends Disposable {
         );
         const unchanged = inReusedTail && !skipReuse && retainDigest && hasStableDigest;
         const digest = unchanged ? previous.digest : hashDocumentSkeletonPageGeometry(page);
-        const geometryToken = retainDigest
-            ? (unchanged ? previous.geometryToken : this._skeleton.getOrCreatePageGeometryToken(page))
-            : undefined;
+        let geometryToken: number | undefined;
+        if (retainDigest) {
+            geometryToken = unchanged ? previous.geometryToken : this._skeleton.getOrCreatePageGeometryToken(page);
+        }
         const reuse = skipReuse ? undefined : this._evaluatePaginatedPageReuse(index, start, digest);
         return {
             digest: geometryToken == null ? { start, digest } : { start, digest, geometryToken },

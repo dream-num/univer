@@ -57,7 +57,12 @@ import { DocumentViewModel } from '../../../../view-model/document-view-model';
 import { DocumentSkeleton } from '../../../doc-skeleton';
 import { FontCache } from '../../../shaping-engine/font-cache';
 import { updateInlineDrawingCoordsAndBorder } from '../../../tools';
-import { getListLevelsBefore, lineBreaking, mergeListLevelsTail, resolveDocumentParagraphNumbering } from '../linebreaking';
+import {
+    getListLevelsBefore,
+    lineBreaking,
+    mergeListLevelsTail,
+    resolveDocumentParagraphNumbering,
+} from '../linebreaking';
 import { shaping } from '../shaping';
 import { createParagraphLayoutTestBed, createSectionLayoutTestBed } from './create-paragraph-layout-test-bed';
 import wordParagraphSeparators from './fixtures/word-paragraph-separator-spacing.json';

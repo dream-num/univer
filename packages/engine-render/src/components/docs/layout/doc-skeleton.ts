@@ -1838,19 +1838,16 @@ function advanceBaselineInvalidation(
         ? null
         : Math.min(layoutAnchor, invalidation?.oldStart ?? layoutAnchor);
     if (completeBaseline == null) {
-        const previousAnchor = previous.kind === 'unbounded'
-            ? previous.earliestAnchor
-            : previous.kind === 'exact'
-                ? previous.span.oldStart
-                : null;
-        return {
-            kind: 'unbounded',
-            earliestAnchor: currentAnchor == null
-                ? 0
-                : previousAnchor == null
-                    ? currentAnchor
-                    : Math.min(previousAnchor, currentAnchor),
-        };
+        if (currentAnchor == null) {
+            return { kind: 'unbounded', earliestAnchor: 0 };
+        }
+        let earliestAnchor = currentAnchor;
+        if (previous.kind === 'unbounded') {
+            earliestAnchor = Math.min(earliestAnchor, previous.earliestAnchor);
+        } else if (previous.kind === 'exact') {
+            earliestAnchor = Math.min(earliestAnchor, previous.span.oldStart);
+        }
+        return { kind: 'unbounded', earliestAnchor };
     }
     const isExactCandidate = invalidation != null &&
         layoutAnchor != null &&
@@ -3206,11 +3203,12 @@ export class DocumentSkeleton extends Skeleton {
         const canonicalInvalidation = nextBaselineInvalidation.kind === 'exact'
             ? nextBaselineInvalidation.span
             : undefined;
-        const invalidationAnchor = nextBaselineInvalidation.kind === 'unbounded'
-            ? nextBaselineInvalidation.earliestAnchor
-            : nextBaselineInvalidation.kind === 'exact'
-                ? Math.min(layoutAnchor!, nextBaselineInvalidation.span.oldStart)
-                : layoutAnchor;
+        let invalidationAnchor = layoutAnchor;
+        if (nextBaselineInvalidation.kind === 'unbounded') {
+            invalidationAnchor = nextBaselineInvalidation.earliestAnchor;
+        } else if (nextBaselineInvalidation.kind === 'exact') {
+            invalidationAnchor = Math.min(layoutAnchor!, nextBaselineInvalidation.span.oldStart);
+        }
         // Keep the baseline invalidation ledger rooted at the earliest edit, while
         // allowing a single contiguous edit to project the local interaction island
         // around layoutAnchor without synchronously re-laying out earlier pages.
@@ -3222,11 +3220,9 @@ export class DocumentSkeleton extends Skeleton {
         const incrementalStartAnchor = canProjectInteractionWindow
             ? layoutAnchor
             : invalidationAnchor;
-        const incrementalStartInvalidation = canProjectInteractionWindow
-            ? canonicalInvalidation
-            : reuseInteractionPrefix
-                ? invalidation
-                : canonicalInvalidation;
+        const incrementalStartInvalidation = !canProjectInteractionWindow && reuseInteractionPrefix
+            ? invalidation
+            : canonicalInvalidation;
         const priorityInvalidation = isForegroundPreview ? invalidation : canonicalInvalidation;
         const skipStalePriorityMapping = !isForegroundPreview &&
             nextBaselineInvalidation.kind === 'unbounded' &&

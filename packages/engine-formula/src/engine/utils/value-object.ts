@@ -26,7 +26,7 @@ import { ColumnReferenceObject } from '../reference-object/column-reference-obje
 import { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
 import { RangeReferenceObject } from '../reference-object/range-reference-object';
 import { RowReferenceObject } from '../reference-object/row-reference-object';
-import { ArrayValueObject, rangeCacheIdentity, worksheetComparisonIndex } from '../value-object/array-value-object';
+import { ArrayValueObject, mapCycleValues, rangeCacheIdentity, worksheetComparisonIndex } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../value-object/primitive-object';
 import { createNewArray, expandArrayValueObject } from './array-object';
@@ -551,15 +551,19 @@ export function createEqualityCandidateReader(multipleCriteria: boolean) {
 }
 
 function pickRangePositions(range: ArrayValueObject, positions: Array<[number, number]>): ArrayValueObject {
+    const cache = range.getCalculationCache();
+    const probe = cache?.probingArrayReads ? cache : undefined;
     return ArrayValueObject.create({
-        calculateValueList: positions.map(([row, column]) => [range.get(row, column)]),
+        calculateValueList: probe
+            ? mapCycleValues(probe, positions.length, 1, (i) => range.get(...positions[i]))
+            : positions.map(([row, column]) => [range.get(row, column)]),
         rowCount: positions.length,
         columnCount: 1,
         unitId: '',
         sheetId: '',
         row: -1,
         column: -1,
-    });
+    }).withCalculationCache(probe);
 }
 
 function getExactCriteriaKeys(criteria: Nullable<BaseValueObject>): Array<string | number> | undefined {
@@ -626,11 +630,45 @@ function getCriteriaKeySegment(value: Nullable<BaseValueObject>): string {
     return `s:${value.getDateSystem()}:${value.getValue()}`;
 }
 
+function getPendingCriteriaPositions(pairs: ICriteriaPair[]) {
+    const readsByRange = pairs[0].range.getCalculationCache()?.pendingRangeReads;
+    if (!readsByRange || pairs.length === 1) return;
+
+    // Any earlier criterion may read an unfinished cell, even if a later
+    // criterion's index excludes that position based on the cached value.
+    const pending = new Map<number, [number, number]>();
+    for (const { range } of pairs) {
+        const reads = readsByRange.get(range);
+        if (reads) {
+            for (const { row, column } of reads) {
+                pending.set(row * range.getColumnCount() + column, [row, column]);
+            }
+        }
+    }
+    return pending.size ? pending : undefined;
+}
+
+function getProbePositions(range: ArrayValueObject, keys: Array<string | number>, indexes: Map<ArrayValueObject, EqualityIndex> | undefined) {
+    const cache = range.getCalculationCache();
+    if (!cache) return getIndexedPositions(indexes, keys, range);
+
+    // Building the index is speculative. Only comparisons in criteria order
+    // can establish which of the unfinished cells are actually needed.
+    const previous = cache.deferCycleRead;
+    cache.deferCycleRead = () => undefined;
+    try {
+        return getIndexedPositions(indexes, keys, range);
+    } finally {
+        cache.deferCycleRead = previous;
+    }
+}
+
 function getCriteriaPositions(
     pairs: ICriteriaPair[],
     row: number,
     column: number,
-    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined
+    localIndexes: Map<ArrayValueObject, EqualityIndex> | undefined,
+    pending?: ReadonlyMap<number, [number, number]>
 ): Array<[number, number]> | undefined {
     for (const pair of pairs) {
         const { range, criteriaArray } = pair;
@@ -638,11 +676,17 @@ function getCriteriaPositions(
         if (!keys) {
             continue;
         }
-        const positions = getIndexedPositions(localIndexes, keys, range);
+        const positions = pending
+            ? getProbePositions(range, keys, localIndexes)
+            : getIndexedPositions(localIndexes, keys, range);
         // ponytail: stop at the first selective index; compare all criteria on its candidates.
         if (typeof positions === 'function') {
             pair.recordMatchCount = positions;
         } else if (positions !== undefined) {
+            if (pending) {
+                const width = range.getColumnCount();
+                return positions.filter(([r, c]) => !pending.has(r * width + c)).concat([...pending.values()]);
+            }
             return positions;
         }
     }
@@ -716,6 +760,9 @@ export function getPairedRangeAndCriteriaResult(
     const hasArrayResult = maxRowLength * maxColumnLength > 1;
     const indexPairs = hasArrayResult ? arrayPairs : rangeAndCriteriaArrays;
     const useEqualityIndex = isNumberSensitive && indexPairs.length > 0;
+    const pending = useEqualityIndex && hasArrayResult
+        ? getPendingCriteriaPositions(rangeAndCriteriaArrays)
+        : undefined;
     // A single cell result is evaluated once, so caching repeated criteria only pays off for arrays.
     const useRepeatedCriteria = hasArrayResult && arrayPairs.length > 0;
     const repeatedResults = new Map<string, BaseValueObject>();
@@ -742,7 +789,7 @@ export function getPairedRangeAndCriteriaResult(
         }
 
         if (useEqualityIndex) {
-            positions = getCriteriaPositions(indexPairs, rowIndex, columnIndex, localIndexes);
+            positions = getCriteriaPositions(indexPairs, rowIndex, columnIndex, localIndexes, pending);
             if (positions?.length === 0) {
                 results[rowIndex] ??= [];
                 results[rowIndex][columnIndex] = formulaName === 'AVERAGEIFS'

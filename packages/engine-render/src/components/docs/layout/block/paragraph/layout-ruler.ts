@@ -1413,7 +1413,7 @@ function _positionAppendedLineDrawings(
             column,
             {
                 isParagraphFirstShapedText: true,
-                normalizeTraditionalColumnAnchor: false,
+                normalizeTraditionalColumnAnchor: true,
             },
             pDrawingAnchor?.get(paragraphIndex)?.top,
             nonFlowDrawings,

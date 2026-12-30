@@ -15,7 +15,7 @@
  */
 
 import type { IScale } from '@univerjs/core';
-import { BaselineOffset, BooleanNumber } from '@univerjs/core';
+import { BaselineOffset, BooleanNumber, Injector } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { IDocumentSkeletonGlyph } from '../../../../basics/i-document-skeleton-cached';
 import type { IExtensionConfig } from '../../../extension';
@@ -717,7 +717,8 @@ describe('docs font and baseline extension', () => {
     });
 
     it('resolves custom glyph renderers for list glyphs from resolved fontStyle before raw ts.ff', () => {
-        const extension = new FontAndBaseLine();
+        const injector = new Injector([[FontAndBaseLine]]);
+        const extension = injector.get(FontAndBaseLine);
         const TestContext = createContext();
         const symbolRenderer = vi.fn(() => true);
         const fallbackRenderer = vi.fn(() => true);
@@ -750,6 +751,7 @@ describe('docs font and baseline extension', () => {
             expect(symbolRenderer).not.toHaveBeenCalled();
             expect(fallbackRenderer).toHaveBeenCalledOnce();
         } finally {
+            injector.dispose();
             symbolReg.dispose();
             fallbackReg.dispose();
         }

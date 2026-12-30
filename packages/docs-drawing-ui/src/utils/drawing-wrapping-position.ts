@@ -171,7 +171,7 @@ function getColumnOrigin(anchor: IDrawingAnchorInPage, relativeFromV: ObjectRela
     const { skeDrawing, page } = anchor;
     let origin = skeDrawing.columnLeft;
     if ((skeDrawing.blockAnchorLeft ?? 0) > 0 && relativeFromV !== ObjectRelativeFromV.LINE) {
-        origin += skeDrawing.blockAnchorLeft! - (skeDrawing.columnLeft || page.marginLeft);
+        origin += skeDrawing.blockAnchorLeft! - skeDrawing.columnLeft;
         if (skeDrawing.normalizeTraditionalColumnAnchor && relativeFromV === ObjectRelativeFromV.PARAGRAPH) {
             origin -= page.marginLeft;
         }

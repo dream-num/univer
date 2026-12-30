@@ -9179,4 +9179,121 @@ describe('layout-ruler', () => {
             bed.injector.dispose();
         }
     });
+
+    it('keeps first-column traditional indented floats at a margin-invariant page X across sync, incremental, later-paragraph, and appended-line paths', () => {
+        const T = DataStreamTreeTokenType;
+        const runLayout = (marginLeft: number, mode: 'sync' | 'incremental') => {
+            const p0 = `${T.CUSTOM_BLOCK}`;
+            const p1 = 'Indented body';
+            const p2 = `Appended ${T.CUSTOM_BLOCK}tail`;
+            const content = `${p0}${T.PARAGRAPH}${p1}${T.PARAGRAPH}${p2}`;
+            const p0End = p0.length;
+            const p1End = p0End + 1 + p1.length;
+            const p2End = content.length;
+            const appendedBlockOffset = p1End + 1 + 'Appended '.length;
+
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 600, height: 400 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft,
+                    marginRight: 20,
+                },
+                body: {
+                    customBlocks: [
+                        { startIndex: 0, blockId: 'lead-picture' },
+                        { startIndex: appendedBlockOffset, blockId: 'appended-picture' },
+                    ],
+                    paragraphs: [
+                        { startIndex: p0End, paragraphId: 'p-lead-anchor' },
+                        {
+                            startIndex: p1End,
+                            paragraphId: 'p-indented-body',
+                            paragraphStyle: { indentStart: { v: 180 } },
+                        },
+                        {
+                            startIndex: p2End,
+                            paragraphId: 'p-appended-anchor',
+                            paragraphStyle: { indentStart: { v: 180 } },
+                        },
+                    ],
+                },
+                drawings: {
+                    'lead-picture': {
+                        unitId: 'test',
+                        subUnitId: 'test',
+                        drawingId: 'lead-picture',
+                        title: '',
+                        description: '',
+                        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                        layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                        behindDoc: BooleanNumber.TRUE,
+                        docTransform: {
+                            size: { width: 80, height: 40 },
+                            angle: 0,
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 33 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        },
+                    },
+                    'appended-picture': {
+                        unitId: 'test',
+                        subUnitId: 'test',
+                        drawingId: 'appended-picture',
+                        title: '',
+                        description: '',
+                        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                        layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                        behindDoc: BooleanNumber.TRUE,
+                        docTransform: {
+                            size: { width: 80, height: 40 },
+                            angle: 0,
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 33 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        },
+                    },
+                },
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                if (mode === 'sync') {
+                    skeleton.calculate();
+                } else {
+                    const generation = skeleton.startIncrementalLayout();
+                    let progress = skeleton.stepIncrementalLayout(generation, 0);
+                    for (let step = 0; step < 1_000 && !progress.complete && !progress.cancelled; step++) {
+                        progress = skeleton.stepIncrementalLayout(generation, 0);
+                    }
+                    expect(progress).toMatchObject({ complete: true, cancelled: false });
+                }
+                const page = skeleton.getSkeletonData()!.pages[0];
+                const lead = page.skeDrawings.get('lead-picture')!;
+                const appended = page.skeDrawings.get('appended-picture')!;
+                return {
+                    leadALeft: lead.aLeft,
+                    leadPageX: lead.aLeft + page.marginLeft,
+                    appendedALeft: appended.aLeft,
+                    appendedPageX: appended.aLeft + page.marginLeft,
+                };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        for (const mode of ['sync', 'incremental'] as const) {
+            expect(runLayout(0, mode)).toEqual({
+                leadALeft: 213,
+                leadPageX: 213,
+                appendedALeft: 213,
+                appendedPageX: 213,
+            });
+            expect(runLayout(113, mode)).toEqual({
+                leadALeft: 100,
+                leadPageX: 213,
+                appendedALeft: 100,
+                appendedPageX: 213,
+            });
+        }
+    });
 });

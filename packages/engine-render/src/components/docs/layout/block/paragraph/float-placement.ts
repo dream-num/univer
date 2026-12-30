@@ -220,7 +220,7 @@ function _computePlacementHorizontalLeft(
         && paragraphLeft > 0
         && positionV.relativeFrom !== ObjectRelativeFromV.LINE
     ) {
-        const renderedColumnOrigin = column.left || page.marginLeft;
+        const renderedColumnOrigin = column.left;
         aLeft += paragraphLeft - renderedColumnOrigin;
         if (
             options.normalizeTraditionalColumnAnchor &&

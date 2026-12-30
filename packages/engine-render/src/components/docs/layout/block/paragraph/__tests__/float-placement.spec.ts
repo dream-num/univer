@@ -499,6 +499,44 @@ describe('float-placement', () => {
         expect(contTopBottomPlacement?.aTop).toBe(0);
     });
 
+    it('preserves the zero first-column origin and deducts page margin once for traditional indented column anchors', () => {
+        const ctx = createMinimalLayoutContext();
+        const drawing = createDrawingOrigin({
+            layoutType: PositionedObjectLayoutType.WRAP_NONE,
+            behindDoc: BooleanNumber.TRUE,
+            docTransform: {
+                size: { width: 120, height: 90 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 33 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+            },
+        });
+        const options = { isParagraphFirstShapedText: true, normalizeTraditionalColumnAnchor: true };
+
+        for (const hasParagraphStart of [false, true]) {
+            const marginZeroCol = createColumnFixture({ columnLeft: 0, marginLeft: 0, hasParagraphStart });
+            const margin113Col = createColumnFixture({ columnLeft: 0, marginLeft: 113, hasParagraphStart });
+
+            const zeroMarginPlacement = evaluateDrawingPlacement(
+                createAnchorContext({ ctx, column: marginZeroCol, lineTop: 0, lineHeight: 20, paragraphLeft: 180, blockAnchorTop: 0 })!,
+                options,
+                'd-zero-margin',
+                drawing
+            )!;
+            const margin113Placement = evaluateDrawingPlacement(
+                createAnchorContext({ ctx, column: margin113Col, lineTop: 0, lineHeight: 20, paragraphLeft: 180, blockAnchorTop: 0 })!,
+                options,
+                'd-margin-113',
+                drawing
+            )!;
+
+            expect(zeroMarginPlacement.aLeft).toBe(213);
+            expect(margin113Placement.aLeft).toBe(100);
+            expect(zeroMarginPlacement.aLeft + marginZeroCol.parent!.parent!.marginLeft).toBe(213);
+            expect(margin113Placement.aLeft + margin113Col.parent!.parent!.marginLeft).toBe(213);
+        }
+    });
+
     it('subtracts host page marginLeft and uses physical page width for PAGE-anchored header and footer drawings', () => {
         const ctx = createMinimalLayoutContext();
         ctx.storyPageGeometry = {

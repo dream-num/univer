@@ -65,7 +65,7 @@ describe('getDrawingWrappingPosition', () => {
         source.skeDrawing.normalizeTraditionalColumnAnchor = traditional;
         for (const vertical of [ObjectRelativeFromV.PAGE, ObjectRelativeFromV.PARAGRAPH, ObjectRelativeFromV.LINE]) {
             const result = getDrawingWrappingPosition(source, WRAP_SQUARE, ObjectRelativeFromH.COLUMN, vertical);
-            const columnOrigin = vertical === ObjectRelativeFromV.LINE ? 0 : 40 - 50 - (traditional && vertical === ObjectRelativeFromV.PARAGRAPH ? 50 : 0);
+            const columnOrigin = vertical === ObjectRelativeFromV.LINE ? 0 : 40 - (traditional && vertical === ObjectRelativeFromV.PARAGRAPH ? 50 : 0);
             expect(result.positionH.posOffset! + columnOrigin + source.pageMarginLeft).toBe(150);
         }
     });
@@ -75,7 +75,7 @@ describe('getDrawingWrappingPosition', () => {
             positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 20 },
             positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
         });
-        Object.assign(source.skeDrawing, { columnLeft: 0, blockAnchorLeft: 40, normalizeTraditionalColumnAnchor: true, aLeft: -40 });
+        Object.assign(source.skeDrawing, { columnLeft: 0, blockAnchorLeft: 40, normalizeTraditionalColumnAnchor: true, aLeft: 10 });
         const result = getDrawingWrappingPosition(source, WRAP_SQUARE, undefined, ObjectRelativeFromV.MARGIN);
         expect(result.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: -30 });
     });

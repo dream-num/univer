@@ -50,6 +50,7 @@ const defaultStrategies = [
     UnitAction.InsertColumn,
     UnitAction.DeleteRow,
     UnitAction.DeleteColumn,
+    UnitAction.EditExtraObject,
 ].map((action) => ({ action, role: UnitRole.Owner }));
 
 /**
@@ -247,7 +248,8 @@ export class AuthzIoLocalService implements IAuthzIoService {
         const { objectID, strategies } = config;
         const permissionData = this._permissionsByUnit.get(config.unitID)?.get(objectID);
 
-        if (permissionData && strategies) {
+        // Collaborator and scope updates send an empty array to leave action roles unchanged.
+        if (permissionData && strategies?.length) {
             permissionData.strategies = strategies.map((s) => ({
                 action: s.action,
                 role: s.role,

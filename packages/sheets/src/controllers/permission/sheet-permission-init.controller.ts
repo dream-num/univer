@@ -20,6 +20,7 @@ import {
     Disposable,
     IAuthzIoService,
     ICommandService,
+    IConfigService,
     ILogService,
     Inject,
     IPermissionService,
@@ -33,6 +34,7 @@ import {
 import { UnitObject } from '@univerjs/protocol';
 import { BehaviorSubject, map, mergeMap, skip, startWith, tap } from 'rxjs';
 import type { IAddRangeProtectionMutationParams } from '../../commands/mutations/add-range-protection.mutation';
+import type { IUniverSheetsConfig } from '../../config/config';
 import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
 import type { IWorksheetProtectionRule } from '../../services/permission/type';
 import { DeleteRangeProtectionCommand } from '../../commands/commands/delete-range-protection.command';
@@ -46,6 +48,7 @@ import { DeleteWorksheetProtectionMutation } from '../../commands/mutations/dele
 import { SetRangeProtectionMutation } from '../../commands/mutations/set-range-protection.mutation';
 import { SetWorksheetPermissionPointsMutation } from '../../commands/mutations/set-worksheet-permission-points.mutation';
 import { SetWorksheetProtectionMutation } from '../../commands/mutations/set-worksheet-protection.mutation';
+import { SHEETS_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
 import { baseProtectionActions, getAllRangePermissionPoint } from '../../services/permission/range-permission/util';
 import {
@@ -97,14 +100,19 @@ export class SheetPermissionInitController extends Disposable {
         @Inject(WorkbookPermissionService) private _workbookPermissionService: WorkbookPermissionService,
         @Inject(IUndoRedoService) private _undoRedoService: IUndoRedoService,
         @Inject(ICommandService) private _commandService: ICommandService,
+        @IConfigService private readonly _configService: IConfigService,
         @ILogService private readonly _logService: ILogService
     ) {
         super();
         this._clearHistoryOnProtectionApplied();
     }
 
+    private get _permissionInitDisabled() {
+        return this._configService.getConfig<IUniverSheetsConfig>(SHEETS_PLUGIN_CONFIG_KEY)?.disablePermissionInit === true;
+    }
+
     public initPermission() {
-        if (this._workbookInitialized || this._disposed) return;
+        if (this._workbookInitialized || this._disposed || this._permissionInitDisabled) return;
         this._workbookInitialized = true;
         this.initProtection();
         this._initWorkbookPermissionFromSnapshot().catch((error) => this._logService.error(error));
@@ -115,7 +123,7 @@ export class SheetPermissionInitController extends Disposable {
      * @internal
      */
     public initProtection() {
-        if (this._protectionInitialized || this._disposed) return;
+        if (this._protectionInitialized || this._disposed || this._permissionInitDisabled) return;
         this._protectionInitialized = true;
         this._initProtectionPermissions();
         this._initRangePermissionChange();
@@ -562,6 +570,8 @@ export class SheetPermissionInitController extends Disposable {
     }
 
     private _clearHistoryOnProtectionApplied() {
+        // Enabling worksheet protection in Excel discards that sheet's undo and redo entries.
+        // Univer clears both stacks for the entire workbook and also resets them on manual rule updates and removals.
         const protectionMutations = new Set([
             AddRangeProtectionMutation.id,
             AddWorksheetProtectionMutation.id,

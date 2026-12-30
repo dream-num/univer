@@ -182,7 +182,10 @@ import { SetWorksheetDefaultStyleCommand } from '../../commands/commands/set-wor
 import { SetWorksheetHideCommand } from '../../commands/commands/set-worksheet-hide.command';
 import { SetWorksheetNameCommand } from '../../commands/commands/set-worksheet-name.command';
 import { SetWorksheetOrderCommand } from '../../commands/commands/set-worksheet-order.command';
-import { SetWorksheetPermissionPointsCommand } from '../../commands/commands/set-worksheet-permission-points.command';
+import {
+    isWorksheetProtectionChange,
+    SetWorksheetPermissionPointsCommand,
+} from '../../commands/commands/set-worksheet-permission-points.command';
 import { SetWorksheetRowCountCommand } from '../../commands/commands/set-worksheet-row-count.command';
 import {
     DeltaRowHeightCommand,
@@ -1081,10 +1084,12 @@ export class SheetPermissionCheckController extends Disposable {
             case SetWorksheetPermissionPointsCommand.id:
                 params = commandInfo.params as ISetWorksheetPermissionPointsCommandParams | undefined;
                 if (params && 'changes' in params) {
-                    permission = this.permissionCheckByPoints([
-                        new WorkbookCreateProtectPermission(params.unitId),
-                        new WorkbookManageCollaboratorPermission(params.unitId),
-                    ]);
+                    permission = this.permissionCheckByPoints(isWorksheetProtectionChange(params)
+                        ? [new WorksheetManageCollaboratorPermission(params.unitId, params.subUnitId)]
+                        : [
+                            new WorkbookCreateProtectPermission(params.unitId),
+                            new WorkbookManageCollaboratorPermission(params.unitId),
+                        ]);
                 } else {
                     permission = params
                         ? this.permissionCheckByPoints([new WorkbookCreateProtectPermission(params.rule.unitId)])

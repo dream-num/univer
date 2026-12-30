@@ -33,6 +33,7 @@ import { FUniver } from '@univerjs/core/facade';
 import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
 import {
     AddRangeProtectionCommand,
+    defaultWorksheetPermissionPoint,
     RangeProtectionRuleModel,
     SetProtectionCommand,
     SetRangePermissionPointCommand,
@@ -40,8 +41,10 @@ import {
     SheetPermissionCheckController,
     SheetPermissionInitController,
     UniverSheetsPlugin,
+    WorkbookCreateProtectPermission,
     WorkbookManageCollaboratorPermission,
     WorksheetInsertRowPermission,
+    WorksheetManageCollaboratorPermission,
     WorksheetProtectionPointModel,
     WorksheetProtectionRuleModel,
     WorksheetViewPermission,
@@ -135,6 +138,37 @@ describe('FWorksheetPermission', () => {
         await vi.waitFor(() => expect(reopened.injector.get(WorksheetProtectionRuleModel).getSheetRuleInitState()).toBe(true));
         expect(reopened.permission.canEdit()).toBe(false);
         expect(reopened.permission.getPoint(point.Copy)).toBe(false);
+    });
+
+    it.each([true, false])('preserves protection permissions across modes (manage: %s)', async (manage) => {
+        const { permission, point, injector } = setup();
+        const permissionId = await permission.protect();
+        const management = { [point.ManageCollaborator]: manage, [point.DeleteProtection]: !manage };
+        await permission.applyConfig({ mode: 'filterOnly', points: management });
+        expect(permission.getSnapshot()).toMatchObject(management);
+
+        // The owner can manage the sheet even when the stored policy denies that action to editors.
+        if (!manage) {
+            injector.get(SheetPermissionInitController).refreshPermission(unitId, permissionId);
+            await vi.waitFor(() => expect(permission.getPoint(point.ManageCollaborator)).toBe(true));
+        }
+        const ownerGrants = { ...management, [point.ManageCollaborator]: true };
+        await permission.setEditable();
+        expect(permission.canEdit()).toBe(true);
+        expect(permission.getSnapshot()).toMatchObject(ownerGrants);
+
+        await permission.setReadOnly();
+        expect(permission.canEdit()).toBe(false);
+        expect(permission.getSnapshot()).toMatchObject(ownerGrants);
+
+        await permission.setMode('filterOnly');
+        expect(permission.getPoint(point.Filter)).toBe(true);
+        expect(permission.getSnapshot()).toMatchObject(ownerGrants);
+
+        const reopened = setup(injector.get(IResourceLoaderService).saveUnit<IWorkbookData>(unitId)!);
+        const rules = reopened.injector.get(WorksheetProtectionRuleModel);
+        await vi.waitFor(() => expect(rules.getSheetRuleInitState()).toBe(true));
+        expect(reopened.permission.getSnapshot()).toMatchObject(management);
     });
 
     it('preserves undo history when writing the default copy permission to an unbound panel', async () => {
@@ -977,12 +1011,42 @@ describe('FWorksheetPermission', () => {
         expect(permission.getPoint(point.InsertRow)).toBe(false);
         expect(permission.getPoint(point.Filter)).toBe(true);
         expect(permission.getPoint(point.Edit)).toBe(false);
-        expect(await permission.unprotect()).toBe(false);
-        await permission.setPoint(point.DeleteProtection, true);
         expect(await permission.unprotect()).toBe(true);
         expect(points.getRule(unitId, subUnitId)).toBeUndefined();
         expect(permission.getPoint(point.InsertRow)).toBe(true);
         expect(permission.getPoint(point.Edit)).toBe(true);
+    });
+
+    it('saves a panel with no stored strategies using the default grants for unchanged actions', async () => {
+        const { permission, point, points, injector } = setup();
+        await permission.protect();
+        await permission.setPoint(point.Copy, false);
+        await permission.setPoint(point.Copy, true);
+        const { permissionId } = points.getRule(unitId, subUnitId)!;
+        const auth = injector.get(IAuthzIoService);
+        const query = { unitID: unitId, objectIDs: [permissionId], actions: defaultWorksheetPermissionPoint };
+        const [policy] = await auth.list(query);
+        vi.spyOn(auth, 'list').mockResolvedValueOnce([{ ...policy, strategies: [] }]);
+
+        expect(await injector.get(ICommandService).executeCommand(SetWorksheetPermissionPointsCommand.id, {
+            unitId,
+            subUnitId,
+            changes: [{ action: UnitAction.EditExtraObject, allowed: false }],
+            policy: { permissionId },
+        })).toBe(true);
+
+        const [saved] = await auth.list(query);
+        expect(saved.strategies).toHaveLength(defaultWorksheetPermissionPoint.length);
+        for (const action of defaultWorksheetPermissionPoint) {
+            const role = action === UnitAction.EditExtraObject ? UnitRole.Owner : UnitRole.Editor;
+            expect(saved.strategies).toContainEqual({ action, role });
+        }
+
+        const reopened = setup(injector.get(IResourceLoaderService).saveUnit<IWorkbookData>(unitId)!);
+        const rules = reopened.injector.get(WorksheetProtectionRuleModel);
+        await vi.waitFor(() => expect(rules.getSheetRuleInitState()).toBe(true));
+        expect(reopened.permission.getPoint(point.Copy)).toBe(true);
+        expect(reopened.permission.getPoint(point.EditExtraObject)).toBe(false);
     });
 
     it('reuses the permission object when a point rule was already bound through the panel command', async () => {
@@ -1006,6 +1070,7 @@ describe('FWorksheetPermission', () => {
         const [policy] = await auth.list({ unitID: unitId, objectIDs: [permissionId], actions: [] });
         expect(policy.strategies).toContainEqual({ action: UnitAction.EditExtraObject, role: UnitRole.Owner });
         expect(policy.strategies).toContainEqual({ action: UnitAction.Copy, role: UnitRole.Owner });
+        expect(policy.strategies).toContainEqual({ action: UnitAction.InsertRow, role: UnitRole.Editor });
         await permission.unprotect();
         expect(points.getRule(unitId, subUnitId)).toEqual(rule);
         expect(permission.getPoint(point.EditExtraObject)).toBe(false);
@@ -1102,17 +1167,76 @@ describe('FWorksheetPermission', () => {
         expect(worksheet.getRange('C5').getRangePermission().isProtected()).toBe(false);
     });
 
-    it('does not create an object when permission management is denied', async () => {
+    it.each([
+        new WorkbookManageCollaboratorPermission(unitId),
+        new WorkbookCreateProtectPermission(unitId),
+    ])('allows sheet changes but denies panel changes without $id', async ({ id }) => {
         const { permission, injector, point, points } = setup();
-        await permission.protect();
-        const create = vi.spyOn(injector.get(IAuthzIoService), 'create');
-        injector.get(IPermissionService).updatePermissionPoint(new WorkbookManageCollaboratorPermission(unitId).id, false);
+        const permissionId = await permission.protect();
+        const auth = injector.get(IAuthzIoService);
+        const create = vi.spyOn(auth, 'create');
+        injector.get(IPermissionService).updatePermissionPoint(id, false);
         await expect(permission.setPoint(point.InsertRow, false)).rejects.toThrow();
-        await expect(permission.setPoint(point.View, false)).rejects.toThrow();
+        await expect(permission.setReadOnly()).rejects.toThrow();
+        expect(await injector.get(ICommandService).executeCommand(SetWorksheetPermissionPointsCommand.id, {
+            unitId,
+            subUnitId,
+            changes: [{ action: UnitAction.Copy, allowed: false }],
+            policy: { permissionId: null },
+        })).toBe(false);
         expect(create).not.toHaveBeenCalled();
         expect(points.getRule(unitId, subUnitId)).toBeUndefined();
         expect(permission.getPoint(point.InsertRow)).toBe(true);
+        expect(permission.canEdit()).toBe(true);
+
+        await permission.setPoint(point.View, false);
+        expect(permission.canView()).toBe(false);
+        const [policy] = await auth.list({ unitID: unitId, objectIDs: [permissionId], actions: [] });
+        expect(policy.strategies).toContainEqual({ action: UnitAction.View, role: UnitRole.Owner });
+    });
+
+    it('rejects sheet and mixed edits before any write without worksheet management', async () => {
+        const { permission, injector, point, points, worksheet } = setup();
+        await permission.protect();
+        await permission.setPoint(point.ManageCollaborator, false);
+        worksheet.getRange('A1').setValue('keep history');
+        const auth = injector.get(IAuthzIoService);
+        const update = vi.spyOn(auth, 'update');
+        const create = vi.spyOn(auth, 'create');
+
+        expect(await injector.get(ICommandService).executeCommand(SetWorksheetPermissionPointsCommand.id, {
+            unitId,
+            subUnitId,
+            changes: [{ action: UnitAction.ManageCollaborator, allowed: true }],
+        })).toBe(false);
+        await expect(permission.setPoint(point.View, false)).rejects.toThrow();
+        await expect(permission.setReadOnly()).rejects.toThrow();
+        expect(update).not.toHaveBeenCalled();
+        expect(create).not.toHaveBeenCalled();
+        expect(points.getRule(unitId, subUnitId)).toBeUndefined();
         expect(permission.getPoint(point.View)).toBe(true);
+        expect(permission.getPoint(point.ManageCollaborator)).toBe(false);
+        expect(injector.get(IUndoRedoService).getUndoRedoStatus(unitId).undos).toBe(1);
+
+        await permission.setPoint(point.InsertRow, false);
+        expect(permission.getPoint(point.InsertRow)).toBe(false);
+    });
+
+    it('rechecks worksheet management before writing a policy after an asynchronous read', async () => {
+        const { permission, injector, point } = setup();
+        await permission.protect();
+        const auth = injector.get(IAuthzIoService);
+        const list = auth.list.bind(auth);
+        vi.spyOn(auth, 'list').mockImplementationOnce(async (request) => {
+            const policies = await list(request);
+            const manage = new WorksheetManageCollaboratorPermission(unitId, subUnitId);
+            injector.get(IPermissionService).updatePermissionPoint(manage.id, false);
+            return policies;
+        });
+        const update = vi.spyOn(auth, 'update');
+        await expect(permission.setPoint(point.View, false)).rejects.toThrow();
+        expect(update).not.toHaveBeenCalled();
+        expect(permission.canView()).toBe(true);
     });
 
     it('does not rebind a point rule if worksheet protection is removed during creation', async () => {
@@ -1144,24 +1268,16 @@ describe('FWorksheetPermission', () => {
         expect(permission.getPoint(point.View)).toBe(true);
     });
 
-    it('keeps an explicit denial made while the new worksheet protection is loading', async () => {
+    it('waits for the initial management grant before editing a new worksheet protection', async () => {
         const { permission, injector, point } = setup();
         const auth = injector.get(IAuthzIoService);
-        let finish!: () => void;
-        const pending = new Promise<void>((resolve) => {
-            finish = resolve;
-        });
-        vi.spyOn(auth, 'allowed').mockImplementationOnce(async () => {
-            await pending;
-            return [
-                { action: UnitAction.View, allowed: true },
-                { action: UnitAction.Edit, allowed: true },
-            ];
-        });
+        const { finish } = delayPermissionRead(auth);
         const permissionId = await permission.protect();
-        await permission.setPoint(point.View, false);
+        const change = permission.setPoint(point.View, false);
+        expect(permission.getPoint(point.ManageCollaborator)).toBe(false);
         finish();
-        await vi.waitFor(() => expect(permission.getPoint(point.Edit)).toBe(true));
+        await change;
+        expect(permission.getPoint(point.Edit)).toBe(true);
         expect(permission.getPoint(point.View)).toBe(false);
         const [policy] = await auth.list({ unitID: unitId, objectIDs: [permissionId], actions: [] });
         expect(policy.strategies).toContainEqual({ action: UnitAction.View, role: UnitRole.Owner });

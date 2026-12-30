@@ -44,6 +44,7 @@ import {
     SheetPermissionInitController,
     ViewStateEnum,
     WorkbookCreateProtectPermission,
+    WorksheetManageCollaboratorPermission,
     WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
 import type { FRange } from '../f-range';
@@ -178,9 +179,9 @@ export class FWorksheetPermission extends FBase {
     }
 
     /**
-     * Set permission mode for the worksheet.
-     * Requires worksheet protection.
-     * @param {WorksheetMode} mode The permission mode to set ('editable' | 'readOnly' | 'filterOnly' | 'commentOnly').
+     * Set the content permissions of a protected worksheet.
+     * Modes preserve the permissions to manage collaborators and delete protection.
+     * @param {WorksheetMode} mode The permission mode to set ('editable' | 'readOnly' | 'filterOnly').
      * @returns {Promise<void>} A promise that resolves when the mode is set.
      * @example
      * ```ts
@@ -194,37 +195,23 @@ export class FWorksheetPermission extends FBase {
         await this._setPoints(this._getModePermissions(mode));
     }
 
-    /**
-     * Get permission configuration for a specific mode
-     * @private
-     */
-    private _getModePermissions(mode: WorksheetMode): Record<WorksheetPermissionPoint, boolean> {
-        // Initialize all permission points to false first
-        const pointsToSet: Record<WorksheetPermissionPoint, boolean> = {} as Record<WorksheetPermissionPoint, boolean>;
-        Object.values(WorksheetPermissionPoint).forEach((point) => {
-            pointsToSet[point] = false;
-        });
-
-        switch (mode) {
-            case 'editable':
-                // Fully editable - set all to true
-                Object.values(WorksheetPermissionPoint).forEach((point) => {
-                    pointsToSet[point] = true;
-                });
-                break;
-            case 'readOnly':
-                // Fully read-only - only View is allowed
-                pointsToSet[WorksheetPermissionPoint.View] = true;
-                break;
-            case 'filterOnly':
-                // Can only filter/sort
-                pointsToSet[WorksheetPermissionPoint.View] = true;
-                pointsToSet[WorksheetPermissionPoint.Sort] = true;
-                pointsToSet[WorksheetPermissionPoint.Filter] = true;
-                break;
+    private _getModePermissions(mode: WorksheetMode): Partial<WorksheetPermissionSnapshot> {
+        const points: Partial<WorksheetPermissionSnapshot> = {};
+        for (const point of Object.values(WorksheetPermissionPoint)) {
+            if (point === WorksheetPermissionPoint.ManageCollaborator || point === WorksheetPermissionPoint.DeleteProtection) {
+                continue;
+            }
+            points[point] = mode === 'editable';
         }
 
-        return pointsToSet;
+        if (mode === 'readOnly' || mode === 'filterOnly') {
+            points[WorksheetPermissionPoint.View] = true;
+        }
+        if (mode === 'filterOnly') {
+            points[WorksheetPermissionPoint.Sort] = true;
+            points[WorksheetPermissionPoint.Filter] = true;
+        }
+        return points;
     }
 
     /**
@@ -295,7 +282,19 @@ export class FWorksheetPermission extends FBase {
             changes.push({ action, allowed: value });
         }
 
-        // The effective value can be a temporary denial while the protection is loading.
+        if (worksheetChanges.length) {
+            const pending = this._permissionInit.getPendingProtectionRead([rule]);
+            if (pending && !await pending) {
+                throw new Error('Worksheet protection changed while setting permission points');
+            }
+
+            // Modes write the panel first. Check the second command's grant before changing either policy.
+            const manage = new WorksheetManageCollaboratorPermission(unitId, subUnitId);
+            if (panelChanges.length && !this._permissionService.getPermissionPoint(manage.id)?.value) {
+                throw new Error('Failed to set worksheet permission points');
+            }
+        }
+
         for (const changes of [panelChanges, worksheetChanges]) {
             if (!changes.length) continue;
             if (this._worksheetProtectionRuleModel.getRule(unitId, subUnitId) !== rule) {

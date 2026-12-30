@@ -29,6 +29,9 @@ import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protoco
 import type { IWorksheetProtectionPointRule } from '../../services/permission/type';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
 import {
+    WorksheetManageCollaboratorPermission,
+} from '../../services/permission/permission-point/worksheet/manage-collaborator';
+import {
     defaultWorksheetPermissionPoint,
     getAllWorksheetPermissionPoint,
     getAllWorksheetPermissionPointByPointPanel,
@@ -51,6 +54,12 @@ interface IWorksheetPointChanges {
 }
 
 export type ISetWorksheetPermissionPointsCommandParams = { rule: IWorksheetProtectionPointRule } | IWorksheetPointChanges;
+
+// Authorization and persistence must target the same policy. Dialog edits always target the panel.
+export function isWorksheetProtectionChange({ changes, policy }: IWorksheetPointChanges) {
+    return !policy && Array.isArray(changes) && changes.length > 0
+        && changes.every((item) => worksheetProtectionActions.includes(item?.action));
+}
 
 interface IPointWrites {
     queue: SerialTaskQueue;
@@ -125,9 +134,13 @@ async function preparePolicy(
         });
         const policy = policies.find((item) => item.unitID === unitId && item.objectID === previous.permissionId
             && item.objectType === UnitObject.Worksheet);
-        if (!policy || !Array.isArray(policy.strategies) || (!wholeSheet && !policy.strategies.length)) return;
+        if (!policy || !Array.isArray(policy.strategies)) return;
         name = policy.name;
         scope = policy.scope ?? scope;
+        // The panel starts with every action enabled, then applies the rule's explicit restrictions.
+        if (!wholeSheet) {
+            for (const action of defaultWorksheetPermissionPoint) roles.set(action, UnitRole.Editor);
+        }
         for (const { action, role } of policy.strategies) roles.set(action, role);
     } else {
         changed = prepareInitialPanel(permissions, worksheet, values);
@@ -147,7 +160,7 @@ async function savePointChanges(accessor: IAccessor, params: IWorksheetPointChan
     const { unitId, subUnitId, changes } = params;
     if (!Array.isArray(changes) || !changes.length) return false;
     // Each update replaces the strategies of exactly one permission object.
-    const wholeSheet = !params.policy && worksheetProtectionActions.includes(changes[0]?.action);
+    const wholeSheet = isWorksheetProtectionChange(params);
     const actions = wholeSheet ? worksheetProtectionActions : defaultWorksheetPermissionPoint;
     if (changes.some((item) => !actions.includes(item?.action) || typeof item.allowed !== 'boolean')) {
         return false;
@@ -170,6 +183,7 @@ async function savePointChanges(accessor: IAccessor, params: IWorksheetPointChan
     const commands = accessor.get(ICommandService);
     const authz = accessor.get(IAuthzIoService);
     const permissions = accessor.get(IPermissionService);
+    const manage = wholeSheet ? new WorksheetManageCollaboratorPermission(unitId, subUnitId) : undefined;
     const points = wholeSheet ? rules : accessor.get(WorksheetProtectionPointModel);
     const state: IPointWrites = writes.get(worksheet) ?? { queue: new SerialTaskQueue() };
     writes.set(worksheet, state);
@@ -178,6 +192,7 @@ async function savePointChanges(accessor: IAccessor, params: IWorksheetPointChan
         if (params.policy && (previous?.permissionId ?? null) !== params.policy.permissionId) return false;
         const isCurrent = () => instances.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId) === worksheet
             && users.getCurrentUser() === user
+            && (!manage || permissions.getPermissionPoint(manage.id)?.value === true)
             && getProtection() === protection
             && points.getRule(unitId, subUnitId) === previous;
         if (!isCurrent()) return false;

@@ -25,6 +25,7 @@ import {
     IUniverInstanceService,
     RedoCommand,
     UndoCommand,
+    Univer,
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
@@ -50,6 +51,7 @@ import { SetWorksheetProtectionMutation } from '../../../commands/mutations/set-
 import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
 import { EditStateEnum, RangeProtectionRuleModel, ViewStateEnum } from '../../../models/range-protection-rule.model';
 import { RangeProtectionCache } from '../../../models/range-protection.cache';
+import { UniverSheetsPlugin } from '../../../plugin';
 import { RangeProtectionPermissionEditPoint } from '../../../services/permission/permission-point/range/edit';
 import { RangeProtectionPermissionViewPoint } from '../../../services/permission/permission-point/range/view';
 import { WorksheetCopyPermission } from '../../../services/permission/permission-point/worksheet/copy';
@@ -127,6 +129,40 @@ describe('worksheet permission initialization', () => {
             actions: actions.map((action) => ({ action, allowed })),
         }));
     }
+
+    it('leaves grants to the host when permission initialization is disabled', () => {
+        const univer = new Univer();
+        disposables.push(univer);
+        univer.registerPlugin(UniverSheetsPlugin, { disablePermissionInit: true });
+        const injector = univer.__getInjector();
+        const auth = injector.get(IAuthzIoService);
+        const batch = vi.spyOn(auth, 'batchAllowed');
+        const allowed = vi.spyOn(auth, 'allowed');
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: unitId,
+            sheetOrder: [subUnitId],
+            sheets: { [subUnitId]: { id: subUnitId } },
+            resources: [{ name: RULE_MODEL_PLUGIN_NAME, data: JSON.stringify({ [unitId]: [worksheetRule] }) }],
+        });
+        expect(injector.get(WorksheetProtectionRuleModel).getRule(unitId, subUnitId)).toEqual(worksheetRule);
+        const permissions = injector.get(IPermissionService);
+        permissions.updatePermissionPoint(edit.id, true);
+        permissions.updatePermissionPoint(copy.id, false);
+        const controller = injector.get(SheetPermissionInitController);
+        controller.initPermission();
+        controller.initProtection();
+        expect(injector.get(ICommandService).syncExecuteCommand(SetWorksheetPermissionPointsMutation.id, {
+            unitId,
+            subUnitId,
+            rule: panel,
+        })).toBe(true);
+        injector.get(UserManagerService).setCurrentUser({ userID: 'other', name: 'Other', avatar: '' });
+
+        expect(batch).not.toHaveBeenCalled();
+        expect(allowed).not.toHaveBeenCalled();
+        expect(permissions.getPermissionPoint(edit.id)?.value).toBe(true);
+        expect(permissions.getPermissionPoint(copy.id)?.value).toBe(false);
+    });
 
     it('checks the new grants when an existing range is bound to another permission object', async () => {
         const { injector, get, commands, controller, auth, read } = setup();

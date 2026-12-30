@@ -20,34 +20,26 @@ import { borderBottomClassName, clsx, scrollbarClassName } from '@univerjs/desig
 import { IDefinedNamesService } from '@univerjs/engine-formula';
 import { SetWorksheetShowCommand } from '@univerjs/sheets';
 import { useDependency, useVirtualList } from '@univerjs/ui';
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import type { LocaleKey } from '../../locale/types';
 import { SidebarDefinedNameOperation } from '../../commands/operations/sidebar-defined-name.operation';
-import { useActiveWorkbook, useVisibleDefinedNames } from '../hook';
+import { useActiveWorkbook } from '../hook';
 
 interface IDefinedNameOverlayProps {
-    search: string;
-    isInputEvent: boolean;
+    definedNames: IDefinedNamesServiceParam[];
     onClose: () => void;
 }
 
-export function DefinedNameOverlay({ search, isInputEvent, onClose }: IDefinedNameOverlayProps) {
+export function DefinedNameOverlay({ definedNames, onClose }: IDefinedNameOverlayProps) {
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const definedNamesService = useDependency(IDefinedNamesService);
     const direction = localeService.getDirection();
 
     const unitId = useActiveWorkbook()?.getUnitId();
-    const definedNames = useVisibleDefinedNames(unitId);
-
-    const filteredDefinedNames = useMemo(() => {
-        return search && isInputEvent
-            ? definedNames.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
-            : definedNames;
-    }, [search, isInputEvent, definedNames]);
 
     const listContainerRef = useRef<HTMLDivElement>(undefined!);
-    const [virtualDefinedNames, virtualActions] = useVirtualList(filteredDefinedNames, {
+    const [virtualDefinedNames, virtualActions] = useVirtualList(definedNames, {
         containerTarget: listContainerRef,
         itemHeight: 30,
         overscan: 6,
@@ -87,15 +79,15 @@ export function DefinedNameOverlay({ search, isInputEvent, onClose }: IDefinedNa
             <div
                 ref={listContainerRef}
                 className={clsx('univer-max-h-[360px] univer-min-h-0 univer-overflow-y-auto', scrollbarClassName, {
-                    'univer-min-h-[30px]': filteredDefinedNames.length > 0,
+                    'univer-min-h-[30px]': definedNames.length > 0,
                 })}
                 {...virtualActions.containerProps}
             >
                 <div style={virtualActions.wrapperStyle}>
-                    {virtualDefinedNames.map(({ data: definedName, index }) => {
+                    {virtualDefinedNames.map(({ data: definedName }) => {
                         return (
                             <li
-                                key={index}
+                                key={definedName.id}
                                 className={`
                                   univer-cursor-pointer univer-px-2 univer-transition-colors univer-duration-200
                                   hover:univer-bg-gray-100

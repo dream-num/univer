@@ -19,7 +19,6 @@ import type { ReactNode } from 'react';
 import {
     ICommandService,
     IUniverInstanceService,
-    LocaleService,
     LocaleType,
     SheetTypes,
     Univer,
@@ -27,6 +26,7 @@ import {
 } from '@univerjs/core';
 import { IDefinedNamesService, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import {
+    InsertDefinedNameCommand,
     SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
     SheetPermissionCheckController,
     SheetsSelectionsService,
@@ -46,7 +46,7 @@ const SHEET_ID = 'sheet1';
 const disposals: Array<() => void> = [];
 
 function createTestBed(withWorkbook = true) {
-    const univer = new Univer();
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: sheetsUiEnUS } });
     const injector = univer.__getInjector();
     univer.registerPlugin(UniverFormulaEnginePlugin, { notExecuteFormula: true });
     injector.add([SheetsSelectionsService]);
@@ -126,8 +126,38 @@ function typeValue(input: HTMLInputElement, value: string) {
     });
 }
 
+function pressEnter(input: HTMLInputElement) {
+    act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+}
+
+function prepareDropdown() {
+    vi.useFakeTimers();
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(180);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300);
+}
+
+function dropdownRows() {
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-u-comp="defined-name-overlay-row"]'));
+}
+
+function dropdownValues() {
+    return dropdownRows().map((row) => [
+        row.querySelector('[data-u-comp="defined-name-overlay-name"]')?.textContent,
+        row.querySelector('[data-u-comp="defined-name-overlay-reference"]')?.textContent,
+    ]);
+}
+
+async function search(input: HTMLInputElement, query: string) {
+    act(() => input.focus());
+    typeValue(input, query);
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(150);
+    });
+}
+
 afterEach(() => {
     disposals.splice(0).reverse().forEach((dispose) => dispose());
+    vi.useRealTimers();
     vi.restoreAllMocks();
 });
 
@@ -196,15 +226,14 @@ describe('DefinedName initial UI state', () => {
             bed.render();
             const focus = vi.fn();
             const subscription = bed.definedNames.focusRange$.subscribe(focus);
-            const enter = () => act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 
             expect(bed.input().value).toBe(workbookName.name);
-            enter();
+            pressEnter(bed.input());
             expect(focus).not.toHaveBeenCalled();
 
             typeValue(bed.input(), '');
             typeValue(bed.input(), input);
-            enter();
+            pressEnter(bed.input());
             subscription.unsubscribe();
             expect(focus).toHaveBeenCalledWith(expect.objectContaining(local));
         });
@@ -217,7 +246,8 @@ describe('DefinedName initial UI state', () => {
             { scenario: 'hidden local name', entries: [other, { ...local, hidden: true }, workbookName], expected: workbookName },
             { scenario: 'only another sheet matches', entries: [other], expected: null },
             { scenario: 'only another sheet is visible', entries: [{ ...local, hidden: true }, other], expected: null },
-        ])('$scenario', ({ entries, expected }) => {
+        ])('$scenario', async ({ entries, expected }) => {
+            prepareDropdown();
             const bed = createTestBed();
             bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId(local.localSheetId)!);
             for (const item of entries) {
@@ -227,8 +257,13 @@ describe('DefinedName initial UI state', () => {
             bed.render();
             const focus = vi.fn();
             const subscription = bed.definedNames.focusRange$.subscribe(focus);
-            typeValue(bed.input(), 'total');
-            act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+            await search(bed.input(), 'total');
+            if (expected) {
+                expect(dropdownValues()).toEqual([[expected.name, expected.formulaOrRefString]]);
+            } else {
+                expect(document.querySelector('[data-u-comp="defined-name-overlay"]')).toBeNull();
+            }
+            pressEnter(bed.input());
             subscription.unsubscribe();
 
             if (expected) {
@@ -241,12 +276,105 @@ describe('DefinedName initial UI state', () => {
         });
     });
 
+    it('keeps other sheets available through the arrow even after a search with no scoped match', async () => {
+        prepareDropdown();
+        const bed = createTestBed();
+        const other = { id: 'other', name: 'OpsBudget', localSheetId: 'sheet2', formulaOrRefString: 'Sheet2!$A$9' };
+        bed.definedNames.registerDefinedName(UNIT_ID, other);
+        bed.definedNames.registerDefinedName(UNIT_ID, { ...other, id: 'hidden', name: 'Internal', hidden: true });
+        bed.setRange();
+        bed.render();
+        await search(bed.input(), 'ops');
+        expect(dropdownRows()).toHaveLength(0);
+        await act(async () => bed.container.querySelector<HTMLElement>('[data-u-comp="defined-name"] a')!.click());
+        expect(dropdownValues()).toEqual([['OpsBudget', 'Sheet2!$A$9']]);
+        const focus = vi.spyOn(bed.definedNames, 'focusRange');
+        await act(async () => dropdownRows()[0].click());
+        expect(focus).toHaveBeenCalledWith(UNIT_ID, other.id);
+    });
+
+    it('keeps the filtered row stable from mouse down through blur and click', async () => {
+        prepareDropdown();
+        const bed = createTestBed();
+        bed.definedNames.registerDefinedName(UNIT_ID, { id: 'first', name: 'First', formulaOrRefString: 'Sheet1!$A$1' });
+        bed.definedNames.registerDefinedName(UNIT_ID, { id: 'sales', name: 'Sales', formulaOrRefString: 'Sheet1!$B$5' });
+        bed.setRange();
+        bed.render();
+        await search(bed.input(), 'ale');
+        const [row] = dropdownRows();
+        expect(row.textContent).toContain('Sales');
+        const focus = vi.spyOn(bed.definedNames, 'focusRange');
+        act(() => {
+            row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            bed.input().blur();
+        });
+        expect(dropdownValues()).toEqual([['Sales', 'Sheet1!$B$5']]);
+        await act(async () => row.click());
+        expect(focus).toHaveBeenCalledWith(UNIT_ID, 'sales');
+        expect(dropdownRows()).toHaveLength(0);
+    });
+
+    it('cancels a pending search on blur and closes the popup if the last match is hidden', async () => {
+        prepareDropdown();
+        const bed = createTestBed();
+        const sales = { id: 'sales', name: 'Sales', formulaOrRefString: 'Sheet1!$A$1' };
+        bed.definedNames.registerDefinedName(UNIT_ID, sales);
+        bed.setRange();
+        bed.render();
+        act(() => bed.input().focus());
+        typeValue(bed.input(), 'sal');
+        act(() => bed.input().blur());
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(150);
+        });
+        expect(document.querySelector('[data-u-comp="defined-name-overlay"]')).toBeNull();
+
+        await search(bed.input(), 'sales');
+        expect(dropdownValues()).toEqual([['Sales', 'Sheet1!$A$1']]);
+        act(() => bed.definedNames.registerDefinedName(UNIT_ID, { ...sales, hidden: true }));
+        expect(document.querySelector('[data-u-comp="defined-name-overlay"]')).toBeNull();
+    });
+
+    it.each(['hide', 'remove', 'move', 'reselect', 'switch sheets'])('shows the last created name until %s', (change) => {
+        const bed = createTestBed();
+        bed.injector.get(ICommandService).registerCommand(InsertDefinedNameCommand);
+        vi.mocked(bed.injector.get(SheetPermissionCheckController).permissionCheckWithoutRange).mockReturnValue(true);
+        bed.setRange(14, 1);
+        bed.render();
+        for (const name of ['VendorSales', 'VendorCosts']) {
+            typeValue(bed.input(), name);
+            pressEnter(bed.input());
+            expect(bed.input().value).toBe(name);
+            expect(bed.definedNames.getValueByName(UNIT_ID, name)?.formulaOrRefString).toBe('Sheet1!$B$15');
+        }
+        const costs = bed.definedNames.getValueByName(UNIT_ID, 'VendorCosts')!;
+        act(() => {
+            if (change === 'reselect') {
+                bed.setRange();
+                bed.setRange(14, 1);
+            } else if (change === 'switch sheets') {
+                bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId('sheet2')!);
+                bed.setRange(14, 1, UNIT_ID, 'sheet2');
+            } else if (change === 'remove') {
+                bed.definedNames.removeDefinedName(UNIT_ID, costs.id);
+            } else if (change === 'move') {
+                bed.definedNames.registerDefinedName(UNIT_ID, { ...costs, formulaOrRefString: 'Sheet1!$D$1' });
+            } else {
+                bed.definedNames.registerDefinedName(UNIT_ID, { ...costs, hidden: true });
+            }
+        });
+        if (change === 'switch sheets') {
+            expect(bed.input().value).toBe('B15');
+            act(() => {
+                bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId(SHEET_ID)!);
+                bed.setRange(14, 1);
+            });
+        }
+        expect(bed.input().value).toBe('VendorSales');
+    });
+
     it('keeps the name box and manager in sync when a name becomes visible', () => {
         const bed = createTestBed();
-        const locale = bed.injector.get(LocaleService);
-        locale.load({ [LocaleType.EN_US]: sheetsUiEnUS });
-        locale.setLocale(LocaleType.EN_US);
-        locale.setDirection('ltr');
         const internal = { id: 'internal', name: 'Internal', formulaOrRefString: 'Sheet1!$C$12' };
         bed.definedNames.registerDefinedName(UNIT_ID, { ...internal, hidden: true });
         bed.definedNames.registerDefinedName(UNIT_ID, { id: 'sales', name: 'Sales', formulaOrRefString: 'Sheet1!$D$13' });

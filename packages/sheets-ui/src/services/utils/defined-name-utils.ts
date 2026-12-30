@@ -29,7 +29,7 @@ import {
     isReferenceStringWithEffectiveColumn,
     serializeRangeWithSheet,
 } from '@univerjs/engine-formula';
-import { isDefinedNameVisible, SCOPE_WORKBOOK_VALUE_DEFINED_NAME, validateDefinedName } from '@univerjs/sheets';
+import { SCOPE_WORKBOOK_VALUE_DEFINED_NAME, validateDefinedName } from '@univerjs/sheets';
 
 export enum DefinedNameBoxActionType {
     Noop = 'noop',
@@ -45,6 +45,7 @@ interface IResolveDefinedNameBoxActionParams {
     unitId: string;
     formulaOrRefString: string;
     worksheet: Worksheet | null;
+    scopedNames: ReadonlyMap<string, IDefinedNamesServiceParam>;
     univerInstanceService: IUniverInstanceService;
     definedNamesService: IDefinedNamesService;
     superTableService: ISuperTableService;
@@ -57,6 +58,19 @@ type DefinedNameBoxAction =
     | { type: DefinedNameBoxActionType.FocusSelection; refString: string }
     | { type: DefinedNameBoxActionType.CreateDefinedName; name: string }
     | { type: DefinedNameBoxActionType.Reset };
+
+// Search and Enter use the same unqualified names. A visible local name shadows its workbook counterpart.
+export function getScopedNameBoxNames(visibleNames: readonly IDefinedNamesServiceParam[], sheetId: string | undefined) {
+    const names = new Map<string, IDefinedNamesServiceParam>();
+    for (const item of visibleNames) {
+        const key = item.name.toLowerCase();
+        const workbookScope = item.localSheetId == null || item.localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
+        if (item.localSheetId === sheetId || (workbookScope && !names.has(key))) {
+            names.set(key, item);
+        }
+    }
+    return names;
+}
 
 export function resolveDefinedNameBoxAction(params: IResolveDefinedNameBoxActionParams): DefinedNameBoxAction {
     const {
@@ -72,19 +86,12 @@ export function resolveDefinedNameBoxAction(params: IResolveDefinedNameBoxAction
     } = params;
 
     // A retyped workbook name can resolve to a different range on the current sheet.
-    const cachedName = definedNamesService.getValueByName(unitId, inputValue);
-    if (cachedName) {
-        // Both lookups can return a name from an unrelated sheet. Check the scope before navigating.
-        const sheetId = worksheet?.getSheetId();
-        const local = sheetId && definedNamesService.getValueByName(unitId, inputValue, sheetId);
-        if (local && local.localSheetId === sheetId && isDefinedNameVisible(local)) {
-            return { type: DefinedNameBoxActionType.FocusDefinedName, definedName: local };
-        }
-
-        const workbookScope = cachedName.localSheetId == null || cachedName.localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
-        if (workbookScope && isDefinedNameVisible(cachedName)) {
-            return { type: DefinedNameBoxActionType.FocusDefinedName, definedName: cachedName };
-        }
+    const definedName = params.scopedNames.get(inputValue.toLowerCase());
+    if (definedName) {
+        return { type: DefinedNameBoxActionType.FocusDefinedName, definedName };
+    }
+    // Hidden and out-of-scope names still reserve their spelling.
+    if (definedNamesService.getValueByName(unitId, inputValue)) {
         return { type: DefinedNameBoxActionType.Reset };
     }
 

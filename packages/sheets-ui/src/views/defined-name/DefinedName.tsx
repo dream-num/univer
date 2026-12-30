@@ -53,10 +53,17 @@ import { genNormalSelectionStyle } from '../../services/selection/const';
 import {
     DefinedNameBoxActionType,
     getAbsoluteRefStringFromSelection,
+    getScopedNameBoxNames,
     resolveDefinedNameBoxAction,
 } from '../../services/utils/defined-name-utils';
 import { useActiveWorkbook, useActiveWorksheet, useVisibleDefinedNames } from '../hook';
 import { DefinedNameOverlay } from './DefinedNameOverlay';
+
+interface INameBoxSelection {
+    absoluteRef: string;
+    address: string;
+    preferredDefinedNameId?: string;
+}
 
 export function DefinedName({ disable }: { disable: boolean }) {
     const definedNamesService = useDependency(IDefinedNamesService);
@@ -77,8 +84,9 @@ export function DefinedName({ disable }: { disable: boolean }) {
     const sheetId = worksheet?.getSheetId();
     const themeService = useDependency(ThemeService);
     const definedNames = useVisibleDefinedNames(unitId);
+    const scopedNames = useMemo(() => getScopedNameBoxNames(definedNames, sheetId), [definedNames, sheetId]);
 
-    const readCurrentRange = useCallback(() => {
+    const readCurrentRange = useCallback((): INameBoxSelection | undefined => {
         const currentWorkbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
         const currentSheet = currentWorkbook?.getActiveSheet();
         const currentRange = definedNamesService.getCurrentRange();
@@ -96,12 +104,27 @@ export function DefinedName({ disable }: { disable: boolean }) {
     const [selection, setSelection] = useState(readCurrentRange);
     const rangeString = useMemo(() => {
         if (!selection) return '';
+        if (selection.preferredDefinedNameId) {
+            const preferred = definedNames.find((item) => item.id === selection.preferredDefinedNameId);
+            if (preferred?.formulaOrRefString === selection.absoluteRef) return preferred.name;
+        }
         return definedNames.find((item) => item.formulaOrRefString === selection.absoluteRef)?.name ?? selection.address;
     }, [definedNames, selection]);
     const [draft, setDraft] = useState<string>();
     const inputValue = draft ?? rangeString;
-    const [open, setOpen] = useState(false);
-    const [isInputEvent, setIsInputEvent] = useState(false);
+    const [popup, setPopup] = useState<'search' | 'all' | null>(null);
+    const rows = useMemo(() => {
+        if (popup !== 'search') return definedNames;
+        const query = draft?.toLowerCase();
+        if (!query) return [];
+        const matches: IDefinedNamesServiceParam[] = [];
+        for (const [name, item] of scopedNames) {
+            if (name.includes(query)) matches.push(item);
+        }
+        return matches;
+    }, [definedNames, scopedNames, popup, draft]);
+    const open = popup === 'all' || (popup === 'search' && rows.length > 0);
+    const showSearch = useMemo(() => debounce(() => setPopup('search'), 100), []);
     const nameBoxRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -159,25 +182,21 @@ export function DefinedName({ disable }: { disable: boolean }) {
         };
     }, [definedNamesService, readCurrentRange, unitId, sheetId, workbook]);
 
-    const handleDefinedNamesList = useMemo(() => debounce((value: string) => {
-        const hasMatch = definedNames.find((i) => i.name.toLowerCase().includes(value.toLowerCase()));
-
-        if (hasMatch && !open) {
-            setOpen(true);
-        } else if (!hasMatch && open) {
-            setOpen(false);
-        }
-    }, 100), [definedNames, open]);
-
-    useEffect(() => () => handleDefinedNamesList.cancel(), [handleDefinedNamesList, isGridSheet]);
+    useEffect(() => () => showSearch.cancel(), [showSearch, disabled]);
 
     useEffect(() => {
         const subscription = workbook?.activeSheet$.subscribe(() => {
-            setOpen(false);
+            showSearch.cancel();
+            setPopup(null);
             setDraft(undefined);
         });
         return () => subscription?.unsubscribe();
-    }, [workbook]);
+    }, [workbook, showSearch]);
+
+    function handleOpenChange(nextOpen: boolean) {
+        showSearch.cancel();
+        setPopup(nextOpen ? 'all' : null);
+    }
 
     function handleChangeSelection(e: ChangeEvent<HTMLInputElement>) {
         if (disabled) {
@@ -185,16 +204,13 @@ export function DefinedName({ disable }: { disable: boolean }) {
         }
         const value = e.target.value.trim();
         setDraft(value);
-        setIsInputEvent(true);
-
         if (!value) {
-            if (open) {
-                setOpen(false);
-            }
-            return;
+            handleOpenChange(false);
+        } else if (popup) {
+            setPopup('search');
+        } else {
+            showSearch();
         }
-
-        handleDefinedNamesList(value);
     }
 
     function confirm() {
@@ -212,6 +228,7 @@ export function DefinedName({ disable }: { disable: boolean }) {
             unitId,
             formulaOrRefString,
             worksheet: workbook.getActiveSheet(),
+            scopedNames,
             univerInstanceService,
             definedNamesService,
             superTableService,
@@ -240,14 +257,21 @@ export function DefinedName({ disable }: { disable: boolean }) {
                     return false;
                 }
 
+                const id = generateRandomId(10);
                 const result = commandService.syncExecuteCommand(InsertDefinedNameCommand.id, {
-                    id: generateRandomId(10),
+                    id,
                     unitId,
                     name: action.name,
                     formulaOrRefString,
                     localSheetId: SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
                 });
 
+                if (result) {
+                    // Only this selection prefers the new name over earlier names for the same range.
+                    setSelection((current) => current?.absoluteRef === formulaOrRefString
+                        ? { ...current, preferredDefinedNameId: id }
+                        : current);
+                }
                 return !!result;
             }
             case DefinedNameBoxActionType.Reset:
@@ -263,14 +287,13 @@ export function DefinedName({ disable }: { disable: boolean }) {
         if (e.key === 'Enter') {
             const handled = confirm();
             setDraft(undefined);
-            setIsInputEvent(false);
-            setOpen(false);
+            handleOpenChange(false);
             if (handled) {
                 layoutService.focus();
             }
         } else if (e.key === 'Escape') {
             e.preventDefault();
-            setIsInputEvent(false);
+            handleOpenChange(false);
             setDraft(undefined);
         }
     }
@@ -330,7 +353,11 @@ export function DefinedName({ disable }: { disable: boolean }) {
                 value={isGridSheet ? inputValue : ''}
                 onChange={handleChangeSelection}
                 onKeyDown={handleKeyDown}
-                onBlur={() => setIsInputEvent(false)}
+                onBlur={() => {
+                    // A result click blurs the input before mouseup. Keep its filtered row in place.
+                    showSearch.cancel();
+                    if (!open) setPopup(null);
+                }}
             />
 
             <Dropdown
@@ -338,16 +365,12 @@ export function DefinedName({ disable }: { disable: boolean }) {
                 anchorRef={nameBoxRef}
                 overlay={(
                     <div className="univer-z-[1001]">
-                        <DefinedNameOverlay
-                            search={inputValue}
-                            isInputEvent={isInputEvent}
-                            onClose={() => setOpen(false)}
-                        />
+                        <DefinedNameOverlay definedNames={rows} onClose={() => handleOpenChange(false)} />
                     </div>
                 )}
                 disabled={disabled}
                 open={!disabled && open}
-                onOpenChange={setOpen}
+                onOpenChange={handleOpenChange}
                 onOpenAutoFocus={(e) => e.preventDefault()}
             >
                 <a

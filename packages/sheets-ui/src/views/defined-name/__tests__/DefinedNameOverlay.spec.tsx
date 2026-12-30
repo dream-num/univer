@@ -67,12 +67,12 @@ it('opens the first sheet of a named union from the dropdown and reveals its fir
     injector.get(SheetsDefinedNameController);
     const names = injector.get(IDefinedNamesService);
     const unitId = workbook.getUnitId();
-    names.registerDefinedName(unitId, { id: 'internal', name: 'Internal', formulaOrRefString: 'Sheet1!A1', hidden: true });
-    names.registerDefinedName(unitId, {
+    const regions = {
         id: 'regions',
         name: 'Regions',
         formulaOrRefString: "='East,West'!B150,Sheet1!A1,'East,West'!D250",
-    });
+    };
+    names.registerDefinedName(unitId, regions);
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -80,7 +80,7 @@ it('opens the first sheet of a named union from the dropdown and reveals its fir
         await act(async () => {
             root.render(
                 <RediContext.Provider value={{ injector }}>
-                    <DefinedNameOverlay search="" isInputEvent={false} onClose={() => {}} />
+                    <DefinedNameOverlay definedNames={[regions]} onClose={() => {}} />
                 </RediContext.Provider>
             );
         });
@@ -90,7 +90,6 @@ it('opens the first sheet of a named union from the dropdown and reveals its fir
         act(() => list.dispatchEvent(new Event('scroll')));
         const entry = container.querySelector<HTMLElement>('[data-u-comp="defined-name-overlay-name"]');
         expect(entry?.textContent).toBe('Regions');
-        expect(list.textContent).not.toContain('Internal');
         expect(render.scene.getMainViewport().viewportScrollY).toBe(0);
         await act(async () => {
             entry!.click();

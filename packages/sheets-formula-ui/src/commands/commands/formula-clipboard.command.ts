@@ -16,12 +16,20 @@
 
 import type { ICommand } from '@univerjs/core';
 import { CommandType, ICommandService } from '@univerjs/core';
-import { ISheetClipboardService, PREDEFINED_HOOK_NAME_COPY, PREDEFINED_HOOK_NAME_PASTE, SheetPasteCommand } from '@univerjs/sheets-ui';
+import {
+    checkSheetClipboardPermission,
+    ISheetClipboardService,
+    PREDEFINED_HOOK_NAME_COPY,
+    PREDEFINED_HOOK_NAME_PASTE,
+    SheetPasteCommand,
+} from '@univerjs/sheets-ui';
+import { CopyCommand } from '@univerjs/ui';
 
 export const SheetCopyFormulaOnlyCommand: ICommand = {
     id: 'sheet.command.copy-formula-only',
     type: CommandType.COMMAND,
     handler: async (accessor) => {
+        checkSheetClipboardPermission(accessor, CopyCommand.id);
         const sheetClipboardService = accessor.get(ISheetClipboardService);
         return sheetClipboardService.copy({
             copyHookType: PREDEFINED_HOOK_NAME_COPY.SPECIAL_COPY_FORMULA_ONLY,

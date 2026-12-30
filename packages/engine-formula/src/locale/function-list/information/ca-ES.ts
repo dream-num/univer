@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna informació sobre el format, la ubicació o el contingut d\'una cel·la',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/cell-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un número que correspon a un tipus d’error',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/error-type-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna informació sobre l\'entorn operatiu actual',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/info-function',
             },
         ],
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Comprova si un nombre proporcionat es troba entre altres dos nombres, de forma inclusiva o exclusiva.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/10538337?hl=ca',
             },
         ],
@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és buit',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -92,7 +92,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna si un valor és una data.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/9061381?hl=ca',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: 'Comprova si un valor és una adreça de correu electrònic vàlida',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/3256503?hl=ca',
             },
         ],
@@ -118,7 +118,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és qualsevol valor d\'error excepte #N/A',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -131,7 +131,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és qualsevol valor d\'error',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -144,7 +144,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el número és parell',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/iseven-function',
             },
         ],
@@ -157,7 +157,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si hi ha una referència a una cel·la que conté una fórmula',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/isformula-function',
             },
         ],
@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és un valor lògic',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -183,7 +183,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és el valor d\'error #N/A',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -196,7 +196,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor no és text',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -209,7 +209,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és un número',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -222,7 +222,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el número és senar',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/isodd-function',
             },
         ],
@@ -231,11 +231,11 @@ const locale: typeof enUS = {
         },
     },
     ISOMITTED: {
-        description: 'Comprova si falta el valor en una&nbsp;LAMBDA&nbsp;i retorna CERT o FALS',
-        abstract: 'Comprova si falta el valor en una&nbsp;LAMBDA&nbsp;i retorna CERT o FALS',
+        description: 'Comprova si falta el valor en una LAMBDA i retorna CERT o FALS',
+        abstract: 'Comprova si falta el valor en una LAMBDA i retorna CERT o FALS',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/isomitted-function',
             },
         ],
@@ -248,7 +248,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és una referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -261,7 +261,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si el valor és text',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/is-functions',
             },
         ],
@@ -274,12 +274,12 @@ const locale: typeof enUS = {
         abstract: 'Comprova si un valor és un URL vàlid.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/3256501?hl=ca',
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'ISURL("www.google.com")' },
+            value: { name: 'valor', detail: 'El valor que es comprovarà com a URL.' },
         },
     },
     N: {
@@ -287,7 +287,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un valor convertit a un número',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/n-function',
             },
         ],
@@ -300,7 +300,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor d\'error #N/A',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/na-function',
             },
         ],
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el número de full del full de referència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sheet-function',
             },
         ],
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de fulls d\'un llibre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sheets-function',
             },
         ],
@@ -337,7 +337,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un número que indica el tipus de dades d\'un valor',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/type-function',
             },
         ],

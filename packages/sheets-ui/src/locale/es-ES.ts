@@ -255,7 +255,7 @@ const locale: typeof enUS = {
             min: 'Mín',
             max: 'Máx',
             count: 'Recuento numérico',
-            countA: 'Contar',
+            countA: 'Recuento',
         },
         shortcut: {
             'sheet-view': 'Vista de hoja',

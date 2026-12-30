@@ -50,6 +50,7 @@ import {
 import { combineLatest, merge, of } from 'rxjs';
 import { debounceTime, map, shareReplay, startWith, switchMap } from 'rxjs/operators';
 import type { IEditorBridgeServiceVisibleParam } from '../services/editor-bridge.service';
+import { getSheetCopyPermissions } from '../commands/commands/clipboard.command';
 import { IEditorBridgeService } from '../services/editor-bridge.service';
 
 interface IActive {
@@ -159,8 +160,21 @@ export function getObservableWithExclusiveRange$(accessor: IAccessor, observable
     );
 }
 
-// eslint-disable-next-line max-lines-per-function
 export function getCurrentRangeDisable$(accessor: IAccessor, permissionTypes: IPermissionTypes = {}, supportCellEdit = false, supportShapeText = false) {
+    return getRangeDisable$(accessor, permissionTypes, { supportCellEdit, supportShapeText });
+}
+
+export function getSheetCopyDisabled$(accessor: IAccessor, commandId?: string) {
+    return getRangeDisable$(accessor, getSheetCopyPermissions(commandId), { checkRangesOnProtectedSheet: true });
+}
+
+// eslint-disable-next-line max-lines-per-function -- Keep focus, selection and permission subscriptions together.
+function getRangeDisable$(
+    accessor: IAccessor,
+    permissionTypes: IPermissionTypes,
+    options: { supportCellEdit?: boolean; supportShapeText?: boolean; checkRangesOnProtectedSheet?: boolean }
+) {
+    const { supportCellEdit, supportShapeText, checkRangesOnProtectedSheet } = options;
     const univerInstanceService = accessor.get(IUniverInstanceService);
     const workbook$ = univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET);
     const userManagerService = accessor.get(UserManagerService);
@@ -240,26 +254,21 @@ export function getCurrentRangeDisable$(accessor: IAccessor, permissionTypes: IP
                                 permissionIds.push(new F(unitId, subUnitId).id);
                             });
 
-                            const worksheetRule = worksheetRuleModel.getRule(unitId, subUnitId);
+                            // A copied selection may intersect a hidden range even on a protected sheet.
+                            if (checkRangesOnProtectedSheet || !worksheetRuleModel.getRule(unitId, subUnitId)) {
+                                const selectionRanges = selection?.map((selection) => selection.range);
+                                const rules = rangeProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
+                                    return selectionRanges?.some((range) => {
+                                        return rule.ranges.some((ruleRange) => Rectangle.intersects(range, ruleRange));
+                                    });
+                                });
 
-                            if (worksheetRule) {
-                                return permissionService.composePermission$(permissionIds).pipe(map((list) => {
-                                    return list.some((item) => item.value === false);
-                                }));
+                                rangeTypes?.forEach((F) => {
+                                    rules.forEach((rule) => {
+                                        permissionIds.push(new F(unitId, subUnitId, rule.permissionId).id);
+                                    });
+                                });
                             }
-
-                            const selectionRanges = selection?.map((selection) => selection.range);
-                            const rules = rangeProtectionRuleModel.getSubunitRuleList(unitId, subUnitId).filter((rule) => {
-                                return selectionRanges?.some((range) => {
-                                    return rule.ranges.some((ruleRange) => Rectangle.intersects(range, ruleRange));
-                                });
-                            });
-
-                            rangeTypes?.forEach((F) => {
-                                rules.forEach((rule) => {
-                                    permissionIds.push(new F(unitId, subUnitId, rule.permissionId).id);
-                                });
-                            });
 
                             return permissionService.composePermission$(permissionIds).pipe(map((list) => {
                                 return list.some((item) => item.value === false);

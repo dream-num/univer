@@ -18,7 +18,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { normalizeTextForComparison } from '../../../engine/utils/compare';
-import { ArrayValueObject, worksheetComparisonIndex } from '../../../engine/value-object/array-value-object';
+import { ArrayValueObject, mapCycleValues, worksheetComparisonIndex } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -167,6 +167,10 @@ export class Unique extends BaseFunction {
         // Rows or mutable cells escape into the result, so worksheet indexes must be invalidated.
         const values = source.getArrayValue();
         if (byColumn) {
+            const cache = source.getCalculationCache();
+            if (cache?.probingArrayReads) {
+                return mapCycleValues(cache, source.getRowCount(), kept.length, (r, c) => source.get(r, kept[c]));
+            }
             return Array.from({ length: source.getRowCount() }, (_, r) => kept.map((c) => source.get(r, c)));
         }
         return kept.length === source.getRowCount() ? values : kept.map((row) => values[row] ?? []);

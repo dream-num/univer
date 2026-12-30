@@ -246,7 +246,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan depresiasi aset untuk periode yang ditentukan dengan menggunakan metode neraca menurun-ganda atau metode lain yang Anda tentukan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/ddb-function',
             },
         ],
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan tingkat diskon sekuritas.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/disc-function',
             },
         ],
@@ -280,7 +280,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi harga dolar yang dinyatakan sebagai bagian bilangan bulat dan bagian pecahan, seperti 1,02, ke dalam harga dolar yang dinyatakan dalam bilangan desimal. Angka dolar pecahan kadang-kadang digunakan untuk harga sekuritas.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/dollarde-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: 'Gunakan DOLLARFR untuk mengonversi bilangan desimal ke angka dolar pecahan, seperti harga saham.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/dollarfr-function',
             },
         ],
@@ -406,7 +406,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan tingkat pengembalian internal untuk serangkaian arus kas yang dinyatakan oleh angka dalam nilai. Arus kas ini tidak harus genap, karena akan genap dengan sendirinya untuk satu anuitas. Walau demikian, arus kas harus terjadi pada interval rutin, seperti bulanan atau tahunan. Laba atas investasi internal adalah suku bunga yang diterima untuk investasi yang terdiri dari pembayaran (nilai negatif) dan pendapatan (nilai positif) yang terjadi dalam periode rutin.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/irr-function',
             },
         ],
@@ -436,7 +436,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan durasi Macauley yang dimodifikasi untuk sekuritas dengan nilai par yang diasumsikan sebesar $100.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/mduration-function',
             },
         ],
@@ -483,7 +483,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah periode untuk sebuah investasi berdasarkan pembayaran berkala dan terus menerus serta tingkat bunga tetap.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/nper-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: 'Menghitung nilai bersih saat ini dari sebuah investasi dengan menggunakan tingkat diskon dan serangkaian pembayaran yang akan datang (nilai negatif) dan pendapatan (nilai positif).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/npv-function',
             },
         ],
@@ -515,7 +515,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan harga per nilai nominal $100 dari sekuritas dengan periode pertama yang tidak teratur.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/oddfprice-function',
             },
         ],
@@ -536,7 +536,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan hasil sekuritas yang mempunyai periode pertama ganjil (pendek atau panjang).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/oddfyield-function',
             },
         ],
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan harga per nilai nominal $100 dari sekuritas yang memiliki periode kupon akhir ganjil (pendek atau panjang).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/oddlprice-function',
             },
         ],
@@ -666,7 +666,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan harga untuk setiap nilai $100 sebuah sekuritas didiskon.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/pricedisc-function',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan suku bunga yang sama untuk pertumbuhan investasi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/rri-function',
             },
         ],
@@ -768,7 +768,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai depresiasi aset secara lurus untuk satu periode.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/sln-function',
             },
         ],
@@ -893,7 +893,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan hasil sekuritas yang membayar bunga berkala. Gunakan YIELD untuk menghitung hasil obligasi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/yield-function',
             },
         ],
@@ -929,7 +929,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan hasil tahunan sekuritas yang membayar bunga pada saat jatuh tempo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/yieldmat-function',
             },
         ],

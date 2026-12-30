@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'عمودی',
             absolutePosition: 'موقعیت مطلق(px)',
             toTheRightOf: 'سمت راست',
-            bellow: 'زیر',
+            below: 'زیر',
             options: 'گزینه‌ها',
             moveObjectWithText: 'جابه‌جایی شیء با متن',
             column: 'ستون',

@@ -27,7 +27,7 @@ const locale: typeof enUS = {
         text: 'Văn bản',
         number: 'Số',
         percent: 'Phần trăm',
-        scientific: 'Chính xác',
+        scientific: 'Khoa học',
         currency: 'Tiền tệ',
         date: 'Ngày',
         time: 'Thời gian',

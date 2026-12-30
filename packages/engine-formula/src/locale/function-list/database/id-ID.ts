@@ -127,7 +127,7 @@ const locale: typeof enUS = {
         abstract: 'Memperkirakan simpangan baku populasi berdasarkan sampel dengan menggunakan angka dalam bidang (kolom) rekaman dalam daftar atau database yang cocok dengan kondisi yang Anda tentukan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/dstdev-function',
             },
         ],

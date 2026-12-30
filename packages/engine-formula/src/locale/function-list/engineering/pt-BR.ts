@@ -83,7 +83,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número binário que você deseja converter. Núm não pode conter mais de 10 caracteres (10 bits). O bit mais significativo de núm é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número binário que você deseja converter. Núm não pode conter mais de 10 caracteres (10 bits). O bit mais significativo de núm é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
         },
     },
     BIN2HEX: {
@@ -96,8 +96,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número binário que você deseja converter. Núm não pode conter mais de 10 caracteres (10 bits). O bit mais significativo de núm é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, BINAHEX usará o número mínimo de caracteres necessários. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número binário que você deseja converter. Núm não pode conter mais de 10 caracteres (10 bits). O bit mais significativo de núm é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, BINAHEX usará o número mínimo de caracteres necessários. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
         },
     },
     BIN2OCT: {
@@ -110,8 +110,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número binário que você deseja converter. Núm não pode conter mais de 10 caracteres (10 bits). O bit mais significativo de núm é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, BINAOCT usará o número mínimo de caracteres necessários. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número binário que você deseja converter. Núm não pode conter mais de 10 caracteres (10 bits). O bit mais significativo de núm é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, BINAOCT usará o número mínimo de caracteres necessários. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
         },
     },
     BITAND: {
@@ -124,8 +124,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obrigatório. Deve ser no formato de decimal e maior que ou igual a 0.' },
-            number2: { name: 'number2', detail: 'Obrigatório. Deve ser no formato de decimal e maior que ou igual a 0.' },
+            number1: { name: 'número1', detail: 'Obrigatório. Deve ser no formato de decimal e maior que ou igual a 0.' },
+            number2: { name: 'número2', detail: 'Obrigatório. Deve ser no formato de decimal e maior que ou igual a 0.' },
         },
     },
     BITLSHIFT: {
@@ -138,7 +138,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número deve ser um número inteiro maior que ou igual a 0.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número deve ser um número inteiro maior que ou igual a 0.' },
             shiftAmount: { name: 'shift_amount', detail: 'Necessário. O valor_deslocamento deve ser um número inteiro.' },
         },
     },
@@ -152,8 +152,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Necessário. Deve ser no formato de decimal e maior que ou igual a 0.' },
-            number2: { name: 'number2', detail: 'Necessário. Deve ser no formato de decimal e maior que ou igual a 0.' },
+            number1: { name: 'núm1', detail: 'Necessário. Deve ser no formato de decimal e maior que ou igual a 0.' },
+            number2: { name: 'núm2', detail: 'Necessário. Deve ser no formato de decimal e maior que ou igual a 0.' },
         },
     },
     BITRSHIFT: {
@@ -166,7 +166,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. Deve ser um número inteiro maior que ou igual a 0.' },
+            number: { name: 'núm', detail: 'Obrigatório. Deve ser um número inteiro maior que ou igual a 0.' },
             shiftAmount: { name: 'shift_amount', detail: 'Necessário. Deve ser um número inteiro.' },
         },
     },
@@ -175,13 +175,13 @@ const locale: typeof enUS = {
         abstract: 'Retorna um bit \'XOR\' de dois números.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/bitxor-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Necessário. Deve ser maior que ou igual a 0.' },
-            number2: { name: 'number2', detail: 'Necessário. Deve ser maior que ou igual a 0.' },
+            number1: { name: 'número1', detail: 'Necessário. Deve ser maior que ou igual a 0.' },
+            number2: { name: 'número2', detail: 'Necessário. Deve ser maior que ou igual a 0.' },
         },
     },
     COMPLEX: {
@@ -194,9 +194,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            realNum: { name: 'real_num', detail: 'Necessário. O coeficiente real do número complexo.' },
-            iNum: { name: 'i_num', detail: 'Necessário. O coeficiente imaginário do número complexo.' },
-            suffix: { name: 'suffix', detail: 'Opcional. O sufixo para o componente imaginário do número complexo. Se for omitido, sufixo será considerado "i".' },
+            realNum: { name: 'núm_real', detail: 'Necessário. O coeficiente real do número complexo.' },
+            iNum: { name: 'i_núm', detail: 'Necessário. O coeficiente imaginário do número complexo.' },
+            suffix: { name: 'sufixo', detail: 'Opcional. O sufixo para o componente imaginário do número complexo. Se for omitido, sufixo será considerado "i".' },
         },
     },
     CONVERT: {
@@ -209,9 +209,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'O valor em from_unit a ser convertido.' },
-            fromUnit: { name: 'from_unit', detail: 'A unidade do número.' },
-            toUnit: { name: 'to_unit', detail: 'A unidade do resultado.' },
+            number: { name: 'núm', detail: 'O valor em from_unit a ser convertido.' },
+            fromUnit: { name: 'de_unidade', detail: 'A unidade do número.' },
+            toUnit: { name: 'para_unidade', detail: 'A unidade do resultado.' },
         },
     },
     DEC2BIN: {
@@ -224,8 +224,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O inteiro decimal que você deseja converter. Se núm for negativo, o valor válido de casa será ignorado e DECABIN retornará um número binário de 10 caracteres (10 bits) em que o bit mais significativo é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, DECABIN usa o número mínimo de caracteres necessário. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O inteiro decimal que você deseja converter. Se núm for negativo, o valor válido de casa será ignorado e DECABIN retornará um número binário de 10 caracteres (10 bits) em que o bit mais significativo é o bit de sinal. Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, DECABIN usa o número mínimo de caracteres necessário. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
         },
     },
     DEC2HEX: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O inteiro decimal que você deseja converter. Se núm for negativo, casas serão ignoradas e DECAHEX retornará um número hexadecimal de 10 caracteres (40 bits) em que o bit mais significativo é o bit de sinal. Os 39 bits restantes são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a serem usados. Se casas for omitido, DECAHEX usa o número mínimo de caracteres necessário. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O inteiro decimal que você deseja converter. Se núm for negativo, casas serão ignoradas e DECAHEX retornará um número hexadecimal de 10 caracteres (40 bits) em que o bit mais significativo é o bit de sinal. Os 39 bits restantes são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a serem usados. Se casas for omitido, DECAHEX usa o número mínimo de caracteres necessário. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
         },
     },
     DEC2OCT: {
@@ -252,8 +252,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O inteiro decimal que você deseja converter. Se núm for negativo, casas serão ignoradas e DECAOCT retornará um número octal de 10 caracteres (30 bits) em que o bit mais significativo é o bit de sinal. Os demais 29 bits são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, DECAOCT usa o número mínimo de caracteres necessário. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O inteiro decimal que você deseja converter. Se núm for negativo, casas serão ignoradas e DECAOCT retornará um número octal de 10 caracteres (30 bits) em que o bit mais significativo é o bit de sinal. Os demais 29 bits são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, DECAOCT usa o número mínimo de caracteres necessário. Casas é útil para preencher o valor de retorno com 0s (zeros) à esquerda.' },
         },
     },
     DELTA: {
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obrigatório. O primeiro número.' },
-            number2: { name: 'number2', detail: 'Opcional. O segundo número. Se omitido, núm2 será considerado zero.' },
+            number1: { name: 'núm1', detail: 'Obrigatório. O primeiro número.' },
+            number2: { name: 'núm2', detail: 'Opcional. O segundo número. Se omitido, núm2 será considerado zero.' },
         },
     },
     ERF: {
@@ -280,8 +280,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lowerLimit: { name: 'lower_limit', detail: 'Obrigatório. O limite inferior na integração de FUNERRO.' },
-            upperLimit: { name: 'upper_limit', detail: 'Opcional. O limite superior na integração de FUNERRO. Se omitido, FUNERRO integrará entre zero e limite_inferior.' },
+            lowerLimit: { name: 'limite_inferior', detail: 'Obrigatório. O limite inferior na integração de FUNERRO.' },
+            upperLimit: { name: 'limite_superior', detail: 'Opcional. O limite superior na integração de FUNERRO. Se omitido, FUNERRO integrará entre zero e limite_inferior.' },
         },
     },
     ERF_PRECISE: {
@@ -333,8 +333,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O valor a ser testado em relação a passo.' },
-            step: { name: 'step', detail: 'Opcional. O valor-limite. Se você omitir o valor para passo, DEGRAU usará zero.' },
+            number: { name: 'núm', detail: 'Obrigatório. O valor a ser testado em relação a passo.' },
+            step: { name: 'passo', detail: 'Opcional. O valor-limite. Se você omitir o valor para passo, DEGRAU usará zero.' },
         },
     },
     HEX2BIN: {
@@ -347,8 +347,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número hexadecimal que você deseja converter. Núm não pode conter mais de 10 caracteres. O bit mais significativo é o bit de sinal (40° bit da direita). Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, HEXABIN usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número hexadecimal que você deseja converter. Núm não pode conter mais de 10 caracteres. O bit mais significativo é o bit de sinal (40° bit da direita). Os 9 bits restantes são bits de magnitude. Os números negativos são representados através da notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, HEXABIN usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0s (zeros) à esquerda.' },
         },
     },
     HEX2DEC: {
@@ -361,7 +361,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número hexadecimal que você deseja converter. Núm não pode conter mais de 10 caracteres (40 bits). O bit mais significativo de núm é o bit de sinal. Os 39 bits restantes são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número hexadecimal que você deseja converter. Núm não pode conter mais de 10 caracteres (40 bits). O bit mais significativo de núm é o bit de sinal. Os 39 bits restantes são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
         },
     },
     HEX2OCT: {
@@ -374,8 +374,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número hexadecimal que você deseja converter. Núm não pode conter mais de 10 caracteres. O bit mais significativo de núm é o bit de sinal. Os 39 bits restantes são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, HEXAOCT usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0s (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número hexadecimal que você deseja converter. Núm não pode conter mais de 10 caracteres. O bit mais significativo de núm é o bit de sinal. Os 39 bits restantes são bits de magnitude. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, HEXAOCT usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0s (zeros) à esquerda.' },
         },
     },
     IMABS: {
@@ -388,7 +388,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual você deseja obter o valor absoluto.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual você deseja obter o valor absoluto.' },
         },
     },
     IMAGINARY: {
@@ -401,12 +401,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo do qual se deseja obter um coeficiente imaginário.' },
+            inumber: { name: 'inúm', detail: 'Obrigatório. Um número complexo do qual se deseja obter um coeficiente imaginário.' },
         },
     },
     IMARGUMENT: {
-        description: 'Retorna o argumento ), um ângulo expresso em radianos, de modo que:',
-        abstract: 'Retorna o argumento ), um ângulo expresso em radianos, de modo que:',
+        description: 'Retorna o argumento θ (theta), um ângulo expresso em radianos.',
+        abstract: 'Retorna o argumento θ (theta), um ângulo expresso em radianos',
         links: [
             {
                 title: 'Instruções',
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo para o qual você deseja o argumento .' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo para o qual você deseja o argumento.' },
         },
     },
     IMCONJUGATE: {
@@ -427,7 +427,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja encontrar o conjugado.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja encontrar o conjugado.' },
         },
     },
     IMCOS: {
@@ -440,7 +440,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter o cosseno.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja obter o cosseno.' },
         },
     },
     IMCOSH: {
@@ -453,7 +453,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter o cosseno hiperbólico.' },
+            inumber: { name: 'inúmero', detail: 'Necessário. Um número complexo do qual se deseja obter o cosseno hiperbólico.' },
         },
     },
     IMCOT: {
@@ -466,7 +466,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'O número complexo para o qual você deseja obter a cotangente.' },
+            inumber: { name: 'inúmero', detail: 'O número complexo para o qual você deseja obter a cotangente.' },
         },
     },
     IMCOTH: {
@@ -474,12 +474,12 @@ const locale: typeof enUS = {
         abstract: 'A função IMCOTH retorna a cotangente hiperbólica do número complexo fornecido. Por exemplo, para o número complexo "x+yi", retorna "coth(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/9366256?hl=pt-BR',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'O número complexo para o qual você deseja obter a cotangente hiperbólica. Pode ser o resultado de COMPLEX, um número real interpretado como complexo com parte imaginária igual a 0 ou texto no formato “x+yi”, em que x e y são numéricos.' },
+            inumber: { name: 'inúm', detail: 'O número complexo para o qual você deseja obter a cotangente hiperbólica. Pode ser o resultado de COMPLEX, um número real interpretado como complexo com parte imaginária igual a 0 ou texto no formato “x+yi”, em que x e y são numéricos.' },
         },
     },
     IMCSC: {
@@ -492,12 +492,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo do qual se deseja obter a cossecante.' },
+            inumber: { name: 'inúmero', detail: 'Obrigatório. Um número complexo do qual se deseja obter a cossecante.' },
         },
     },
     IMCSCH: {
-        description: 'Devolve a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
-        abstract: 'Devolve a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
+        description: 'Retorna a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
+        abstract: 'Retorna a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
         links: [
             {
                 title: 'Instruções',
@@ -505,7 +505,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo do qual se deseja obter a cossecante hiperbólica.' },
+            inumber: { name: 'inúmero', detail: 'Obrigatório. Um número complexo do qual se deseja obter a cossecante hiperbólica.' },
         },
     },
     IMDIV: {
@@ -518,8 +518,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Necessário. O numerador ou dividendo complexo.' },
-            inumber2: { name: 'inumber2', detail: 'Necessário. O denominador ou divisor complexo.' },
+            inumber1: { name: 'inúm1', detail: 'Necessário. O numerador ou dividendo complexo.' },
+            inumber2: { name: 'inúm2', detail: 'Necessário. O denominador ou divisor complexo.' },
         },
     },
     IMEXP: {
@@ -532,7 +532,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter o exponencial.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja obter o exponencial.' },
         },
     },
     IMLN: {
@@ -545,7 +545,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter o logaritmo natural.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja obter o logaritmo natural.' },
         },
     },
     IMLOG: {
@@ -553,12 +553,12 @@ const locale: typeof enUS = {
         abstract: 'A função IMLOG retorna o logaritmo de um número complexo para uma base especificada.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/9366486?hl=pt-BR',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'O valor de entrada da função logaritmo. Pode ser um número simples, como 1, interpretado como real, ou texto entre aspas que especifique os coeficientes real e imaginário.' },
+            inumber: { name: 'inúm', detail: 'O valor de entrada da função logaritmo. Pode ser um número simples, como 1, interpretado como real, ou texto entre aspas que especifique os coeficientes real e imaginário.' },
             base: { name: 'base', detail: 'A base usada para calcular o logaritmo. Deve ser um número real positivo.' },
         },
     },
@@ -572,7 +572,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo do qual se deseja obter o logaritmo comum.' },
+            inumber: { name: 'inúm', detail: 'Obrigatório. Um número complexo do qual se deseja obter o logaritmo comum.' },
         },
     },
     IMLOG2: {
@@ -580,12 +580,12 @@ const locale: typeof enUS = {
         abstract: 'Retorna o logaritmo de base 2 de um número complexo no formato de texto x + yi ou x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/imlog2-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo do qual se deseja obter o logaritmo de base 2.' },
+            inumber: { name: 'inúm', detail: 'Obrigatório. Um número complexo do qual se deseja obter o logaritmo de base 2.' },
         },
     },
     IMPOWER: {
@@ -598,8 +598,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo que se deseja elevar a uma potência.' },
-            number: { name: 'number', detail: 'Obrigatório. A potência a que se deseja elevar o número complexo.' },
+            inumber: { name: 'inúm', detail: 'Obrigatório. Um número complexo que se deseja elevar a uma potência.' },
+            number: { name: 'núm', detail: 'Obrigatório. A potência a que se deseja elevar o número complexo.' },
         },
     },
     IMPRODUCT: {
@@ -612,8 +612,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'De 1 a 255 números complexos a multiplicar.' },
-            inumber2: { name: 'inumber2', detail: 'De 1 a 255 números complexos a multiplicar.' },
+            inumber1: { name: 'inúm1', detail: 'De 1 a 255 números complexos a multiplicar.' },
+            inumber2: { name: 'inúm2', detail: 'De 1 a 255 números complexos a multiplicar.' },
         },
     },
     IMREAL: {
@@ -626,7 +626,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter o coeficiente real.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja obter o coeficiente real.' },
         },
     },
     IMSEC: {
@@ -639,7 +639,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter a secante.' },
+            inumber: { name: 'inúmero', detail: 'Necessário. Um número complexo do qual se deseja obter a secante.' },
         },
     },
     IMSECH: {
@@ -647,12 +647,12 @@ const locale: typeof enUS = {
         abstract: 'Retorna a secante hiperbólica de um número complexo em formato de texto x+yi ou x+yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/imsech-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter a secante hiperbólica.' },
+            inumber: { name: 'inúmero', detail: 'Necessário. Um número complexo do qual se deseja obter a secante hiperbólica.' },
         },
     },
     IMSIN: {
@@ -665,20 +665,20 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter o seno.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja obter o seno.' },
         },
     },
     IMSINH: {
-        description: 'A função IMSINH devolve o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
-        abstract: 'A função IMSINH devolve o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
+        description: 'A função IMSINH retorna o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
+        abstract: 'A função IMSINH retorna o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/imsinh-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obrigatório. Um número complexo do qual se deseja obter o seno hiperbólico.' },
+            inumber: { name: 'inúmero', detail: 'Obrigatório. Um número complexo do qual se deseja obter o seno hiperbólico.' },
         },
     },
     IMSQRT: {
@@ -691,7 +691,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter a raiz quadrada.' },
+            inumber: { name: 'inúm', detail: 'Necessário. Um número complexo do qual se deseja obter a raiz quadrada.' },
         },
     },
     IMSUB: {
@@ -704,8 +704,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Obrigatório. O número complexo do qual se deseja subtrair inúm2.' },
-            inumber2: { name: 'inumber2', detail: 'Obrigatório. O número complexo do qual se deseja subtrair de inúm1.' },
+            inumber1: { name: 'inúm1', detail: 'Obrigatório. O número complexo do qual se deseja subtrair inúm2.' },
+            inumber2: { name: 'inúm2', detail: 'Obrigatório. O número complexo do qual se deseja subtrair de inúm1.' },
         },
     },
     IMSUM: {
@@ -718,8 +718,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'De 1 a 255 números complexos a somar.' },
-            inumber2: { name: 'inumber2', detail: 'De 1 a 255 números complexos a somar.' },
+            inumber1: { name: 'inúm1', detail: 'De 1 a 255 números complexos a somar.' },
+            inumber2: { name: 'inúm2', detail: 'De 1 a 255 números complexos a somar.' },
         },
     },
     IMTAN: {
@@ -732,7 +732,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo do qual se deseja obter a tangente.' },
+            inumber: { name: 'inúmero', detail: 'Necessário. Um número complexo do qual se deseja obter a tangente.' },
         },
     },
     IMTANH: {
@@ -740,12 +740,12 @@ const locale: typeof enUS = {
         abstract: 'A função IMTANH retorna a tangente hiperbólica do número complexo fornecido. Por exemplo, para o número complexo "x+yi", retorna "tanh(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/9366655?hl=pt-BR',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'O número complexo para o qual você deseja obter a tangente hiperbólica. Pode ser o resultado de COMPLEX, um número real interpretado como complexo com parte imaginária igual a 0 ou texto no formato “x+yi”, em que x e y são numéricos.' },
+            inumber: { name: 'inúm', detail: 'O número complexo para o qual você deseja obter a tangente hiperbólica. Pode ser o resultado de COMPLEX, um número real interpretado como complexo com parte imaginária igual a 0 ou texto no formato “x+yi”, em que x e y são numéricos.' },
         },
     },
     OCT2BIN: {
@@ -758,8 +758,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número octal que você deseja converter. O número não pode conter mais que 10 caracteres. O bit mais significativo do número é o bit de sinal. Os outros 29 bits são bits de magnitudes. Os números negativos são representados com o uso de notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, OCTABIN usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0 (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número octal que você deseja converter. O número não pode conter mais que 10 caracteres. O bit mais significativo do número é o bit de sinal. Os outros 29 bits são bits de magnitudes. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, OCTABIN usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0 (zeros) à esquerda.' },
         },
     },
     OCT2DEC: {
@@ -772,7 +772,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número octal que você deseja converter. Núm não pode conter mais de 10 caracteres octais (30 bits). Os bits mais significativos de núm é o bit de sinal. Os outros 29 bits são bits de magnitudes. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número octal que você deseja converter. Núm não pode conter mais de 10 caracteres octais (30 bits). Os bits mais significativos de núm é o bit de sinal. Os outros 29 bits são bits de magnitudes. Os números negativos são representados com o uso de notação de complemento a dois.' },
         },
     },
     OCT2HEX: {
@@ -785,8 +785,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número octal que você deseja converter. Núm não pode conter mais de 10 caracteres octais (30 bits). Os bits mais significativos de núm é o bit de sinal. Os outros 29 bits são bits de magnitudes. Os números negativos são representados com o uso de notação de complemento a dois.' },
-            places: { name: 'places', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, OCTAHEX usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0 (zeros) à esquerda.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número octal que você deseja converter. Núm não pode conter mais de 10 caracteres octais (30 bits). Os bits mais significativos de núm é o bit de sinal. Os outros 29 bits são bits de magnitudes. Os números negativos são representados com o uso de notação de complemento a dois.' },
+            places: { name: 'casas', detail: 'Opcional. O número de caracteres a ser usado. Se casas for omitido, OCTAHEX usará o número mínimo de caracteres necessário. Casas é útil para preencher o valor retornado com 0 (zeros) à esquerda.' },
         },
     },
 };

@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'ENCODEURL 函數會傳回一個 URL 編碼的字串，將某些非字母數字字元取代為百分比符號 (%) 並以十六進位數字表示。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/encodeurl-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'FILTERXML 函數透過指定的 xpath 從 XML 內容中傳回特定資料。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/filterxml-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'WEBSERVICE 函數會傳回來自網際網路或內部網路上的網頁服務資料。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/webservice-function',
             },
         ],

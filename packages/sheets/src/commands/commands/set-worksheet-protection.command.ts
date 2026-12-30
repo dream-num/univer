@@ -15,9 +15,9 @@
  */
 
 import type { ICommand } from '@univerjs/core';
+import { CommandType, ICommandService } from '@univerjs/core';
 import type { IWorksheetProtectionRule } from '../../services/permission/type';
-import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core';
-import { SetWorksheetProtectionMutation } from '../mutations/set-worksheet-protection.mutation';
+import { SetProtectionCommand } from './set-protection.command';
 
 export interface ISetWorksheetProtectionParams {
     permissionId: string;
@@ -29,33 +29,11 @@ export const SetWorksheetProtectionCommand: ICommand<ISetWorksheetProtectionPara
     type: CommandType.COMMAND,
     id: 'sheet.command.set-worksheet-protection',
     async handler(accessor, params) {
-        if (!params) {
-            return false;
-        }
-        const commandService = accessor.get(ICommandService);
-        const undoRedoService = accessor.get(IUndoRedoService);
-
+        if (!params?.oldRule) return false;
         const { rule, permissionId, oldRule } = params;
-        const { unitId, subUnitId } = rule;
-
-        const newRule = { ...rule, permissionId };
-
-        const result = await commandService.executeCommand(SetWorksheetProtectionMutation.id, {
-            unitId,
-            subUnitId,
-            newRule,
+        return accessor.get(ICommandService).executeCommand(SetProtectionCommand.id, {
+            rule: { ...rule, permissionId },
+            oldRule,
         });
-
-        if (result) {
-            const redoMutations = [{ id: SetWorksheetProtectionMutation.id, params: { unitId, subUnitId, newRule } }];
-            const undoMutations = [{ id: SetWorksheetProtectionMutation.id, params: { unitId, subUnitId, rule: oldRule } }];
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                redoMutations,
-                undoMutations,
-            });
-        }
-
-        return true;
     },
 };

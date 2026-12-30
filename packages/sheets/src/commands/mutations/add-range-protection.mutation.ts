@@ -14,13 +14,10 @@
  * limitations under the License.
  */
 
-import type { IMutation, IMutationInfo } from '@univerjs/core';
-import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
-
-import type { IDeleteRangeProtectionMutationParams } from './delete-range-protection.mutation';
+import type { IMutation } from '@univerjs/core';
 import { CommandType } from '@univerjs/core';
+import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
-import { DeleteRangeProtectionMutation } from './delete-range-protection.mutation';
 
 export interface IAddRangeProtectionMutationParams {
     rules: IRangeProtectionRule[];
@@ -28,11 +25,6 @@ export interface IAddRangeProtectionMutationParams {
     subUnitId: string;
     name?: string;
     description?: string;
-};
-
-export const FactoryAddRangeProtectionMutation = (param: IAddRangeProtectionMutationParams) => {
-    const deleteParams: IDeleteRangeProtectionMutationParams = { ...param, ruleIds: param.rules.map((rule) => rule.id) };
-    return { id: DeleteRangeProtectionMutation.id, params: deleteParams } as IMutationInfo<IDeleteRangeProtectionMutationParams>;
 };
 
 export const AddRangeProtectionMutation: IMutation<IAddRangeProtectionMutationParams> = {

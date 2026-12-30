@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'ENCODEURL 함수는 URL로 인코딩된 문자열을 반환하여 영숫자가 아닌 특정 문자를 백분율 기호(%) 및 16진수 숫자로 바꿉니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/encodeurl-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'FILTERXML 함수는 지정된 xpath를 사용하여 XML 콘텐츠에서 특정 데이터를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/filterxml-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'WEBSERVICE 함수는 인터넷 또는 인트라넷의 웹 서비스에서 데이터를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/webservice-function',
             },
         ],

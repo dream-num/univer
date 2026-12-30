@@ -229,8 +229,8 @@ const locale = {
         },
     },
     ISOMITTED: {
-        description: 'Checks whether the value in a&nbsp;LAMBDA&nbsp;is missing and returns TRUE or FALSE',
-        abstract: 'Checks whether the value in a&nbsp;LAMBDA&nbsp;is missing and returns TRUE or FALSE',
+        description: 'Checks whether the value in a LAMBDA is missing and returns TRUE or FALSE',
+        abstract: 'Checks whether the value in a LAMBDA is missing and returns TRUE or FALSE',
         links: [
             {
                 title: 'Instruction',

@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Izquierda',
                 right: 'Derecha',
                 firstLine: 'Primera línea',
-                hanging: 'Colgante',
+                hanging: 'Sangría francesa',
                 spacing: 'Espaciado',
                 before: 'Antes',
                 after: 'Después',
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Lista de viñetas',
             orderList: 'Lista ordenada',
             checkList: 'Lista de tareas',
-            insertBellow: 'Insertar debajo',
+            insertBelow: 'Insertar debajo',
         },
         paragraphMenu: {
             alignAndIndent: 'Alineación y sangría',

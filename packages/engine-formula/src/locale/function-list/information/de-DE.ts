@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     CELL: {
-        description: 'Mit der Funktion ZELLE werden Informationen zur Formatierung, zur Position oder zum Inhalt einer Zelle zurückgegeben. Wenn Sie beispielsweise vor dem Ausführen einer Berechnung für eine Zelle prüfen möchten, ob sie einen numerischen Wert und keinen Text enthält, können Sie die folgende Formel verwenden:',
-        abstract: 'Mit der Funktion ZELLE werden Informationen zur Formatierung, zur Position oder zum Inhalt einer Zelle zurückgegeben. Wenn Sie beispielsweise vor dem Ausführen einer Berechnung für eine Zelle prüfen möchten, ob sie einen numerischen Wert und keinen Text enthält, können Sie die folgende Formel verwenden:',
+        description: 'Mit der Funktion ZELLE werden Informationen zur Formatierung, zur Position oder zum Inhalt einer Zelle zurückgegeben.',
+        abstract: 'Mit der Funktion ZELLE werden Informationen zur Formatierung, zur Position oder zum Inhalt einer Zelle zurückgegeben.',
         links: [
             {
                 title: 'Anleitung',
@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            infoType: { name: 'info_type', detail: 'Ein Textwert, der angibt, welcher Typ von Zellinformationen zurückgegeben werden soll. In der folgenden Liste werden die möglichen Werte für das Argument "Infotyp" und die entsprechenden Ergebnisse angezeigt.' },
-            reference: { name: 'reference', detail: 'Die Zelle, zu der Sie Informationen wünschen. Wenn das Argument "Infotyp" ausgelassen wird, werden die darin angegebenen Informationen für die zum Zeitpunkt der Berechnung ausgewählte Zelle zurückgegeben. Wenn es sich bei dem Argument „Bezug“ um einen Zellbereich handelt, gibt die Funktion ZELLE die Informationen für die aktive Zelle im ausgewählten Bereich zurück. Wichtig: Obwohl ein Verweis technisch gesehen optional ist, wird die Aufnahme in ihre Formel empfohlen, es sei denn, Sie verstehen, welche Auswirkungen ihr Fehlen auf das Formelergebnis hat, und möchten, dass dieser Effekt vorhanden ist. Das Weglassen des Arguments Verweis liefert aus folgenden Gründen keine verlässlichen Informationen zu einer bestimmten Zelle: Im automatischen Berechnungsmodus kann die Berechnung, wenn eine Zelle von einer Person geändert wird, je nach verwendeter Excel-Plattform vor oder nach der Änderung der Auswahl ausgelöst werden. Beispielsweise löst Excel für Windows derzeit berechnungen aus, bevor die Auswahl geändert wird, aber Excel für das Web löst sie danach aus. Wenn Co-Authoring mit einem anderen Benutzer, der eine Bearbeitung vornimmt, meldet diese Funktion Ihre aktive Zelle und nicht die des Editors. Jede Neuberechnung für instance Drücken von F9 bewirkt, dass die Funktion ein neues Ergebnis zurückgibt, obwohl keine Zellbearbeitung erfolgt ist.' },
+            infoType: { name: 'Infotyp', detail: 'Ein Textwert, der angibt, welcher Typ von Zellinformationen zurückgegeben werden soll. In der folgenden Liste werden die möglichen Werte für das Argument "Infotyp" und die entsprechenden Ergebnisse angezeigt.' },
+            reference: { name: 'Bezug', detail: 'Die Zelle, zu der Sie Informationen wünschen. Wenn das Argument "Infotyp" ausgelassen wird, werden die darin angegebenen Informationen für die zum Zeitpunkt der Berechnung ausgewählte Zelle zurückgegeben. Wenn es sich bei dem Argument „Bezug“ um einen Zellbereich handelt, gibt die Funktion ZELLE die Informationen für die aktive Zelle im ausgewählten Bereich zurück. Wichtig: Obwohl ein Verweis technisch gesehen optional ist, wird die Aufnahme in ihre Formel empfohlen, es sei denn, Sie verstehen, welche Auswirkungen ihr Fehlen auf das Formelergebnis hat, und möchten, dass dieser Effekt vorhanden ist. Das Weglassen des Arguments Verweis liefert aus folgenden Gründen keine verlässlichen Informationen zu einer bestimmten Zelle: Im automatischen Berechnungsmodus kann die Berechnung, wenn eine Zelle von einer Person geändert wird, je nach verwendeter Excel-Plattform vor oder nach der Änderung der Auswahl ausgelöst werden. Beispielsweise löst Excel für Windows derzeit berechnungen aus, bevor die Auswahl geändert wird, aber Excel für das Web löst sie danach aus. Wenn Co-Authoring mit einem anderen Benutzer, der eine Bearbeitung vornimmt, meldet diese Funktion Ihre aktive Zelle und nicht die des Editors. Jede Neuberechnung für instance Drücken von F9 bewirkt, dass die Funktion ein neues Ergebnis zurückgibt, obwohl keine Zellbearbeitung erfolgt ist.' },
         },
     },
     ERROR_TYPE: {
@@ -41,7 +41,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            errorVal: { name: 'error_val', detail: 'Erforderlich. Der Fehlerwert, dessen Identifikationsnummer Sie finden möchten. Obwohl error_val der tatsächliche Fehlerwert sein kann, handelt es sich in der Regel um einen Verweis auf eine Zelle, die eine Formel enthält, die Sie testen möchten.' },
+            errorVal: { name: 'Fehlerwert', detail: 'Erforderlich. Der Fehlerwert, dessen Identifikationsnummer Sie finden möchten. Obwohl error_val der tatsächliche Fehlerwert sein kann, handelt es sich in der Regel um einen Verweis auf eine Zelle, die eine Formel enthält, die Sie testen möchten.' },
         },
     },
     INFO: {
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            typeText: { name: 'Type_text', detail: 'Erforderlich. Text, der bestimmt, welche Art von Informationen Sie erhalten möchten' },
+            typeText: { name: 'Typ', detail: 'Erforderlich. Text, der bestimmt, welche Art von Informationen Sie erhalten möchten' },
         },
     },
     ISBETWEEN: {
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Prüft, ob eine angegebene Zahl einschließlich oder ausschließlich zwischen zwei anderen Zahlen liegt.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/10538337?hl=de',
             },
         ],
@@ -79,12 +79,12 @@ const locale: typeof enUS = {
         abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISDATE: {
@@ -92,12 +92,12 @@ const locale: typeof enUS = {
         abstract: 'Die Funktion ISDATE gibt zurück, ob ein Wert ein Datum ist.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/9061381?hl=de',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Der Wert, der als Datum überprüft werden soll.' },
+            value: { name: 'Wert', detail: 'Der Wert, der als Datum überprüft werden soll.' },
         },
     },
     ISEMAIL: {
@@ -105,17 +105,17 @@ const locale: typeof enUS = {
         abstract: 'Mit der Funktion ISEMAIL wird geprüft, ob ein Wert eine gültige E-Mail-Adresse ist. Dabei wird geprüft, ob der Wert einem allgemein akzeptierten E-Mail-Adressformat entspricht, nicht jedoch, ob die Adresse tatsächlich existiert.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3256503?hl=de',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Der Wert, der als E-Mail-Adresse überprüft werden soll.' },
+            value: { name: 'Wert', detail: 'Der Wert, der als E-Mail-Adresse überprüft werden soll.' },
         },
     },
     ISERR: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert außer #NV ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert außer #NV ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -123,12 +123,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISERROR: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -136,7 +136,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISEVEN: {
@@ -149,7 +149,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der zu prüfende Wert. Ist "Zahl" keine ganze Zahl, werden deren Nachkommastellen abgeschnitten.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der zu prüfende Wert. Ist "Zahl" keine ganze Zahl, werden deren Nachkommastellen abgeschnitten.' },
         },
     },
     ISFORMULA: {
@@ -162,12 +162,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Erforderlich. Ein Bezug auf die zu prüfende Zelle. Der Bezug kann ein Zellbezug, eine Formel oder ein Name sein, der auf eine Zelle verweist.' },
+            reference: { name: 'Bezug', detail: 'Erforderlich. Ein Bezug auf die zu prüfende Zelle. Der Bezug kann ein Zellbezug, eine Formel oder ein Name sein, der auf eine Zelle verweist.' },
         },
     },
     ISLOGICAL: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein Wahrheitswert ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein Wahrheitswert ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -175,12 +175,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISNA: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert der Fehlerwert #NV ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert der Fehlerwert #NV ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -188,12 +188,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISNONTEXT: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert kein Text ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert kein Text ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -201,12 +201,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISNUMBER: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert eine Zahl ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert eine Zahl ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -214,7 +214,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISODD: {
@@ -227,7 +227,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der zu prüfende Wert. Ist "Zahl" keine ganze Zahl, werden deren Nachkommastellen abgeschnitten.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der zu prüfende Wert. Ist "Zahl" keine ganze Zahl, werden deren Nachkommastellen abgeschnitten.' },
         },
     },
     ISOMITTED: {
@@ -240,12 +240,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            argument: { name: 'Argument', detail: 'Der Wert, den Sie testen möchten, z. B. ein LAMBDA-Parameter.' },
+            argument: { name: 'argument', detail: 'Der Wert, den Sie testen möchten, z. B. ein LAMBDA-Parameter.' },
         },
     },
     ISREF: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein Bezug ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein Bezug ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -253,12 +253,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISTEXT: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert Text ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert Text ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -266,7 +266,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, der geprüft werden soll. Das Argument für den Wert kann eine leere Zelle, ein Fehlerwert, ein Wahrheitswert, Text, eine Zahl, ein Bezugswert oder ein Name sein, der sich auf eine dieser Möglichkeiten bezieht.' },
         },
     },
     ISURL: {
@@ -274,12 +274,12 @@ const locale: typeof enUS = {
         abstract: 'Prüft, ob ein Wert eine gültige URL ist.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/3256501?hl=de',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Der Wert, der als URL überprüft werden soll.' },
+            value: { name: 'Wert', detail: 'Der Wert, der als URL überprüft werden soll.' },
         },
     },
     N: {
@@ -292,7 +292,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Der Wert, den Sie in eine Zahl umwandeln möchten. "N" wandelt Werte gemäß der folgenden Tabelle um.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Der Wert, den Sie in eine Zahl umwandeln möchten. "N" wandelt Werte gemäß der folgenden Tabelle um.' },
         },
     },
     NA: {
@@ -317,7 +317,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Optionales Argument. Verwenden Sie diese Option, um den Namen eines Blatts oder eines Verweises anzugeben, für das Sie die Blattnummer abrufen möchten. Andernfalls gibt die Funktion die Nummer des Blatts zurück, das die SHEET-Funktion enthält.' },
+            value: { name: 'Wert', detail: 'Optionales Argument. Verwenden Sie diese Option, um den Namen eines Blatts oder eines Verweises anzugeben, für das Sie die Blattnummer abrufen möchten. Andernfalls gibt die Funktion die Nummer des Blatts zurück, das die SHEET-Funktion enthält.' },
         },
     },
     SHEETS: {
@@ -337,12 +337,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt eine Zahl zurück, die den Datentyp des angegebenen Werts anzeigt. Die Funktion TYP können Sie immer dann verwenden, wenn das weitere Verhalten einer Funktion vom Typ des in einer bestimmten Zelle enthaltenen Werts abhängt.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/type-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Kann ein beliebiger Microsoft Excel-Wert sein, beispielsweise eine Zahl, ein Text, ein Wahrheitswert usw.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Kann ein beliebiger Microsoft Excel-Wert sein, beispielsweise eine Zahl, ein Text, ein Wahrheitswert usw.' },
         },
     },
 };

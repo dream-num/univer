@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع القيمة المطلقة لرقم. والقيمة المطلقة لرقم هي الرقم بدون العلامة الخاصة به.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/abs-function',
             },
         ],
@@ -48,7 +48,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع جيب التمام العكسي للقطع الزائد لأحد الأرقام. يجب أن يكون الرقم أكبر من أو يساوي 1. ويعد جيب التمام العكسي للقطع الزائد عبارة عن القيمة التي يكون جيب تمام القطع الزائد الخاص بها عبارة عن رقم ، بحيث تساوي ACOSH(COSH(number))‎ رقماً .',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/acosh-function',
             },
         ],
@@ -116,7 +116,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع قوس جيب الزاوية أو الجيب العكسي لأحد الأرقام. إن قوس الجيب هو الزاوية التي يكون الجيب الخاص بها عبارة عن رقم . يتم تعيين الزاوية التي يتم إرجاعها بالتقدير الدائري في النطاق من -pi/2 إلى pi/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/asin-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع جيب الزاوية العكسي للقطع الزائد لأحد الأرقام. إن جيب الزاوية العكسي للقطع الزائد هو القيمة التي يكون جيب زاوية القطع الزائد الخاص بها عبارة عن رقم ، بحيث تساوي ASINH(SINH(number))‎ ‏ رقماً .',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/asinh-function',
             },
         ],
@@ -142,7 +142,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع قوس ظل الزاوية أو المماس المعكوس لأحد الأرقام. إن قوس ظل الزاوية هو الزاوية التي يكون المماس الخاص بها عبارة عن رقم . ويتم تعيين الزاوية التي يتم إرجاعها بالتقدير الدائري في النطاق من -pi/2 إلى pi/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/atan-function',
             },
         ],
@@ -155,7 +155,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع قوس ظل الزاوية أو المماس المعكوس للإحداثيين المحددين س وص. إن قوس ظل الزاوية هو الزاوية من المحور "س" إلى خط يحتوي على نقطة الأصل (0، 0) والنقطة ذات الإحداثيين (x_num وy_num). يتم تعيين الزاوية بالتقدير الدائري بين -pi وpi، مع استثناء -pi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/atan2-function',
             },
         ],
@@ -169,7 +169,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع الظل العكسي لقطع زائد لأحد الأرقام. يجب أن يكون الرقم بين -1 و1 (باستثناء -1 و1). إن الظل العكسي للقطع الزائد هو القيمة التي يكون ظل الزاوية للقطع الزائد الخاص بها عبارة عن رقم ، وبذلك فإن ATANH(TANH(number))‎ تساوي رقماً .',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/atanh-function',
             },
         ],
@@ -182,7 +182,7 @@ const locale: typeof enUS = {
         abstract: 'تحوّل رقماً إلى تمثيل نصي باستخدام الجذر (الأساس).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/base-function',
             },
         ],
@@ -254,7 +254,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة عدد التركيبات (مع التكرارات) لعدد معين من العناصر.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/combina-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع ظل التمام لزاوية محددة بالتقدير الدائري.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/cot-function',
             },
         ],
@@ -307,12 +307,12 @@ const locale: typeof enUS = {
         abstract: 'إرجاع التمام الزائدي لزاوية تشعبية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/coth-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'أي رقم حقيقي تريد إيجاد ظل التمام الزائدي له.' },
         },
     },
     CSC: {
@@ -320,12 +320,12 @@ const locale: typeof enUS = {
         abstract: 'إرجاع قاطع تمام الزاوية المحددة بالتقدير الدائري.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/csc-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'الزاوية بالتقدير الدائري التي تريد إيجاد قاطع تمامها.' },
         },
     },
     CSCH: {
@@ -333,12 +333,12 @@ const locale: typeof enUS = {
         abstract: 'إرجاع قاطع التمام الزائدي للزاوية المحددة بالتقدير الدائري.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/csch-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'الزاوية بالتقدير الدائري التي تريد إيجاد قاطع تمامها الزائدي.' },
         },
     },
     DECIMAL: {
@@ -346,12 +346,12 @@ const locale: typeof enUS = {
         abstract: 'تحول التمثيل النصي لرقم في أساس معين إلى رقم عشري.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/decimal-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'مطلوبة.' },
+            text: { name: 'text', detail: 'مطلوبة. يجب أن يكون طول سلسلة النص أقل من أو يساوي 255 حرفًا.' },
             radix: { name: 'radix', detail: 'مطلوب. يجب أن تكون قيمة الوسيطة Radix عدد صحيح.' },
         },
     },
@@ -425,7 +425,7 @@ const locale: typeof enUS = {
         abstract: 'تقوم الدالة FLOOR في Excel بتقريب رقم محدد لأسفل إلى أقرب مضاعف محدد للأهمية. يتم تقريب الأرقام السالبة لأسفل (سالبة أخرى) إلى أقرب مضاعف كامل أقل من الصفر.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/floor-function',
             },
         ],
@@ -439,7 +439,7 @@ const locale: typeof enUS = {
         abstract: 'تقرّب هذه الدالة رقماً إلى الأدنى وصولاً إلى أقرب عدد صحيح أو إلى أقرب مضاعف ذي أهمية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/floor-math-function',
             },
         ],
@@ -454,7 +454,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع رقماً تم تقريبه إلى الأدنى إلى أقرب عدد صحيح أو إلى أقرب مضاعف لقيمة الوسيطة significance. ويتم تقريب الرقم إلى الأدنى بغض النظر عن علامته. ولكن إذا كانت الوسيطة number أو significance عبارة عن صفر، فسيتم إرجاع الصفر.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/floor-precise-function',
             },
         ],
@@ -468,7 +468,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع عامل القسمة المشترك الأكبر لعددين صحيحين أو أكثر. إن عامل القسمة المشترك الأكبر هو العدد الصحيح الأكبر الذي يقسم number1 وnumber2 بدون قيمة باقية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/gcd-function',
             },
         ],
@@ -482,7 +482,7 @@ const locale: typeof enUS = {
         abstract: 'تقريب رقم إلى أقرب عدد صحيح أصغر منه.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/int-function',
             },
         ],
@@ -495,7 +495,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع رقم تم تقريبه إلى الأعلى إلى أقرب رقم صحيح أو إلى أقرب مضاعف من مضاعفات significance. ويتم تقريب الرقم إلى الأعلى بغض النظر عن علامته. ولكن إذا كانت قيمة الوسيطة Number أو significance عبارة عن صفر، فيتم إرجاع الصفر.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/iso-ceiling-function',
             },
         ],
@@ -509,7 +509,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة أقل مضاعف مشترك بين الأعداد الصحيحة. إن أقل مضاعف مشترك هو أصغر الأعداد الصحيحة الموجبة وهو مضاعف كل وسيطات الأعداد الصحيحة مثل number1،‏ number2، وهكذا. استخدم الدالة LCM لإضافة كسور ذات مقامات مختلفة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/lcm-function',
             },
         ],
@@ -576,7 +576,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة MINVERSE المصفوفة العكسية لمصفوفة مخزنة في صفيف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/minverse-function',
             },
         ],
@@ -589,7 +589,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة MMULT منتج مصفوفة صفيفين. تكون النتيجة عبارة عن صفيف يتألف من عدد الصفوف نفسه في array1 وعدد الأعمدة نفسه في array 2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/mmult-function',
             },
         ],
@@ -631,7 +631,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة نسبة مضروب مجموع من القيم إلى حاصل ضرب مضروباتها.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/multinomial-function',
             },
         ],
@@ -645,7 +645,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة MUNIT مصفوفة الوحدة للبعد المحدد.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/munit-function',
             },
         ],
@@ -658,7 +658,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة رقماً تم تقريبه إلى الأعلى وصولاً إلى أقرب عدد صحيح فردي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/odd-function',
             },
         ],
@@ -671,7 +671,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الرقم 3,14159265358979، وهو الثابت الرياضي pi، بدقة تصل إلى 15رقماً.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/pi-function',
             },
         ],
@@ -791,11 +791,11 @@ const locale: typeof enUS = {
         },
     },
     ROUND: {
-        description: 'تقرّب الدالة ROUND رقماً إلى عدد معين من الأرقام. على سبيل المثال، إذا كانت الخلية A1 تحتوي على الرقم 23.7825، وكنت تريد تقريب هذه القيمة إلى منزلتين عشريتين، فيمكنك استخدام الصيغة التالية:',
-        abstract: 'تقرّب الدالة ROUND رقماً إلى عدد معين من الأرقام. على سبيل المثال، إذا كانت الخلية A1 تحتوي على الرقم 23.7825، وكنت تريد تقريب هذه القيمة إلى منزلتين عشريتين، فيمكنك استخدام الصيغة التالية:',
+        description: 'تقرّب الدالة ROUND رقماً إلى عدد معين من الأرقام.',
+        abstract: 'تقرّب الدالة ROUND رقماً إلى عدد معين من الأرقام.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/round-function',
             },
         ],
@@ -809,7 +809,7 @@ const locale: typeof enUS = {
         abstract: 'تقرّب رقماً باستخدام أسلوب التقريب المصرفي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: '',
             },
         ],
@@ -851,7 +851,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة قاطع المنحنى لزاوية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sec-function',
             },
         ],
@@ -864,7 +864,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة قاطع المنحنى الزائدي لزاوية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sech-function',
             },
         ],
@@ -935,7 +935,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة جيب الزاوية للقطع الزائد لأحد الأرقام.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sinh-function',
             },
         ],
@@ -961,7 +961,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع الجذر التربيعي لـ (number * pi).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sqrtpi-function',
             },
         ],
@@ -974,7 +974,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة إجمالي فرعي في قائمة أو قاعدة بيانات. بوجه عام، من السهل إنشاء قائمة تتضمّن إجماليات فرعية باستخدام الأمر إجمالي فرعي في المجموعة مخطط تفصيلي ضمن علامة التبويب بيانات . بعد إنشاء قائمة الإجماليات الفرعية، يمكنك تعديلها بتحرير الدالة SUBTOTAL.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/subtotal-function',
             },
         ],
@@ -989,7 +989,7 @@ const locale: typeof enUS = {
         abstract: 'تضيف الدالة SUM قيما. يمكنك إضافة قيم فردية أو مراجع خلايا أو نطاقات أو خليط من الثلاثة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sum-function',
             },
         ],
@@ -1003,7 +1003,7 @@ const locale: typeof enUS = {
         abstract: 'يمكنك استخدام الدالة SUMIF لجمع القيم في نطاق يفي بالمعايير التي تحددها. على سبيل المثال، بفرض أن عمود يتضمن أرقاماً، وتريد جمع القيم الأكبر من 5 فقط. يمكنك استخدام الصيغة التالية: =SUMIF(B2:B25,">5")',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sumif-function',
             },
         ],
@@ -1018,7 +1018,7 @@ const locale: typeof enUS = {
         abstract: 'تعمل الدالة SUMIFS، وهي إحدى الدالات الرياضية والمثلثية ، على جمع كل وسيطاتها التي تفي بمعايير متعددة. على سبيل المثال، يمكنك استخدام SUMIFS لجمع عدد بائعي التجزئة في البلد الذين (1) يقيمون ضمن رمز بريدي واحد و(2) الذين تتجاوز أرباحهم قيمة الريال السعودي المحددة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sumifs-function',
             },
         ],
@@ -1035,7 +1035,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الدالة SUMPRODUCT مجموع منتجات النطاقات أو الصفائف المقابلة. العملية الافتراضية هي الضرب، ولكن من الممكن أيضا الجمع والطرح والقسمة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sumproduct-function',
             },
         ],
@@ -1105,7 +1105,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة ظل الزاوية المعيّنة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/tan-function',
             },
         ],
@@ -1118,7 +1118,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع ظل الزاوية الزائدي لأحد الأرقام.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/tanh-function',
             },
         ],
@@ -1131,7 +1131,7 @@ const locale: typeof enUS = {
         abstract: 'تقوم دالات TRUNC باقتطاع رقم إلى عدد صحيح عن طريق إزالة الجزء الكسري من الرقم.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/trunc-function',
             },
         ],

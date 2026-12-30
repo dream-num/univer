@@ -67,11 +67,12 @@ it('opens the first sheet of a named union from the dropdown and reveals its fir
     injector.get(SheetsDefinedNameController);
     const names = injector.get(IDefinedNamesService);
     const unitId = workbook.getUnitId();
-    names.registerDefinedName(unitId, {
+    const regions = {
         id: 'regions',
         name: 'Regions',
         formulaOrRefString: "='East,West'!B150,Sheet1!A1,'East,West'!D250",
-    });
+    };
+    names.registerDefinedName(unitId, regions);
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -79,7 +80,7 @@ it('opens the first sheet of a named union from the dropdown and reveals its fir
         await act(async () => {
             root.render(
                 <RediContext.Provider value={{ injector }}>
-                    <DefinedNameOverlay search="" isInputEvent={false} onClose={() => {}} />
+                    <DefinedNameOverlay definedNames={[regions]} onClose={() => {}} />
                 </RediContext.Provider>
             );
         });

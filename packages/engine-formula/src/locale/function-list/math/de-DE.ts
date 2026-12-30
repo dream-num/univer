@@ -22,12 +22,12 @@ const locale: typeof enUS = {
         abstract: 'Liefert den Absolutwert einer Zahl. Der Absolutwert einer Zahl ist die Zahl ohne ihr Vorzeichen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/abs-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Es ist die reelle Zahl, deren Absolutwert Sie ermitteln möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Es ist die reelle Zahl, deren Absolutwert Sie ermitteln möchten.' },
         },
     },
     ACOS: {
@@ -40,7 +40,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Kosinus des jeweiligen Winkels und muss zwischen -1 und 1 liegen.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Kosinus des jeweiligen Winkels und muss zwischen -1 und 1 liegen.' },
         },
     },
     ACOSH: {
@@ -53,7 +53,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Jede beliebige reelle Zahl, die größer gleich 1 ist.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Jede beliebige reelle Zahl, die größer gleich 1 ist.' },
         },
     },
     ACOT: {
@@ -66,7 +66,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. "Zahl" ist der Kotangens des Winkels, den Sie berechnen möchten. Der Wert muss eine reelle Zahl sein.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. "Zahl" ist der Kotangens des Winkels, den Sie berechnen möchten. Der Wert muss eine reelle Zahl sein.' },
         },
     },
     ACOTH: {
@@ -79,7 +79,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Der Absolutwert von number muss größer als 1 sein.' },
+            number: { name: 'Zahl', detail: 'Der Absolutwert von number muss größer als 1 sein.' },
         },
     },
     AGGREGATE: {
@@ -87,15 +87,15 @@ const locale: typeof enUS = {
         abstract: 'Gibt ein Aggregat in einer Liste oder einer Datenbank zurück. Mit der Funktion AGGREGAT können verschiedene Aggregatfunktionen auf eine Liste oder Datenbank mit der Option angewendet werden, ausgeblendete Zeilen sowie Fehlerwerte zu ignorieren.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/aggregate-function',
             },
         ],
         functionParameter: {
-            functionNum: { name: 'function_num', detail: 'Erforderlich. Ein Wert von 1 bis 19, der die zu verwendende Funktion angibt.' },
-            options: { name: 'options', detail: 'Erforderlich. Ein numerischer Wert, der bestimmt, welche Werte im Berechnungsbereich ignoriert werden sollen. Hinweis Ausgeblendete Zeilen, geschachtelte Teilergebnisse oder geschachtelte Aggregate werden von der Funktion nicht ignoriert, wenn das Arrayargument eine Berechnung enthält, z. B.: =AGGREGATE(14;3;A1:A100*(A1:A100>0);1)' },
-            ref1: { name: 'ref1', detail: 'Erforderlich. Das erste numerische Argument für Funktionen, die mehrere numerische Argumente nutzen, für die Sie den Aggregatwert ermitteln möchten.' },
-            ref2: { name: 'ref2', detail: 'Optional. Die numerischen Argumente 2 bis 253, deren Aggregatwert Sie berechnen möchten. Bei Funktionen, die ein Array annehmen, ist ref1 ein Array, eine Arrayformel oder ein Verweis auf einen Zellbereich, für den Sie den Aggregatwert verwenden möchten. Ref2 ist ein zweites Argument, das für bestimmte Funktionen erforderlich ist. Die folgenden Funktionen erfordern ein ref2-Argument:' },
+            functionNum: { name: 'Funktion', detail: 'Erforderlich. Ein Wert von 1 bis 19, der die zu verwendende Funktion angibt.' },
+            options: { name: 'Optionen', detail: 'Erforderlich. Ein numerischer Wert, der bestimmt, welche Werte im Berechnungsbereich ignoriert werden sollen. Hinweis Ausgeblendete Zeilen, geschachtelte Teilergebnisse oder geschachtelte Aggregate werden von der Funktion nicht ignoriert, wenn das Arrayargument eine Berechnung enthält, z. B.: =AGGREGATE(14;3;A1:A100*(A1:A100>0);1)' },
+            ref1: { name: 'Bezug1', detail: 'Erforderlich. Das erste numerische Argument für Funktionen, die mehrere numerische Argumente nutzen, für die Sie den Aggregatwert ermitteln möchten.' },
+            ref2: { name: 'Bezug2', detail: 'Optional. Die numerischen Argumente 2 bis 253, deren Aggregatwert Sie berechnen möchten. Bei Funktionen, die ein Array annehmen, ist ref1 ein Array, eine Arrayformel oder ein Verweis auf einen Zellbereich, für den Sie den Aggregatwert verwenden möchten. Ref2 ist ein zweites Argument, das für bestimmte Funktionen erforderlich ist. Die folgenden Funktionen erfordern ein ref2-Argument:' },
         },
     },
     ARABIC: {
@@ -108,7 +108,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich. Eine Zeichenfolge in Anführungszeichen, eine leere Zeichenfolge ("") oder ein Verweis auf eine Zelle, die Text enthält.' },
+            text: { name: 'Text', detail: 'Erforderlich. Eine Zeichenfolge in Anführungszeichen, eine leere Zeichenfolge ("") oder ein Verweis auf eine Zelle, die Text enthält.' },
         },
     },
     ASIN: {
@@ -121,7 +121,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Sinus des jeweiligen Winkels, der zwischen -1 und 1 liegen muss.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Sinus des jeweiligen Winkels, der zwischen -1 und 1 liegen muss.' },
         },
     },
     ASINH: {
@@ -129,12 +129,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den umgekehrten hyperbolischen Sinus einer Zahl zurück. Der inverse hyperbolische Sinus ist der Wert, dessen hyperbolischer Sinus zahl ist, sodass ASINH(SINH(number)) gleich number ist.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/asinh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine beliebige reelle Zahl.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine beliebige reelle Zahl.' },
         },
     },
     ATAN: {
@@ -142,12 +142,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Arkustangens oder umgekehrten Tangens einer Zahl zurück. Der Arkustangens ist der Winkel, dessen Tangens zahl ist. Der zurückgegebene Winkel wird im Bogenmaß im Bereich -pi/2 bis pi/2 angegeben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/atan-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Tangens des Winkels, den Sie berechnen möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Tangens des Winkels, den Sie berechnen möchten.' },
         },
     },
     ATAN2: {
@@ -155,13 +155,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Arkustangens oder auch umgekehrten Tangens ausgehend von einer x- und einer y-Koordinate zurück. Dieser Arkustangens ist der Winkel zwischen der x-Achse und der Linie, die durch den Koordinatenursprung (0; 0) und den Punkt verläuft, der die Koordinaten (x_Koordinate; y_Koordinate) hat. Der Winkel wird im Bogenmaß (Radiant) mit einem Wert zwischen -pi und pi (ausgenommen -pi) ausgegeben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/atan2-function',
             },
         ],
         functionParameter: {
-            xNum: { name: 'x_num', detail: 'Erforderlich. Die x-Koordinate des Punkts.' },
-            yNum: { name: 'y_num', detail: 'Erforderlich. Die y-Koordinate des Punkts.' },
+            xNum: { name: 'x_Koordinate', detail: 'Erforderlich. Die x-Koordinate des Punkts.' },
+            yNum: { name: 'y_Koordinate', detail: 'Erforderlich. Die y-Koordinate des Punkts.' },
         },
     },
     ATANH: {
@@ -169,12 +169,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den umgekehrten hyperbolischen Tangens einer Zahl zurück. Die Zahl muss zwischen -1 und 1 (ausgenommen -1 und 1) sein. Der umgekehrte hyperbolische Tangens ist der Wert, dessen hyperbolischer Tangens zahl ist, sodass ATANH(TANH(number)) gleich number ist.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/atanh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Jede beliebige reelle Zahl zwischen 1 und -1.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Jede beliebige reelle Zahl zwischen 1 und -1.' },
         },
     },
     BASE: {
@@ -182,14 +182,14 @@ const locale: typeof enUS = {
         abstract: 'Wandelt eine Zahl in eine Textdarstellung mit der angegebenen Basis um.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/base-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, die Sie umwandeln möchten. Muss eine ganze Zahl sein, die größer gleich 0 und kleiner als 2^53 ist.' },
-            radix: { name: 'radix', detail: 'Erforderlich. Die Basis, in die Sie die Zahl umwandeln möchten. Muss eine ganze Zahl sein, die größer gleich 2 und kleiner gleich 36 ist.' },
-            minLength: { name: 'min_length', detail: 'Optional. Die Mindestlänge der zurückgegebenen Zeichenfolge. Muss eine ganze Zahl sein, die größer gleich 0 ist.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, die Sie umwandeln möchten. Muss eine ganze Zahl sein, die größer gleich 0 und kleiner als 2^53 ist.' },
+            radix: { name: 'Basis', detail: 'Erforderlich. Die Basis, in die Sie die Zahl umwandeln möchten. Muss eine ganze Zahl sein, die größer gleich 2 und kleiner gleich 36 ist.' },
+            minLength: { name: 'Mindestlänge', detail: 'Optional. Die Mindestlänge der zurückgegebenen Zeichenfolge. Muss eine ganze Zahl sein, die größer gleich 0 ist.' },
         },
     },
     CEILING: {
@@ -202,8 +202,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, den Sie runden möchten.' },
-            significance: { name: 'significance', detail: 'Erforderlich. Das Vielfache, auf das Sie runden möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, den Sie runden möchten.' },
+            significance: { name: 'Schritt', detail: 'Erforderlich. Das Vielfache, auf das Sie runden möchten.' },
         },
     },
     CEILING_MATH: {
@@ -216,9 +216,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. (muss zwischen -2.229E-308.und 9.99E+307 sein.)' },
-            significance: { name: 'significance', detail: 'Optional. Dies ist die Anzahl der signifikanten Ziffern nach dem Dezimaltrennzeichen, auf die die Zahl gerundet werden soll.' },
-            mode: { name: 'mode', detail: 'Optional. Dadurch wird gesteuert, ob negative Zahlen in Richtung oder weg von 0 gerundet werden.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. (muss zwischen -2.229E-308.und 9.99E+307 sein.)' },
+            significance: { name: 'Schritt', detail: 'Optional. Dies ist die Anzahl der signifikanten Ziffern nach dem Dezimaltrennzeichen, auf die die Zahl gerundet werden soll.' },
+            mode: { name: 'Modus', detail: 'Optional. Dadurch wird gesteuert, ob negative Zahlen in Richtung oder weg von 0 gerundet werden.' },
         },
     },
     CEILING_PRECISE: {
@@ -231,8 +231,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll' },
-            significance: { name: 'significance', detail: 'Optional. Das Vielfache, auf das die Zahl gerundet wird. Wenn "Schritt" ausgelassen wird, ist der Standardwert 1.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll' },
+            significance: { name: 'Schritt', detail: 'Optional. Das Vielfache, auf das die Zahl gerundet wird. Wenn "Schritt" ausgelassen wird, ist der Standardwert 1.' },
         },
     },
     COMBIN: {
@@ -245,8 +245,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Anzahl von Elementen.' },
-            numberChosen: { name: 'number_chosen', detail: 'Erforderlich. Gibt an, aus wie vielen Elementen jede Kombination bestehen soll.' },
+            number: { name: 'n', detail: 'Erforderlich. Die Anzahl von Elementen.' },
+            numberChosen: { name: 'k', detail: 'Erforderlich. Gibt an, aus wie vielen Elementen jede Kombination bestehen soll.' },
         },
     },
     COMBINA: {
@@ -254,13 +254,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Anzahl von Kombinationen (mit Wiederholungen) für eine bestimmte Anzahl von Elementen zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/combina-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Muss größer gleich 0 und größer gleich "gewählte_Zahl" sein. Nicht ganzzahlige Werte werden abgeschnitten.' },
-            numberChosen: { name: 'number_chosen', detail: 'Erforderlich. Muss größer gleich 0 sein. Nicht ganzzahlige Werte werden abgeschnitten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Muss größer gleich 0 und größer gleich "gewählte_Zahl" sein. Nicht ganzzahlige Werte werden abgeschnitten.' },
+            numberChosen: { name: 'gewählte_Zahl', detail: 'Erforderlich. Muss größer gleich 0 sein. Nicht ganzzahlige Werte werden abgeschnitten.' },
         },
     },
     COS: {
@@ -273,7 +273,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der im Bogenmaß angegebene Winkel, dessen Kosinus Sie berechnen möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der im Bogenmaß angegebene Winkel, dessen Kosinus Sie berechnen möchten.' },
         },
     },
     COSH: {
@@ -281,12 +281,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den hyperbolischen Kosinus einer Zahl zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/cosh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine beliebige reelle Zahl, für die Sie den hyperbolischen Kosinus ermitteln möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine beliebige reelle Zahl, für die Sie den hyperbolischen Kosinus ermitteln möchten.' },
         },
     },
     COT: {
@@ -294,12 +294,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Kotangens eines im Bogenmaß angegebenen Winkels zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/cot-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den Sie den Kotangens berechnen möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den Sie den Kotangens berechnen möchten' },
         },
     },
     COTH: {
@@ -307,12 +307,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den hyperbolischen Kotangens eines hyperbolischen Winkels zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/coth-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine beliebige reelle Zahl, für die der hyperbolische Kotangens berechnet werden soll.' },
         },
     },
     CSC: {
@@ -320,12 +320,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Kosekans eines im Bogenmaß angegebenen Winkels zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/csc-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den der Kosekans berechnet werden soll.' },
         },
     },
     CSCH: {
@@ -333,12 +333,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den hyperbolischen Kosekans eines im Bogenmaß angegebenen Winkels zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/csch-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den der hyperbolische Kosekans berechnet werden soll.' },
         },
     },
     DECIMAL: {
@@ -346,13 +346,13 @@ const locale: typeof enUS = {
         abstract: 'Konvertiert eine Textdarstellung einer Zahl mit einer angegebenen Basis in eine Dezimalzahl.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/decimal-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich.' },
-            radix: { name: 'radix', detail: 'Erforderlich. Die Basis muss eine ganze Zahl sein.' },
+            text: { name: 'Text', detail: 'Erforderlich. Die Zeichenfolgenlänge von Text muss kleiner oder gleich 255 Zeichen sein.' },
+            radix: { name: 'Basis', detail: 'Erforderlich. Die Basis muss eine ganze Zahl sein.' },
         },
     },
     DEGREES: {
@@ -365,7 +365,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            angle: { name: 'angle', detail: 'Erforderlich. Der in Bogenmaß (Radiant) gegebene Winkel, den Sie umwandeln möchten.' },
+            angle: { name: 'Winkel', detail: 'Erforderlich. Der in Bogenmaß (Radiant) gegebene Winkel, den Sie umwandeln möchten.' },
         },
     },
     EVEN: {
@@ -378,7 +378,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll.' },
         },
     },
     EXP: {
@@ -391,7 +391,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Exponent zur Basis e.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Exponent zur Basis e.' },
         },
     },
     FACT: {
@@ -404,7 +404,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die nicht negative Zahl, deren Fakultät Sie berechnen möchten. Ist "Zahl" keine ganze Zahl, werden die Nachkommastellen abgeschnitten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die nicht negative Zahl, deren Fakultät Sie berechnen möchten. Ist "Zahl" keine ganze Zahl, werden die Nachkommastellen abgeschnitten.' },
         },
     },
     FACTDOUBLE: {
@@ -412,12 +412,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Fakultät zu Zahl mit Schrittlänge 2 zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/factdouble-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, für den die Fakultät mit Schrittlänge 2 berechnet werden soll. Ist "Zahl" keine ganze Zahl, werden die Nachkommastellen abgeschnitten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, für den die Fakultät mit Schrittlänge 2 berechnet werden soll. Ist "Zahl" keine ganze Zahl, werden die Nachkommastellen abgeschnitten.' },
         },
     },
     FLOOR: {
@@ -430,8 +430,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der numerische Wert, den Sie runden möchten.' },
-            significance: { name: 'significance', detail: 'Erforderlich. Das Vielfache, auf das Sie runden möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der numerische Wert, den Sie runden möchten.' },
+            significance: { name: 'Schritt', detail: 'Erforderlich. Das Vielfache, auf das Sie runden möchten.' },
         },
     },
     FLOOR_MATH: {
@@ -439,14 +439,14 @@ const locale: typeof enUS = {
         abstract: 'Rundet eine Zahl auf die nächste ganze Zahl oder auf das nächste Vielfache von Schritt ab.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/floor-math-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, die Sie abrunden möchten.' },
-            significance: { name: 'significance', detail: 'Optional. Das Vielfache, auf das Sie runden möchten.' },
-            mode: { name: 'mode', detail: 'Optional. Die Richtung (hin zu oder weg von 0), in der negative Zahlen gerundet werden sollen.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, die Sie abrunden möchten.' },
+            significance: { name: 'Schritt', detail: 'Optional. Das Vielfache, auf das Sie runden möchten.' },
+            mode: { name: 'Modus', detail: 'Optional. Die Richtung (hin zu oder weg von 0), in der negative Zahlen gerundet werden sollen.' },
         },
     },
     FLOOR_PRECISE: {
@@ -454,13 +454,13 @@ const locale: typeof enUS = {
         abstract: 'Rundet eine Zahl auf die nächste ganze Zahl oder das nächste Vielfache von "Schritt" ab. Die Zahl wird unabhängig vom Vorzeichen abgerundet. Wenn die Zahl oder der "Schritt" jedoch Null ist, wird Null zurückgegeben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/floor-precise-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll' },
-            significance: { name: 'significance', detail: 'Optional. Das Vielfache, auf das die Zahl gerundet wird. Wenn "Schritt" ausgelassen wird, ist der Standardwert 1.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll' },
+            significance: { name: 'Schritt', detail: 'Optional. Das Vielfache, auf das die Zahl gerundet wird. Wenn "Schritt" ausgelassen wird, ist der Standardwert 1.' },
         },
     },
     GCD: {
@@ -468,13 +468,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt den größten gemeinsamen Teiler zurück. Der größte gemeinsame Teiler ist die ganze Zahl, durch die sowohl Zahl1 als auch Zahl2 dividiert werden können, ohne dass ein Rest bleibt.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/gcd-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte. Bei Werten, die keine ganzen Zahlen sind, werden die Nachkommastellen abgeschnitten.' },
-            number2: { name: 'number2', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte. Bei Werten, die keine ganzen Zahlen sind, werden die Nachkommastellen abgeschnitten.' },
+            number1: { name: 'Zahl1', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte. Bei Werten, die keine ganzen Zahlen sind, werden die Nachkommastellen abgeschnitten.' },
+            number2: { name: 'Zahl2', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte. Bei Werten, die keine ganzen Zahlen sind, werden die Nachkommastellen abgeschnitten.' },
         },
     },
     INT: {
@@ -482,12 +482,12 @@ const locale: typeof enUS = {
         abstract: 'Rundet eine Zahl auf die nächste ganze Zahl ab.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/int-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die reelle Zahl, die Sie auf eine ganze Zahl runden möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die reelle Zahl, die Sie auf eine ganze Zahl runden möchten.' },
         },
     },
     ISO_CEILING: {
@@ -495,13 +495,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt eine Zahl zurück, die auf die nächste Ganzzahl oder auf das kleinste Vielfache von "Schritt" gerundet wurde. Die Zahl wird unabhängig von ihrem Vorzeichen aufgerundet. Ist "Zahl" oder "Schritt" 0, wird 0 zurückgegeben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/iso-ceiling-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll' },
-            significance: { name: 'significance', detail: 'Optional. Das Vielfache, auf das die Zahl gerundet wird. Wenn "Schritt" ausgelassen wird, ist der Standardwert 1.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll' },
+            significance: { name: 'Schritt', detail: 'Optional. Das Vielfache, auf das die Zahl gerundet wird. Wenn "Schritt" ausgelassen wird, ist der Standardwert 1.' },
         },
     },
     LCM: {
@@ -509,13 +509,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt das kleinste gemeinsame Vielfache der als Argumente angegebenen ganzen Zahlen zurück. Als kleinstes gemeinsames Vielfaches wird die kleinste positive ganze Zahl bezeichnet, die ein Vielfaches aller ganzzahligen Argumente "Zahl1", "Zahl2" und so weiter ist. KGV können Sie verwenden, wenn Sie Brüche addieren müssen, die unterschiedliche Nenner haben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/lcm-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren kleinstes gemeinsames Vielfaches Sie berechnen möchten. Bei Werten, die keine ganzen Zahlen sind, werden deren Nachkommastellen abgeschnitten.' },
-            number2: { name: 'number2', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren kleinstes gemeinsames Vielfaches Sie berechnen möchten. Bei Werten, die keine ganzen Zahlen sind, werden deren Nachkommastellen abgeschnitten.' },
+            number1: { name: 'Zahl1', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren kleinstes gemeinsames Vielfaches Sie berechnen möchten. Bei Werten, die keine ganzen Zahlen sind, werden deren Nachkommastellen abgeschnitten.' },
+            number2: { name: 'Zahl2', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren kleinstes gemeinsames Vielfaches Sie berechnen möchten. Bei Werten, die keine ganzen Zahlen sind, werden deren Nachkommastellen abgeschnitten.' },
         },
     },
     LN: {
@@ -528,7 +528,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die positive reelle Zahl, deren natürlichen Logarithmus Sie berechnen möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die positive reelle Zahl, deren natürlichen Logarithmus Sie berechnen möchten' },
         },
     },
     LOG: {
@@ -541,8 +541,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die positive reelle Zahl, deren Logarithmus Sie berechnen möchten' },
-            base: { name: 'base', detail: 'Optional. Die Basis des Logarithmus. Wenn das Argument "Basis" fehlt, wird es als 10 angenommen.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die positive reelle Zahl, deren Logarithmus Sie berechnen möchten' },
+            base: { name: 'Basis', detail: 'Optional. Die Basis des Logarithmus. Wenn das Argument "Basis" fehlt, wird es als 10 angenommen.' },
         },
     },
     LOG10: {
@@ -555,7 +555,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die positive reelle Zahl, deren Logarithmus zur Basis 10 Sie berechnen möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die positive reelle Zahl, deren Logarithmus zur Basis 10 Sie berechnen möchten' },
         },
     },
     MDETERM: {
@@ -568,7 +568,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Eine quadratische Matrix (die Anzahl der Zeilen und Spalten ist identisch)' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Eine quadratische Matrix (die Anzahl der Zeilen und Spalten ist identisch)' },
         },
     },
     MINVERSE: {
@@ -576,12 +576,12 @@ const locale: typeof enUS = {
         abstract: 'Die FUNKTION MINVERSE gibt die umgekehrte Matrix für eine Matrix zurück, die in einem Array gespeichert ist.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/minverse-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Eine quadratische Matrix (die Anzahl der Zeilen und Spalten ist identisch)' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Eine quadratische Matrix (die Anzahl der Zeilen und Spalten ist identisch)' },
         },
     },
     MMULT: {
@@ -589,13 +589,13 @@ const locale: typeof enUS = {
         abstract: 'Die MMULT-Funktion gibt das Matrixprodukt von zwei Arrays zurück. Das Ergebnis ist eine Matrix, die dieselbe Anzahl von Zeilen wie Matrix1 und dieselbe Anzahl von Spalten wie Matrix2 hat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/mmult-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Die Matrizen, die Sie multiplizieren möchten.' },
-            array2: { name: 'array2', detail: 'Die Matrizen, die Sie multiplizieren möchten.' },
+            array1: { name: 'Matrix1', detail: 'Die Matrizen, die Sie multiplizieren möchten.' },
+            array2: { name: 'Matrix2', detail: 'Die Matrizen, die Sie multiplizieren möchten.' },
         },
     },
     MOD: {
@@ -608,8 +608,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, für die der Rest einer Division gesucht wird.' },
-            divisor: { name: 'divisor', detail: 'Erforderlich. Die Zahl, durch die "Zahl" dividiert werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, für die der Rest einer Division gesucht wird.' },
+            divisor: { name: 'Divisor', detail: 'Erforderlich. Die Zahl, durch die "Zahl" dividiert werden soll.' },
         },
     },
     MROUND: {
@@ -622,8 +622,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll.' },
-            multiple: { name: 'multiple', detail: 'Erforderlich. Das Vielfache, auf das Sie "Zahl" runden möchten.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll.' },
+            multiple: { name: 'Vielfaches', detail: 'Erforderlich. Das Vielfache, auf das Sie "Zahl" runden möchten.' },
         },
     },
     MULTINOMIAL: {
@@ -636,8 +636,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren Polynomialkoeffizienten Sie berechnen möchten.' },
-            number2: { name: 'number2', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren Polynomialkoeffizienten Sie berechnen möchten.' },
+            number1: { name: 'Zahl1', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren Polynomialkoeffizienten Sie berechnen möchten.' },
+            number2: { name: 'Zahl2', detail: 'Zahl1 ist erforderlich, nachfolgende Nummern sind optional. 1 bis 255 Werte, deren Polynomialkoeffizienten Sie berechnen möchten.' },
         },
     },
     MUNIT: {
@@ -650,7 +650,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dimension: { name: 'dimension', detail: 'Dimension ist eine ganze Zahl, die die Dimension der zurückzugebenden Einheitsmatrix angibt. Die Funktion gibt eine Matrix zurück. Dimension muss größer als null sein.' },
+            dimension: { name: 'Größe', detail: 'Dimension ist eine ganze Zahl, die die Dimension der zurückzugebenden Einheitsmatrix angibt. Die Funktion gibt eine Matrix zurück. Dimension muss größer als null sein.' },
         },
     },
     ODD: {
@@ -663,7 +663,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der aufgerundet werden soll.' },
         },
     },
     PI: {
@@ -688,8 +688,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, die Sie mit dem Exponenten potenzieren möchten. Es sind alle reellen Zahlen zulässig.' },
-            power: { name: 'power', detail: 'Erforderlich. Der Exponent, mit dem Sie die Zahl potenzieren möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, die Sie mit dem Exponenten potenzieren möchten. Es sind alle reellen Zahlen zulässig.' },
+            power: { name: 'Potenz', detail: 'Erforderlich. Der Exponent, mit dem Sie die Zahl potenzieren möchten' },
         },
     },
     PRODUCT: {
@@ -702,8 +702,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Die erste Zahl oder der erste Bereich, den Sie multiplizieren möchten.' },
-            number2: { name: 'number2', detail: 'Optional. Bis zu 255 zusätzliche Zahlen oder Bereiche, die multipliziert werden sollen.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Die erste Zahl oder der erste Bereich, den Sie multiplizieren möchten.' },
+            number2: { name: 'Zahl2', detail: 'Optional. Bis zu 255 zusätzliche Zahlen oder Bereiche, die multipliziert werden sollen.' },
         },
     },
     QUOTIENT: {
@@ -716,8 +716,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numerator: { name: 'numerator', detail: 'Erforderlich. Der Dividend' },
-            denominator: { name: 'denominator', detail: 'Erforderlich. Der Divisor' },
+            numerator: { name: 'Zähler', detail: 'Erforderlich. Der Dividend' },
+            denominator: { name: 'Nenner', detail: 'Erforderlich. Der Divisor' },
         },
     },
     RADIANS: {
@@ -730,7 +730,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            angle: { name: 'angle', detail: 'Erforderlich. Ein in Grad gegebener Winkel, den Sie umwandeln möchten' },
+            angle: { name: 'Winkel', detail: 'Erforderlich. Ein in Grad gegebener Winkel, den Sie umwandeln möchten' },
         },
     },
     RAND: {
@@ -755,8 +755,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rows: { name: 'rows', detail: 'Die Anzahl der Zeilen, die zurückgegeben werden sollen' },
-            columns: { name: 'columns', detail: 'Die Anzahl der Spalten, die zurückgegeben werden sollen' },
+            rows: { name: 'Zeilen', detail: 'Die Anzahl der Zeilen, die zurückgegeben werden sollen' },
+            columns: { name: 'Spalten', detail: 'Die Anzahl der Spalten, die zurückgegeben werden sollen' },
             min: { name: 'min', detail: 'Der Mindestwert, der zurückgegeben werden soll' },
             max: { name: 'max', detail: 'Der Höchstwert, der zurückgegeben werden soll' },
             wholeNumber: { name: 'whole_number', detail: 'Eine ganze Zahl oder einen Dezimalwert zurückgeben WAHR für eine ganze Zahl, FALSE für eine Dezimalzahl' },
@@ -772,8 +772,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            bottom: { name: 'bottom', detail: 'Erforderlich. Die kleinste ganze Zahl, die ZUFALLSBEREICH als Ergebnis zurückgeben kann.' },
-            top: { name: 'top', detail: 'Erforderlich. Die größte ganze Zahl, die ZUFALLSBEREICH als Ergebnis zurückgeben kann.' },
+            bottom: { name: 'Untere_Zahl', detail: 'Erforderlich. Die kleinste ganze Zahl, die ZUFALLSBEREICH als Ergebnis zurückgeben kann.' },
+            top: { name: 'Obere_Zahl', detail: 'Erforderlich. Die größte ganze Zahl, die ZUFALLSBEREICH als Ergebnis zurückgeben kann.' },
         },
     },
     ROMAN: {
@@ -786,13 +786,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die arabische Zahl, die Sie umwandeln möchten' },
-            form: { name: 'form', detail: 'Optional. Eine Zahl, die den Typ der römischen Zahl angibt. Die Schreibweise der römischen Zahlen reicht von klassisch bis vereinfacht, wobei die Zeichenfolge kürzer wird, sobald ein höherer Typ vorliegt. Das unten gezeigte Beispiel "RÖMISCH(499;0)" erläutert dies.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die arabische Zahl, die Sie umwandeln möchten' },
+            form: { name: 'Typ', detail: 'Optional. Eine Zahl, die den Typ der römischen Zahl angibt. Die Schreibweise der römischen Zahlen reicht von klassisch bis vereinfacht, wobei die Zeichenfolge kürzer wird, sobald ein höherer Typ vorliegt. Das unten gezeigte Beispiel "RÖMISCH(499;0)" erläutert dies.' },
         },
     },
     ROUND: {
-        description: 'Mit der Funktion RUNDEN wird eine Zahl auf eine angegebene Anzahl von Stellen gerundet. Wenn beispielsweise die Zelle A1 den Wert 23,7825 enthält und Sie diesen Wert auf zwei Dezimalstellen runden möchten, können Sie die folgende Formel verwenden:',
-        abstract: 'Mit der Funktion RUNDEN wird eine Zahl auf eine angegebene Anzahl von Stellen gerundet. Wenn beispielsweise die Zelle A1 den Wert 23,7825 enthält und Sie diesen Wert auf zwei Dezimalstellen runden möchten, können Sie die folgende Formel verwenden:',
+        description: 'Mit der Funktion RUNDEN wird eine Zahl auf eine angegebene Anzahl von Stellen gerundet.',
+        abstract: 'Mit der Funktion RUNDEN wird eine Zahl auf eine angegebene Anzahl von Stellen gerundet.',
         links: [
             {
                 title: 'Anleitung',
@@ -800,8 +800,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, die gerundet werden soll.' },
-            numDigits: { name: 'num_digits', detail: 'Erforderlich. Die Anzahl der Dezimalstellen, auf die die Zahl gerundet werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, die gerundet werden soll.' },
+            numDigits: { name: 'Anzahl_Stellen', detail: 'Erforderlich. Die Anzahl der Dezimalstellen, auf die die Zahl gerundet werden soll.' },
         },
     },
     ROUNDBANK: {
@@ -809,13 +809,13 @@ const locale: typeof enUS = {
         abstract: 'Rundet eine Zahl nach der Banker\'s-Rounding-Methode zur nächsten geraden Zahl.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: '',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Die Zahl, die Sie nach der Bankerrundungsmethode runden möchten.' },
-            numDigits: { name: 'num_digits', detail: 'Die Anzahl der Stellen, auf die Sie nach der Bankerrundungsmethode runden möchten.' },
+            number: { name: 'Zahl', detail: 'Die Zahl, die Sie nach der Bankerrundungsmethode runden möchten.' },
+            numDigits: { name: 'Anzahl_Stellen', detail: 'Die Anzahl der Stellen, auf die Sie nach der Bankerrundungsmethode runden möchten.' },
         },
     },
     ROUNDDOWN: {
@@ -828,8 +828,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine reelle Zahl, die Sie abrunden möchten' },
-            numDigits: { name: 'num_digits', detail: 'Erforderlich. Gibt an, auf wie viele Dezimalstellen die Zahl gerundet werden soll' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine reelle Zahl, die Sie abrunden möchten' },
+            numDigits: { name: 'Anzahl_Stellen', detail: 'Erforderlich. Gibt an, auf wie viele Dezimalstellen die Zahl gerundet werden soll' },
         },
     },
     ROUNDUP: {
@@ -837,13 +837,13 @@ const locale: typeof enUS = {
         abstract: 'Rundet die Zahl auf Anzahl_Stellen auf.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/roundup-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine reelle Zahl, die Sie aufrunden möchten' },
-            numDigits: { name: 'num_digits', detail: 'Erforderlich. Gibt an, auf wie viele Dezimalstellen die Zahl gerundet werden soll' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine reelle Zahl, die Sie aufrunden möchten' },
+            numDigits: { name: 'Anzahl_Stellen', detail: 'Erforderlich. Gibt an, auf wie viele Dezimalstellen die Zahl gerundet werden soll' },
         },
     },
     SEC: {
@@ -851,12 +851,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Sekans eines Winkels zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sec-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Number ist der Winkel im Bogenmaß, für den Sie den Sekans berechnen möchten.' },
+            number: { name: 'Zahl', detail: 'Number ist der Winkel im Bogenmaß, für den Sie den Sekans berechnen möchten.' },
         },
     },
     SECH: {
@@ -869,7 +869,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Number ist der Winkel im Bogenmaß, für den Sie den hyperbolischen Sekans berechnen möchten.' },
+            number: { name: 'Zahl', detail: 'Number ist der Winkel im Bogenmaß, für den Sie den hyperbolischen Sekans berechnen möchten.' },
         },
     },
     SERIESSUM: {
@@ -885,7 +885,7 @@ const locale: typeof enUS = {
             x: { name: 'x', detail: 'Erforderlich. Der Wert der unabhängigen Variablen der Potenzreihe' },
             n: { name: 'n', detail: 'Erforderlich. Die Anfangspotenz, in die Sie "x" erheben möchten.' },
             m: { name: 'm', detail: 'Erforderlich. Das Inkrement, um das Sie "n" in jedem Glied der Reihe vergrößern möchten.' },
-            coefficients: { name: 'coefficients', detail: 'Erforderlich. Ein Satz von Koeffizienten, mit denen jede aufeinanderfolgende Potenz von x multipliziert wird. Die Anzahl der Werte in Koeffizienten bestimmt die Anzahl der Begriffe in der Leistungsreihe. Wenn beispielsweise drei Werte in Koeffizienten vorhanden sind, gibt es drei Begriffe in der Leistungsreihe.' },
+            coefficients: { name: 'Koeffizienten', detail: 'Erforderlich. Ein Satz von Koeffizienten, mit denen jede aufeinanderfolgende Potenz von x multipliziert wird. Die Anzahl der Werte in Koeffizienten bestimmt die Anzahl der Begriffe in der Leistungsreihe. Wenn beispielsweise drei Werte in Koeffizienten vorhanden sind, gibt es drei Begriffe in der Leistungsreihe.' },
         },
     },
     SEQUENCE: {
@@ -898,10 +898,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rows: { name: 'rows', detail: 'Die Anzahl der Zeilen, die zurückgegeben werden sollen' },
-            columns: { name: 'columns', detail: 'Die Anzahl der Spalten, die zurückgegeben werden sollen' },
-            start: { name: 'start', detail: 'Die erste Zahl in der Folge' },
-            step: { name: 'step', detail: 'Der Betrag zum schrittweisen Erhöhen jedes nachfolgenden Werts im Array' },
+            rows: { name: 'Zeilen', detail: 'Die Anzahl der Zeilen, die zurückgegeben werden sollen' },
+            columns: { name: 'Spalten', detail: 'Die Anzahl der Spalten, die zurückgegeben werden sollen' },
+            start: { name: 'Anfang', detail: 'Die erste Zahl in der Folge' },
+            step: { name: 'Schritt', detail: 'Der Betrag zum schrittweisen Erhöhen jedes nachfolgenden Werts im Array' },
         },
     },
     SIGN: {
@@ -914,7 +914,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine beliebige reelle Zahl.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine beliebige reelle Zahl.' },
         },
     },
     SIN: {
@@ -927,7 +927,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den Sie den Sinus berechnen möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den Sie den Sinus berechnen möchten' },
         },
     },
     SINH: {
@@ -935,12 +935,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den hyperbolischen Sinus einer Zahl zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sinh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine beliebige reelle Zahl' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine beliebige reelle Zahl' },
         },
     },
     SQRT: {
@@ -953,7 +953,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, deren Quadratwurzel Sie berechnen möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, deren Quadratwurzel Sie berechnen möchten' },
         },
     },
     SQRTPI: {
@@ -961,12 +961,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Wurzel aus der mit Pi (pi) multiplizierten Zahl zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sqrtpi-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, mit der Pi multipliziert wird' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, mit der Pi multipliziert wird' },
         },
     },
     SUBTOTAL: {
@@ -974,14 +974,14 @@ const locale: typeof enUS = {
         abstract: 'Gibt ein Teilergebnis in einer Liste oder Datenbank zurück. Grundsätzlich ist es einfacher, eine mit Teilergebnissen versehene Liste mithilfe des Befehls Teilergebnisse in der Gruppe Gliederung auf der Registerkarte Daten der Excel-Desktopanwendung zu erstellen. Nachdem eine solche mit Teilergebnissen versehene Liste erstellt wurde, können Sie diese mit der Funktion TEILERGEBNIS bearbeiten.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/subtotal-function',
             },
         ],
         functionParameter: {
-            functionNum: { name: 'function_num', detail: 'Erforderlich. Die Zahl 1-11 oder 101-111, die die Funktion angibt, die für das Teilergebnis verwendet werden soll. 1-11 enthält manuell ausgeblendete Zeilen, während 101-111 sie ausschließt; Herausgefilterte Zellen sind immer ausgeschlossen.' },
-            ref1: { name: 'ref1', detail: 'Erforderlich. Der erste benannte Bereich oder Bezug, für den Sie das Teilergebnis berechnen möchten' },
-            ref2: { name: 'ref2', detail: 'Optional. 2 bis 254 benannte Bereiche oder Bezüge, für die Sie das Teilergebnis berechnen möchten' },
+            functionNum: { name: 'Funktion', detail: 'Erforderlich. Die Zahl 1-11 oder 101-111, die die Funktion angibt, die für das Teilergebnis verwendet werden soll. 1-11 enthält manuell ausgeblendete Zeilen, während 101-111 sie ausschließt; Herausgefilterte Zellen sind immer ausgeschlossen.' },
+            ref1: { name: 'Bezug1', detail: 'Erforderlich. Der erste benannte Bereich oder Bezug, für den Sie das Teilergebnis berechnen möchten' },
+            ref2: { name: 'Bezug2', detail: 'Optional. 2 bis 254 benannte Bereiche oder Bezüge, für die Sie das Teilergebnis berechnen möchten' },
         },
     },
     SUM: {
@@ -989,13 +989,13 @@ const locale: typeof enUS = {
         abstract: 'Die FUNKTION SUMME fügt Werte hinzu. Sie können einzelne Werte, Zellbezüge oder Bereiche bzw. eine Kombination aller drei Optionen addieren.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sum-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'Number 1', detail: 'Die erste Zahl, die Sie addieren möchten. Die Zahl kann wie 4, ein Zellbezug wie B6 oder ein Zellbereich wie B2:B8 sein.' },
-            number2: { name: 'Number 2', detail: 'Dies ist die zweite Zahl, die Sie addieren möchten. Sie können bis zu 255 Zahlen auf diese Weise angeben.' },
+            number1: { name: 'Zahl1', detail: 'Die erste Zahl, die Sie addieren möchten. Die Zahl kann wie 4, ein Zellbezug wie B6 oder ein Zellbereich wie B2:B8 sein.' },
+            number2: { name: 'Zahl2', detail: 'Dies ist die zweite Zahl, die Sie addieren möchten. Sie können bis zu 255 Zahlen auf diese Weise angeben.' },
         },
     },
     SUMIF: {
@@ -1003,14 +1003,14 @@ const locale: typeof enUS = {
         abstract: 'Sie verwenden die FUNKTION SUMMEWENN , um die Werte in einem Bereich zu summieren, die den von Ihnen angegebenen Kriterien entsprechen. Angenommen, Sie möchten in einer Spalte, die Zahlen enthält nur die Werte summieren, die größer als 5 sind. Sie können die folgende Formel verwenden: =SUMMEWENN(B2:B25;">5")',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sumif-function',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Erforderlich. Der Zellbereich, den Sie nach Kriterien auswerten möchten. Zulässige Zellen in jedem Bereich sind Zahlen oder Namen, Arrays oder Bezüge, die Zahlen enthalten. Leere Zellen und Textwerte werden ignoriert. Der ausgewählte Bereich kann Datumsangaben im Excel-Standardformat enthalten (siehe folgende Beispiele).' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Die Suchkriterien in Form einer Zahl, eines Ausdrucks, eines Zellbezugs, eines Texts oder einer Funktion, mit denen definiert wird, welche Zellen addiert werden. Es können Platzhalterzeichen eingefügt werden – ein Fragezeichen (?) zur Übereinstimmung mit einem beliebigen einzelnem Zeichen, ein Sternchen (*) zur Übereinstimmung mit einer beliebigen einzelnen Zeichenfolge. Wenn Sie ein tatsächliches Fragezeichen oder Sternchen suchen möchten, geben Sie eine Tilde ( ~ ) vor dem Zeichen ein. Kriterien können beispielsweise als 32, ">32", B5, "3?", "Apfel*", "*~?" oder HEUTE() ausgedrückt werden. Wichtig Suchkriterien in Textform oder Kriterien, die logische oder mathematische Symbole enthalten, müssen in doppelte Anführungszeichen ( " ) gesetzt werden. Bei numerischen Suchkriterien sind keine doppelten Anführungszeichen erforderlich.' },
-            sumRange: { name: 'sum_range', detail: 'Optional. Die tatsächlich hinzuzufügenden Zellen, wenn Sie andere Zellen als die im Range-Argument angegebenen hinzufügen möchten. Wenn das argument sum_range ausgelassen wird, fügt Excel die Zellen hinzu, die im Argument range angegeben sind (die gleichen Zellen, auf die die Kriterien angewendet werden). Sum_range sollte die gleiche Größe und Form aufweisen wie der Bereich . Wenn dies nicht der Fall ist, kann die Leistung beeinträchtigt werden, und die Formel summiert einen Zellbereich, der mit der ersten Zelle in sum_range beginnt, aber die gleichen Dimensionen wie bereich aufweist. Beispiel: Bereich Summe_Bereich Tatsächlich summierte Zellen A1:A5 B1:B5 B1:B5 A1:A5 B1:K5 B1:B5' },
+            range: { name: 'Bereich', detail: 'Erforderlich. Der Zellbereich, den Sie nach Kriterien auswerten möchten. Zulässige Zellen in jedem Bereich sind Zahlen oder Namen, Arrays oder Bezüge, die Zahlen enthalten. Leere Zellen und Textwerte werden ignoriert. Der ausgewählte Bereich kann Datumsangaben im Excel-Standardformat enthalten (siehe folgende Beispiele).' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Die Suchkriterien in Form einer Zahl, eines Ausdrucks, eines Zellbezugs, eines Texts oder einer Funktion, mit denen definiert wird, welche Zellen addiert werden. Es können Platzhalterzeichen eingefügt werden – ein Fragezeichen (?) zur Übereinstimmung mit einem beliebigen einzelnem Zeichen, ein Sternchen (*) zur Übereinstimmung mit einer beliebigen einzelnen Zeichenfolge. Wenn Sie ein tatsächliches Fragezeichen oder Sternchen suchen möchten, geben Sie eine Tilde ( ~ ) vor dem Zeichen ein. Kriterien können beispielsweise als 32, ">32", B5, "3?", "Apfel*", "*~?" oder HEUTE() ausgedrückt werden. Wichtig Suchkriterien in Textform oder Kriterien, die logische oder mathematische Symbole enthalten, müssen in doppelte Anführungszeichen ( " ) gesetzt werden. Bei numerischen Suchkriterien sind keine doppelten Anführungszeichen erforderlich.' },
+            sumRange: { name: 'Summe_Bereich', detail: 'Optional. Die tatsächlich hinzuzufügenden Zellen, wenn Sie andere Zellen als die im Range-Argument angegebenen hinzufügen möchten. Wenn das argument sum_range ausgelassen wird, fügt Excel die Zellen hinzu, die im Argument range angegeben sind (die gleichen Zellen, auf die die Kriterien angewendet werden). Sum_range sollte die gleiche Größe und Form aufweisen wie der Bereich . Wenn dies nicht der Fall ist, kann die Leistung beeinträchtigt werden, und die Formel summiert einen Zellbereich, der mit der ersten Zelle in sum_range beginnt, aber die gleichen Dimensionen wie bereich aufweist. Beispiel: Bereich Summe_Bereich Tatsächlich summierte Zellen A1:A5 B1:B5 B1:B5 A1:A5 B1:K5 B1:B5' },
         },
     },
     SUMIFS: {
@@ -1018,16 +1018,16 @@ const locale: typeof enUS = {
         abstract: 'Mit der Funktion SUMMEWENNS, einer der mathematischen und trigonometrischen Funktionen , werden alle Argumente addiert, die mehrere Kriterien erfüllen. Beispielsweise würden Sie SUMMEWENNS verwenden, um die Anzahl der Einzelhändler im Land zu addieren, (1) die in einem bestimmten Postleitzahlbereich wohnen, und (2) deren Gewinne einen bestimmten Wert überschreiten.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sumifs-function',
             },
         ],
         functionParameter: {
-            sumRange: { name: 'sum_range', detail: 'Der zu addierende Zellbereich.' },
-            criteriaRange1: { name: 'criteria_range1', detail: 'Der Bereich, der mit Criteria1 getestet wird. Criteria_range1 und Criteria1 richten ein Suchpaar ein, bei dem ein Bereich nach bestimmten Kriterien durchsucht wird. Sobald Elemente im Bereich gefunden wurden, werden die entsprechenden Werte in Sum_range hinzugefügt.' },
-            criteria1: { name: 'criteria1', detail: 'Die Kriterien, die definieren, welche Zellen in Criteria_range1 hinzugefügt werden. Beispielsweise können Kriterien als 32 , ">32" , B4 , "Äpfel" oder "32" eingegeben werden.' },
-            criteriaRange2: { name: 'criteriaRange2', detail: 'Zusätzliche Bereiche und zugehörige Kriterien. Sie können bis zu 127 Bereich/Kriterien-Paare eingeben.' },
-            criteria2: { name: 'criteria2', detail: 'Zusätzliche Bereiche und zugehörige Kriterien. Sie können bis zu 127 Bereich/Kriterien-Paare eingeben.' },
+            sumRange: { name: 'Summe_Bereich', detail: 'Der zu addierende Zellbereich.' },
+            criteriaRange1: { name: 'Kriterien_Bereich1', detail: 'Der Bereich, der mit Criteria1 getestet wird. Criteria_range1 und Criteria1 richten ein Suchpaar ein, bei dem ein Bereich nach bestimmten Kriterien durchsucht wird. Sobald Elemente im Bereich gefunden wurden, werden die entsprechenden Werte in Sum_range hinzugefügt.' },
+            criteria1: { name: 'Suchkriterien1', detail: 'Die Kriterien, die definieren, welche Zellen in Criteria_range1 hinzugefügt werden. Beispielsweise können Kriterien als 32 , ">32" , B4 , "Äpfel" oder "32" eingegeben werden.' },
+            criteriaRange2: { name: 'Kriterien_Bereich2', detail: 'Zusätzliche Bereiche und zugehörige Kriterien. Sie können bis zu 127 Bereich/Kriterien-Paare eingeben.' },
+            criteria2: { name: 'Suchkriterien2', detail: 'Zusätzliche Bereiche und zugehörige Kriterien. Sie können bis zu 127 Bereich/Kriterien-Paare eingeben.' },
         },
     },
     SUMPRODUCT: {
@@ -1035,13 +1035,13 @@ const locale: typeof enUS = {
         abstract: 'Die FUNKTION SUMMENPRODUKT gibt die Summe der Produkte der entsprechenden Bereiche oder Arrays zurück. Der Standardvorgang ist Multiplikation, aber auch Addition, Subtraktion und Division sind möglich.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/sumproduct-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Das erste Arrayargument, dessen Komponenten Sie multiplizieren und anschließend addieren möchten' },
-            array2: { name: 'array', detail: '2 bis 255 Arrayargumente, deren Komponenten Sie multiplizieren und anschließend addieren möchten' },
+            array1: { name: 'Matrix', detail: 'Das erste Arrayargument, dessen Komponenten Sie multiplizieren und anschließend addieren möchten' },
+            array2: { name: 'Matrix', detail: '2 bis 255 Arrayargumente, deren Komponenten Sie multiplizieren und anschließend addieren möchten' },
         },
     },
     SUMSQ: {
@@ -1054,8 +1054,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Nummer1 ist erforderlich. Nachfolgende Zahlen sind optional. Es kann bis zu 255 Argumente geben, für die Sie die Summe der Quadrate verwenden möchten.' },
-            number2: { name: 'number2', detail: 'Nummer1 ist erforderlich. Nachfolgende Zahlen sind optional. Es kann bis zu 255 Argumente geben, für die Sie die Summe der Quadrate verwenden möchten.' },
+            number1: { name: 'Zahl1', detail: 'Nummer1 ist erforderlich. Nachfolgende Zahlen sind optional. Es kann bis zu 255 Argumente geben, für die Sie die Summe der Quadrate verwenden möchten.' },
+            number2: { name: 'Zahl2', detail: 'Nummer1 ist erforderlich. Nachfolgende Zahlen sind optional. Es kann bis zu 255 Argumente geben, für die Sie die Summe der Quadrate verwenden möchten.' },
         },
     },
     SUMX2MY2: {
@@ -1068,8 +1068,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Erforderlich. Die erste Matrix oder der erste Wertebereich' },
-            arrayY: { name: 'array_y', detail: 'Erforderlich. Die zweite Matrix oder der zweite Wertebereich' },
+            arrayX: { name: 'Matrix_x', detail: 'Erforderlich. Die erste Matrix oder der erste Wertebereich' },
+            arrayY: { name: 'Matrix_y', detail: 'Erforderlich. Die zweite Matrix oder der zweite Wertebereich' },
         },
     },
     SUMX2PY2: {
@@ -1082,8 +1082,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Erforderlich. Die erste Matrix oder der erste Wertebereich' },
-            arrayY: { name: 'array_y', detail: 'Erforderlich. Die zweite Matrix oder der zweite Wertebereich' },
+            arrayX: { name: 'Matrix_x', detail: 'Erforderlich. Die erste Matrix oder der erste Wertebereich' },
+            arrayY: { name: 'Matrix_y', detail: 'Erforderlich. Die zweite Matrix oder der zweite Wertebereich' },
         },
     },
     SUMXMY2: {
@@ -1096,8 +1096,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Das erste Array oder der erste Wertebereich. Erforderlich.' },
-            arrayY: { name: 'array_y', detail: 'Das zweite Array oder wertebereich. Erforderlich.' },
+            arrayX: { name: 'Matrix_x', detail: 'Das erste Array oder der erste Wertebereich. Erforderlich.' },
+            arrayY: { name: 'Matrix_y', detail: 'Das zweite Array oder wertebereich. Erforderlich.' },
         },
     },
     TAN: {
@@ -1110,7 +1110,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den Sie den Tangens ermitteln möchten' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den Sie den Tangens ermitteln möchten' },
         },
     },
     TANH: {
@@ -1118,12 +1118,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den hyperbolischen Tangens einer Zahl zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/tanh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Eine beliebige reelle Zahl' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Eine beliebige reelle Zahl' },
         },
     },
     TRUNC: {
@@ -1131,13 +1131,13 @@ const locale: typeof enUS = {
         abstract: 'Die TRUNC-Funktionen kürzen eine Zahl auf eine ganze Zahl ab, indem der Bruchteil der Zahl entfernt wird.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/trunc-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, deren Stellen Sie abschneiden möchten.' },
-            numDigits: { name: 'num_digits', detail: 'Optional. Eine Zahl, die angibt, wie viele Nachkommastellen erhalten bleiben sollen. Der Standardwert für "Anzahl_Stellen" ist 0 (null).' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, deren Stellen Sie abschneiden möchten.' },
+            numDigits: { name: 'Anzahl_Stellen', detail: 'Optional. Eine Zahl, die angibt, wie viele Nachkommastellen erhalten bleiben sollen. Der Standardwert für "Anzahl_Stellen" ist 0 (null).' },
         },
     },
 };

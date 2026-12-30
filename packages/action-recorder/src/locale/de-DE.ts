@@ -30,9 +30,9 @@ const locale: typeof enUS = {
         menu: {
             title: 'Aktionen aufzeichnen',
             record: 'Aktionen aufzeichnen...',
-            'replay-local': 'Lokale Aufzeichnung ersetzen...',
-            'replay-local-name': 'Lokale Aufzeichnung nach Untereinheit ersetzen...',
-            'replay-local-active': 'Lokale Aufzeichnung nach aktueller Untereinheit ersetzen...',
+            'replay-local': 'Lokale Aufzeichnung wiedergeben...',
+            'replay-local-name': 'Lokale Aufzeichnung nach Untereinheit wiedergeben...',
+            'replay-local-active': 'Lokale Aufzeichnung nach aktueller Untereinheit wiedergeben...',
         },
     },
 };

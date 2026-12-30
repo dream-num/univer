@@ -14,12 +14,15 @@
  * limitations under the License.
  */
 
-import type { ICommand, IRange } from '@univerjs/core';
-import { CommandType, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
+import type { ICommand, IMutationInfo, IRange } from '@univerjs/core';
+import { CommandType, ICommandService, IUndoRedoService, sequenceExecute, Tools } from '@univerjs/core';
 import { UnitObject } from '@univerjs/protocol';
 import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
 import type { IWorksheetProtectionRule } from '../../services/permission/type';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
+import {
+    WorksheetProtectionRuleModel,
+} from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { AddRangeProtectionMutation } from '../mutations/add-range-protection.mutation';
 import { AddWorksheetProtectionMutation } from '../mutations/add-worksheet-protection.mutation';
 import { DeleteRangeProtectionMutation } from '../mutations/delete-range-protection.mutation';
@@ -42,49 +45,55 @@ export const SetProtectionCommand: ICommand<ISetProtectionParams> = {
             return false;
         }
         const commandService = accessor.get(ICommandService);
-        const undoRedoService = accessor.get(IUndoRedoService);
         const rangeProtectionRuleModel = accessor.get(RangeProtectionRuleModel);
         const { rule, oldRule } = params;
         const { unitId, subUnitId } = rule;
+        const sameType = oldRule?.unitType === rule.unitType;
 
-        const redoMutations = [];
-        const undoMutations = [];
+        if (oldRule) {
+            const current = oldRule.unitType === UnitObject.Worksheet
+                ? accessor.get(WorksheetProtectionRuleModel).getRule(unitId, subUnitId)
+                : rangeProtectionRuleModel.getRule(unitId, subUnitId, oldRule.id);
+            if (!current || current.permissionId !== oldRule.permissionId) return false;
+            if (Tools.diffValue(current, rule)) return true;
+        }
 
-        if (oldRule?.unitType === rule.unitType) {
+        if (rule.unitType === UnitObject.SelectRange) {
+            const excludeId = sameType ? oldRule.id : undefined;
+            if (rangeProtectionRuleModel.findConflictingRule(unitId, subUnitId, [rule], excludeId) !== -1) return false;
+        }
+
+        const redoMutations: IMutationInfo[] = [];
+
+        if (sameType) {
             if (rule.unitType === UnitObject.Worksheet) {
                 redoMutations.push({ id: SetWorksheetProtectionMutation.id, params: { unitId, subUnitId, rule } });
-                undoMutations.push({ id: SetWorksheetProtectionMutation.id, params: { unitId, subUnitId, rule: oldRule } });
             } else {
-                redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: (rule as IRangeProtectionRule).id } });
-                undoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, ruleId: (oldRule as IRangeProtectionRule).id, rule: oldRule } });
+                if (rule.id !== oldRule.id) return false;
+                redoMutations.push({ id: SetRangeProtectionMutation.id, params: { unitId, subUnitId, rule, ruleId: rule.id } });
             }
         } else {
-            if (oldRule) {
-                if (oldRule.unitType === UnitObject.Worksheet) {
-                    redoMutations.push({ id: DeleteWorksheetProtectionMutation.id, params: { unitId, subUnitId } });
-                } else if (oldRule.unitType === UnitObject.SelectRange) {
-                    redoMutations.push({ id: DeleteRangeProtectionMutation.id, params: { unitId, subUnitId, ruleIds: [(oldRule as IRangeProtectionRule).id] } });
-                }
-            }
-
+            // Install the replacement first. A gap with no protection would discard the worksheet points.
             if (rule.unitType === UnitObject.Worksheet) {
-                redoMutations.push({ id: AddWorksheetProtectionMutation.id, params: { unitId, rule, subUnitId: rule.subUnitId } });
+                if (accessor.get(WorksheetProtectionRuleModel).getRule(unitId, subUnitId)) return false;
+                redoMutations.push({ id: AddWorksheetProtectionMutation.id, params: { unitId, subUnitId, rule } });
             } else if (rule.unitType === UnitObject.SelectRange) {
-                (rule as IRangeProtectionRule).id = rangeProtectionRuleModel.createRuleId(unitId, subUnitId);
+                rule.id = rangeProtectionRuleModel.createRuleId(unitId, subUnitId);
                 redoMutations.push({ id: AddRangeProtectionMutation.id, params: { unitId, subUnitId, rules: [rule] } });
+            } else {
+                return false;
+            }
+
+            if (oldRule) {
+                const worksheet = oldRule.unitType === UnitObject.Worksheet;
+                redoMutations.push(worksheet
+                    ? { id: DeleteWorksheetProtectionMutation.id, params: { unitId, subUnitId } }
+                    : { id: DeleteRangeProtectionMutation.id, params: { unitId, subUnitId, ruleIds: [oldRule.id] } });
             }
         }
 
-        const result = sequenceExecute(redoMutations, commandService);
-
-        if (result.result && oldRule?.unitType === rule.unitType) {
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations,
-                redoMutations,
-            });
-        }
-
+        if (!sequenceExecute(redoMutations, commandService).result) return false;
+        accessor.get(IUndoRedoService).clearUndoRedo(unitId);
         return true;
     },
 };

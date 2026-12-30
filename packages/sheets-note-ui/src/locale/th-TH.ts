@@ -14,18 +14,19 @@
  * limitations under the License.
  */
 
-import { Disposable, Inject } from '@univerjs/core';
-import { SheetPermissionInitController } from '@univerjs/sheets';
+import type enUS from './en-US';
 
-export class SheetPermissionInitUIController extends Disposable {
-    constructor(
-        @Inject(SheetPermissionInitController) private readonly _sheetPermissionInitController: SheetPermissionInitController
-    ) {
-        super();
-        this._initPermission();
-    }
+const locale: typeof enUS = {
+    'sheets-note-ui': {
+        note: {
+            placeholder: 'พิมพ์ที่นี่',
+        },
+        rightClick: {
+            addNote: 'เพิ่มหมายเหตุ',
+            deleteNote: 'ลบหมายเหตุ',
+            toggleNote: 'แสดง/ซ่อนหมายเหตุ',
+        },
+    },
+};
 
-    private _initPermission() {
-        this._sheetPermissionInitController.initPermission();
-    }
-}
+export default locale;

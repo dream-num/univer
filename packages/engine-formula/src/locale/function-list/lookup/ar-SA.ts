@@ -228,7 +228,7 @@ const locale: typeof enUS = {
         abstract: 'تنشئ ارتباطاً تشعبياً داخل خلية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3093313?hl=ar',
             },
         ],

@@ -16,7 +16,14 @@
 
 import type { ICellData, Injector, Nullable, Workbook } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import { ICommandService, ILogService, IUniverInstanceService, LocaleType, UniverInstanceType } from '@univerjs/core';
+import {
+    ICommandService,
+    ILogService,
+    IUniverInstanceService,
+    LocaleType,
+    UndoCommand,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     CopySheetCommand,
     getPrimaryForRange,
@@ -237,6 +244,8 @@ describe('Test FWorkbook', () => {
         expect(workbook.getWorkbookPermission().canEdit()).toBe(false);
         workbook.setEditable(true);
         expect(workbook.getWorkbookPermission().canEdit()).toBe(true);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(false);
+        expect(workbook.getName()).toBe('Finance planning');
 
         const activeSheet = workbook.getActiveSheet();
         workbook.setActiveRange(activeSheet.getRange('B2:C3'));

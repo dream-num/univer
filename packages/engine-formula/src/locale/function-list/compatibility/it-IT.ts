@@ -22,13 +22,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la funzione densità di probabilità cumulativa beta. La distribuzione beta viene generalmente utilizzata per lo studio su campioni delle variazioni percentuali di un elemento o di una situazione qualsiasi, quale ad esempio il numero di ore che si trascorrono quotidianamente davanti al televisore.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/betadist-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore compreso tra A e B in cui calcolare la funzione.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro della distribuzione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro della distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro della distribuzione.' },
             A: { name: 'A', detail: 'Optional. Valore per l\'estremo inferiore dell\'intervallo di x.' },
             B: { name: 'B', detail: 'Facoltativo. Valore per l\'estremo superiore dell\'intervallo di x.' },
@@ -44,8 +44,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione beta.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro della distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione beta.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro della distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro della distribuzione.' },
             A: { name: 'A', detail: 'Optional. Valore per l\'estremo inferiore dell\'intervallo di x.' },
             B: { name: 'B', detail: 'Facoltativo. Valore per l\'estremo superiore dell\'intervallo di x.' },
@@ -61,10 +61,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberS: { name: 'number_s', detail: 'Obbligatorio. Numero di successi in prove.' },
-            trials: { name: 'trials', detail: 'Obbligatorio. Numero di prove indipendenti.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.BINOM restituirà la funzione distribuzione cumulativa, ovvero la probabilità che ci siano al massimo number_s successi; se è FALSO, restituirà la funzione massa di probabilità, ovvero la probabilità che siano presenti number_s successi.' },
+            numberS: { name: 'num_successi', detail: 'Obbligatorio. Numero di successi in prove.' },
+            trials: { name: 'prove', detail: 'Obbligatorio. Numero di prove indipendenti.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.BINOM restituirà la funzione distribuzione cumulativa, ovvero la probabilità che ci siano al massimo number_s successi; se è FALSO, restituirà la funzione massa di probabilità, ovvero la probabilità che siano presenti number_s successi.' },
         },
     },
     CHIDIST: {
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui si desidera calcolare la distribuzione.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obbligatorio. Numero di gradi di libertà.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Obbligatorio. Numero di gradi di libertà.' },
         },
     },
     CHIINV: {
@@ -91,8 +91,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione del chi quadrato.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obbligatorio. Numero di gradi di libertà.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione del chi quadrato.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Obbligatorio. Numero di gradi di libertà.' },
         },
     },
     CHITEST: {
@@ -105,8 +105,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            actualRange: { name: 'actual_range', detail: 'Obbligatorio. Intervallo di dati che contiene le osservazioni da confrontare con i valori previsti.' },
-            expectedRange: { name: 'expected_range', detail: 'Obbligatorio. Intervallo di dati che contiene la proporzione del prodotto dei totali di riga e di colonna per il totale complessivo.' },
+            actualRange: { name: 'int_effettivo', detail: 'Obbligatorio. Intervallo di dati che contiene le osservazioni da confrontare con i valori previsti.' },
+            expectedRange: { name: 'int_previsto', detail: 'Obbligatorio. Intervallo di dati che contiene la proporzione del prodotto dei totali di riga e di colonna per il totale complessivo.' },
         },
     },
     CONFIDENCE: {
@@ -119,9 +119,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Livello di significatività utilizzato per calcolare il livello di confidenza. Il livello di probabilità è uguale a 100*(1 - alfa)% o, in altre parole, un valore alfa di 0,05 indica un livello di probabilità del 95%.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della popolazione per l\'intervallo di dati e si presuppone che sia nota.' },
-            size: { name: 'size', detail: 'Obbligatorio. Dimensione del campione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Livello di significatività utilizzato per calcolare il livello di confidenza. Il livello di probabilità è uguale a 100*(1 - alfa)% o, in altre parole, un valore alfa di 0,05 indica un livello di probabilità del 95%.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della popolazione per l\'intervallo di dati e si presuppone che sia nota.' },
+            size: { name: 'dimensioni', detail: 'Obbligatorio. Dimensione del campione.' },
         },
     },
     COVAR: {
@@ -134,8 +134,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Primo intervallo di celle costituito da interi.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Secondo intervallo di celle costituito da interi.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Primo intervallo di celle costituito da interi.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Secondo intervallo di celle costituito da interi.' },
         },
     },
     CRITBINOM: {
@@ -148,9 +148,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Obbligatorio. Numero delle prove di Bernoulli.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Valore di criterio.' },
+            trials: { name: 'prove', detail: 'Obbligatorio. Numero delle prove di Bernoulli.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di successo per ogni prova.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Valore di criterio.' },
         },
     },
     EXPONDIST: {
@@ -165,7 +165,7 @@ const locale: typeof enUS = {
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore della funzione.' },
             lambda: { name: 'lambda', detail: 'Obbligatorio. Valore del parametro.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che indica la forma della funzione esponenziale. Se cumulativo è VERO, DISTRIB.EXP restituirà la funzione distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che indica la forma della funzione esponenziale. Se cumulativo è VERO, DISTRIB.EXP restituirà la funzione distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     FDIST: {
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
+            degFreedom1: { name: 'grad_libertà1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
+            degFreedom2: { name: 'grad_libertà2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
         },
     },
     FINV: {
@@ -193,9 +193,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione cumulativa F.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione cumulativa F.' },
+            degFreedom1: { name: 'grad_libertà1', detail: 'Obbligatorio. Gradi di libertà al numeratore.' },
+            degFreedom2: { name: 'grad_libertà2', detail: 'Obbligatorio. Gradi di libertà al denominatore.' },
         },
     },
     FTEST: {
@@ -203,13 +203,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il risultato di un test F. Un test F restituisce la probabilità a due code che le varianze in matrice1 e matrice2 non siano significativamente diverse. Utilizzare questa funzione per determinare se due campioni hanno varianze diverse. Ad esempio, sulla base dei punteggi di un test effettuato in scuole pubbliche e private, è possibile verificare se la diversità dei punteggi del test di queste scuole si estende su più livelli.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/ftest-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Prima matrice o primo intervallo di dati.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di dati.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Prima matrice o primo intervallo di dati.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di dati.' },
         },
     },
     GAMMADIST: {
@@ -223,9 +223,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui si desidera calcolare la distribuzione.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro per la distribuzione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro per la distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro per la distribuzione. Se beta = 1, DISTRIB.GAMMA restituirà la distribuzione gamma standard.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.GAMMA restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.GAMMA restituirà la funzione di distribuzione cumulativa, se è FALSO restituirà la funzione densità di probabilità.' },
         },
     },
     GAMMAINV: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione gamma.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro per la distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione gamma.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro per la distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro per la distribuzione. Se beta = 1, INV.GAMMA restituirà la distribuzione gamma standard.' },
         },
     },
@@ -253,10 +253,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            sampleS: { name: 'sample_s', detail: 'Obbligatorio. Numero di successi nel campione.' },
-            numberSample: { name: 'number_sample', detail: 'Obbligatorio. Dimensione del campione.' },
-            populationS: { name: 'population_s', detail: 'Obbligatorio. Numero di successi nella popolazione.' },
-            numberPop: { name: 'number_pop', detail: 'Obbligatorio. Dimensione della popolazione.' },
+            sampleS: { name: 's_esempio', detail: 'Obbligatorio. Numero di successi nel campione.' },
+            numberSample: { name: 'num_esempio', detail: 'Obbligatorio. Dimensione del campione.' },
+            populationS: { name: 's_pop', detail: 'Obbligatorio. Numero di successi nella popolazione.' },
+            numberPop: { name: 'num_pop', detail: 'Obbligatorio. Dimensione della popolazione.' },
         },
     },
     LOGINV: {
@@ -269,9 +269,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione lognormale.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media di ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard di ln(x).' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione lognormale.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media di ln(x).' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard di ln(x).' },
         },
     },
     LOGNORMDIST: {
@@ -285,8 +285,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media di ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard di ln(x).' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media di ln(x).' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard di ln(x).' },
         },
     },
     MODE: {
@@ -299,8 +299,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico di cui si desidera calcolare la moda.' },
-            number2: { name: 'number2', detail: 'Opzionale. Argomenti numerici da 1 a 255 di cui si desidera calcolare la moda. È inoltre possibile utilizzare un\'unica matrice o un riferimento a una matrice anziché argomenti separati da punti e virgola.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico di cui si desidera calcolare la moda.' },
+            number2: { name: 'num2', detail: 'Opzionale. Argomenti numerici da 1 a 255 di cui si desidera calcolare la moda. È inoltre possibile utilizzare un\'unica matrice o un riferimento a una matrice anziché argomenti separati da punti e virgola.' },
         },
     },
     NEGBINOMDIST: {
@@ -313,9 +313,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberF: { name: 'number_f', detail: 'Obbligatorio. Numero degli insuccessi.' },
-            numberS: { name: 'number_s', detail: 'Obbligatorio. Numero di soglia per i successi.' },
-            probabilityS: { name: 'probability_s', detail: 'Obbligatorio. Probabilità di ottenere un successo.' },
+            numberF: { name: 'num_insuccessi', detail: 'Obbligatorio. Numero degli insuccessi.' },
+            numberS: { name: 'num_successi', detail: 'Obbligatorio. Numero di soglia per i successi.' },
+            probabilityS: { name: 'probabilità_s', detail: 'Obbligatorio. Probabilità di ottenere un successo.' },
         },
     },
     NORMDIST: {
@@ -329,9 +329,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore per il quale si desidera la distribuzione' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media aritmetica della distribuzione' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della distribuzione' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.NORM restituirà la funzione di distribuzione cumulativa; se cumulativo è FALSO, restituirà la funzione massa di probabilità.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media aritmetica della distribuzione' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della distribuzione' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma assunta dalla funzione. Se cumulativo è VERO, DISTRIB.NORM restituirà la funzione di distribuzione cumulativa; se cumulativo è FALSO, restituirà la funzione massa di probabilità.' },
         },
     },
     NORMINV: {
@@ -339,14 +339,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della distribuzione normale cumulativa per la media e la deviazione standard specificate.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/norminv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
-            standardDev: { name: 'standard_dev', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Media aritmetica della distribuzione.' },
+            standardDev: { name: 'dev_standard', detail: 'Obbligatorio. Deviazione standard della distribuzione.' },
         },
     },
     NORMSDIST: {
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la funzione di distribuzione normale standard cumulativa. La distribuzione ha una media uguale a 0 (zero) e una deviazione standard uguale a uno. Utilizzare questa funzione al posto di una tabella delle aree di una curva normale standard.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/normsdist-function',
             },
         ],
@@ -372,7 +372,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità corrispondente alla distribuzione normale.' },
         },
     },
     PERCENTILE: {
@@ -385,7 +385,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati che definisce la condizione relativa.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati che definisce la condizione relativa.' },
             k: { name: 'k', detail: 'Obbligatorio. Valore percentile nell\'intervallo da 0 a 1 compresi.' },
         },
     },
@@ -399,9 +399,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Intervallo di dati (o matrice predefinita) di valori numerici entro i quali viene determinato il rango percentuale.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Intervallo di dati (o matrice predefinita) di valori numerici entro i quali viene determinato il rango percentuale.' },
             x: { name: 'x', detail: 'Obbligatorio. Valore di cui si desidera conoscere il rango all\'interno della matrice.' },
-            significance: { name: 'significance', detail: 'Opzionale. Valore che identifica il numero di cifre significative per la percentuale restituita. Se questo argomento viene omesso, PERCENT.RANGO utilizzerà tre cifre (0,xxx).' },
+            significance: { name: 'cifre_signific', detail: 'Opzionale. Valore che identifica il numero di cifre significative per la percentuale restituita. Se questo argomento viene omesso, PERCENT.RANGO utilizzerà tre cifre (0,xxx).' },
         },
     },
     POISSON: {
@@ -415,8 +415,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Numero degli eventi.' },
-            mean: { name: 'mean', detail: 'Obbligatorio. Valore numerico previsto.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Valore logico che determina la forma della distribuzione di probabilità restituita. Se cumulativo è VERO, POISSON restituisce la probabilità cumulativa di Poisson che il numero di eventi casuali sia compreso tra zero e x inclusi; se è FALSO, restituirà la funzione massa di probabilità di Poisson che il numero di eventi che si verificano sarà esattamente x.' },
+            mean: { name: 'media', detail: 'Obbligatorio. Valore numerico previsto.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Valore logico che determina la forma della distribuzione di probabilità restituita. Se cumulativo è VERO, POISSON restituisce la probabilità cumulativa di Poisson che il numero di eventi casuali sia compreso tra zero e x inclusi; se è FALSO, restituirà la funzione massa di probabilità di Poisson che il numero di eventi che si verificano sarà esattamente x.' },
         },
     },
     QUARTILE: {
@@ -429,8 +429,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di celle di valori numerici per cui si desidera calcolare il valore quartile.' },
-            quart: { name: 'quart', detail: 'Obbligatorio. Valore da restituire.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di celle di valori numerici per cui si desidera calcolare il valore quartile.' },
+            quart: { name: 'quarto', detail: 'Obbligatorio. Valore da restituire.' },
         },
     },
     RANK: {
@@ -443,9 +443,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero di cui si desidera trovare il rango.' },
-            ref: { name: 'ref', detail: 'Obbligatorio. Riferimento a un elenco di numeri. I valori in rif che non sono di tipo numerico vengono ignorati.' },
-            order: { name: 'order', detail: 'Opzionale. Numero che specifica come classificare num. Se ordine è 0 o è omesso, num verrà ordinato come se rif fosse un elenco in ordine decrescente. Se ordine è un valore diverso da zero, num verrà ordinato come se rif fosse un elenco in ordine crescente.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero di cui si desidera trovare il rango.' },
+            ref: { name: 'rif', detail: 'Obbligatorio. Riferimento a un elenco di numeri. I valori in rif che non sono di tipo numerico vengono ignorati.' },
+            order: { name: 'ordine', detail: 'Opzionale. Numero che specifica come classificare num. Se ordine è 0 o è omesso, num verrà ordinato come se rif fosse un elenco in ordine decrescente. Se ordine è un valore diverso da zero, num verrà ordinato come se rif fosse un elenco in ordine crescente.' },
         },
     },
     STDEV: {
@@ -458,8 +458,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 1 a 255 argomenti numerici corrispondenti a un campione di popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 1 a 255 argomenti numerici corrispondenti a un campione di popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
         },
     },
     STDEVP: {
@@ -472,8 +472,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 1 a 255 argomenti numerici corrispondenti a una popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 1 a 255 argomenti numerici corrispondenti a una popolazione. Anziché argomenti separati da punti e virgola, è inoltre possibile utilizzare una singola matrice o un riferimento a una matrice.' },
         },
     },
     TDIST: {
@@ -487,8 +487,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore numerico in cui calcolare la distribuzione.' },
-            degFreedom: { name: 'degFreedom', detail: 'Obbligatorio. Intero che indica il numero di gradi di libertà.' },
-            tails: { name: 'tails', detail: 'Obbligatorio. Specifica il numero di code di distribuzione da restituire. Se Coda = 1, DISTRIB.T restituirà la distribuzione a una coda. Se Coda = 2, DISTRIB.T restituirà la distribuzione a due code.' },
+            degFreedom: { name: 'grad_libertà', detail: 'Obbligatorio. Intero che indica il numero di gradi di libertà.' },
+            tails: { name: 'coda', detail: 'Obbligatorio. Specifica il numero di code di distribuzione da restituire. Se Coda = 1, DISTRIB.T restituirà la distribuzione a una coda. Se Coda = 2, DISTRIB.T restituirà la distribuzione a due code.' },
         },
     },
     TINV: {
@@ -496,13 +496,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della distribuzione t di Student a due code.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/tinv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obbligatorio. Probabilità associata alla distribuzione t di Student a due code.' },
-            degFreedom: { name: 'degFreedom', detail: 'Obbligatorio. Numero di gradi di libertà con cui caratterizzare la distribuzione.' },
+            probability: { name: 'probabilità', detail: 'Obbligatorio. Probabilità associata alla distribuzione t di Student a due code.' },
+            degFreedom: { name: 'grado_libertà', detail: 'Obbligatorio. Numero di gradi di libertà con cui caratterizzare la distribuzione.' },
         },
     },
     TTEST: {
@@ -515,10 +515,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obbligatorio. Primo set di dati.' },
-            array2: { name: 'array2', detail: 'Obbligatorio. Secondo set di dati.' },
-            tails: { name: 'tails', detail: 'Obbligatorio. Specifica il numero di code di distribuzione. Se coda = 1, TEST.T utilizzerà la distribuzione a una coda. Se coda = 2, TEST.T utilizzerà la distribuzione a due code.' },
-            type: { name: 'type', detail: 'Obbligatorio. Tipo di test t da eseguire.' },
+            array1: { name: 'matrice1', detail: 'Obbligatorio. Primo set di dati.' },
+            array2: { name: 'matrice2', detail: 'Obbligatorio. Secondo set di dati.' },
+            tails: { name: 'coda', detail: 'Obbligatorio. Specifica il numero di code di distribuzione. Se coda = 1, TEST.T utilizzerà la distribuzione a una coda. Se coda = 2, TEST.T utilizzerà la distribuzione a due code.' },
+            type: { name: 'tipo', detail: 'Obbligatorio. Tipo di test t da eseguire.' },
         },
     },
     VAR: {
@@ -526,13 +526,13 @@ const locale: typeof enUS = {
         abstract: 'Stima la varianza sulla base di un campione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/var-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 2 a 255 argomenti numerici corrispondenti a un campione di popolazione.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a un campione di popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 2 a 255 argomenti numerici corrispondenti a un campione di popolazione.' },
         },
     },
     VARP: {
@@ -540,13 +540,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la varianza sulla base dell\'intera popolazione.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/varp-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
-            number2: { name: 'number2', detail: 'Opzionale. Da 1 a 255 argomenti numerici corrispondenti a una popolazione.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo argomento numerico corrispondente a una popolazione.' },
+            number2: { name: 'num2', detail: 'Opzionale. Da 1 a 255 argomenti numerici corrispondenti a una popolazione.' },
         },
     },
     WEIBULL: {
@@ -554,15 +554,15 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la distribuzione di Weibull. Utilizzare questa distribuzione nelle analisi di affidabilità, come il calcolo della durata media di un dispositivo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/weibull-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obbligatorio. Valore in cui calcolare la funzione.' },
-            alpha: { name: 'alpha', detail: 'Obbligatorio. Parametro per la distribuzione.' },
+            alpha: { name: 'alfa', detail: 'Obbligatorio. Parametro per la distribuzione.' },
             beta: { name: 'beta', detail: 'Obbligatorio. Parametro per la distribuzione.' },
-            cumulative: { name: 'cumulative', detail: 'Obbligatorio. Determina la forma assunta dalla funzione.' },
+            cumulative: { name: 'cumulativo', detail: 'Obbligatorio. Determina la forma assunta dalla funzione.' },
         },
     },
     ZTEST: {
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice o intervallo di dati in base al quale verificare x' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice o intervallo di dati in base al quale verificare x' },
             x: { name: 'x', detail: 'Obbligatorio. Valore da verificare.' },
             sigma: { name: 'sigma', detail: 'Opzionale. Deviazione standard della popolazione (nota). Se questo argomento viene omesso, verrà utilizzata la deviazione standard campione.' },
         },

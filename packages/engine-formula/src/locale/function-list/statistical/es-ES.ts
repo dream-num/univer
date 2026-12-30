@@ -337,8 +337,7 @@ const locale: typeof enUS = {
         },
     },
     COUNTA: {
-        description: `Cuenta las celdas que contienen cualquier tipo de información, incluyendo valores de error y texto vacío ("")
-        Si no necesita contar valores lógicos, texto o valores de error`,
+        description: 'Cuenta las celdas que contienen cualquier tipo de información, incluyendo valores de error y texto vacío (""). Si no necesita contar valores lógicos, texto o valores de error, use la función CONTAR.',
         abstract: 'Cuenta cuántos valores hay en la lista de argumentos',
         links: [
             {
@@ -349,11 +348,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: 'valor1',
-                detail: 'El primer número, referencia de celda o rango para el que desea el promedio.',
+                detail: 'El primer elemento, referencia de celda o rango del que desea contar los valores no vacíos.',
             },
             value2: {
                 name: 'valor2',
-                detail: 'Números adicionales, referencias de celda o rangos para los que desea el promedio, hasta un máximo de 255.',
+                detail: 'Elementos adicionales, referencias de celda o rangos de los que desea contar los valores no vacíos, hasta un máximo de 255.',
             },
         },
     },
@@ -932,7 +931,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: 'rango', detail: 'MARGINOFERROR(A1:C3, 0.99)' },
+            range: { name: 'rango', detail: 'El rango de valores usado para calcular el margen de error.' },
             confidence: { name: 'confianza', detail: 'El nivel de confianza deseado entre (0, 1).' },
         },
     },

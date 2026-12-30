@@ -29,7 +29,7 @@ const locale: typeof enUS = {
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la valeur comprise entre A et B à laquelle la fonction doit être calculée.' },
             alpha: { name: 'alpha', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
-            beta: { name: 'beta', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
+            beta: { name: 'bêta', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
             A: { name: 'A', detail: 'Représente une limite inférieure de l’intervalle des x.' },
             B: { name: 'B', detail: 'Facultatif. Représente une limite supérieure de l’intervalle des x.' },
         },
@@ -44,9 +44,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente la probabilité associée à la distribution bêta.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente la probabilité associée à la distribution bêta.' },
             alpha: { name: 'alpha', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
-            beta: { name: 'beta', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
+            beta: { name: 'bêta', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
             A: { name: 'A', detail: 'Représente une limite inférieure de l’intervalle des x.' },
             B: { name: 'B', detail: 'Facultatif. Représente une limite supérieure de l’intervalle des x.' },
         },
@@ -61,9 +61,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberS: { name: 'number_s', detail: 'Obligatoire. Représente le nombre d’essais réussis.' },
-            trials: { name: 'trials', detail: 'Obligatoire. Représente le nombre d’essais indépendants.' },
-            probabilityS: { name: 'probability_s', detail: 'Obligatoire. Représente la probabilité de succès de chaque essai.' },
+            numberS: { name: 'nombre_succès', detail: 'Obligatoire. Représente le nombre d’essais réussis.' },
+            trials: { name: 'tirages', detail: 'Obligatoire. Représente le nombre d’essais indépendants.' },
+            probabilityS: { name: 'probabilité_succès', detail: 'Obligatoire. Représente la probabilité de succès de chaque essai.' },
             cumulative: { name: 'cumulative', detail: 'Obligatoire. Représente une valeur logique qui détermine le mode de calcul de la fonction. Si l’argument cumulative a la valeur VRAI, alors LOI.BINOMIALE renvoie la fonction de distribution cumulée qui représente la probabilité qu’il y ait au plus nombre_s succès ; si l’argument cumulative a la valeur FAUX, LOI.BINOMIALE renvoie la fonction de probabilité de masse qui représente la probabilité qu’il y ait nombre_s succès.' },
         },
     },
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la valeur à laquelle vous voulez évaluer la distribution.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obligatoire. Représente le nombre de degrés de liberté.' },
+            degFreedom: { name: 'degrés_liberté', detail: 'Obligatoire. Représente le nombre de degrés de liberté.' },
         },
     },
     CHIINV: {
@@ -91,8 +91,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente une probabilité associée à la distribution khi-deux.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obligatoire. Représente le nombre de degrés de liberté.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente une probabilité associée à la distribution khi-deux.' },
+            degFreedom: { name: 'degrés_liberté', detail: 'Obligatoire. Représente le nombre de degrés de liberté.' },
         },
     },
     CHITEST: {
@@ -105,8 +105,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            actualRange: { name: 'actual_range', detail: 'Obligatoire. Représente la plage de données contenant les observations à comparer aux valeurs prévues.' },
-            expectedRange: { name: 'expected_range', detail: 'Obligatoire. Représente la plage de données contenant le rapport du produit des totaux de ligne et de colonne avec le total général.' },
+            actualRange: { name: 'plage_réelle', detail: 'Obligatoire. Représente la plage de données contenant les observations à comparer aux valeurs prévues.' },
+            expectedRange: { name: 'plage_attendue', detail: 'Obligatoire. Représente la plage de données contenant le rapport du produit des totaux de ligne et de colonne avec le total général.' },
         },
     },
     CONFIDENCE: {
@@ -120,8 +120,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             alpha: { name: 'alpha', detail: 'Obligatoire. Niveau de précision utilisé pour calculer le niveau de confiance. Le niveau de confiance est égal à 100*(1 - alpha) %, ou en d’autres termes, un alpha de 0,05 indique un niveau de confiance de 95 %.' },
-            standardDev: { name: 'standard_dev', detail: 'Obligatoire. Représente l’écart-type de population pour la plage de données ; cet argument est supposé être connu.' },
-            size: { name: 'size', detail: 'Obligatoire. Représente la taille de l’échantillon.' },
+            standardDev: { name: 'écart_type', detail: 'Obligatoire. Représente l’écart-type de population pour la plage de données ; cet argument est supposé être connu.' },
+            size: { name: 'taille', detail: 'Obligatoire. Représente la taille de l’échantillon.' },
         },
     },
     COVAR: {
@@ -134,8 +134,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obligatoire. Représente la première plage de cellules de nombres entiers.' },
-            array2: { name: 'array2', detail: 'Obligatoire. Représente la seconde plage de cellules de nombres entiers.' },
+            array1: { name: 'matrice1', detail: 'Obligatoire. Représente la première plage de cellules de nombres entiers.' },
+            array2: { name: 'matrice2', detail: 'Obligatoire. Représente la seconde plage de cellules de nombres entiers.' },
         },
     },
     CRITBINOM: {
@@ -148,8 +148,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Obligatoire. Représente le nombre d’essais de Bernoulli.' },
-            probabilityS: { name: 'probability_s', detail: 'Obligatoire. Représente la probabilité de succès de chaque essai.' },
+            trials: { name: 'tirages', detail: 'Obligatoire. Représente le nombre d’essais de Bernoulli.' },
+            probabilityS: { name: 'probabilité_succès', detail: 'Obligatoire. Représente la probabilité de succès de chaque essai.' },
             alpha: { name: 'alpha', detail: 'Obligatoire. Représente la valeur de critère.' },
         },
     },
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la variable avec laquelle la fonction doit être calculée.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obligatoire. Représente le numérateur des degrés de liberté.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obligatoire. Représente le dénominateur des degrés de liberté.' },
+            degFreedom1: { name: 'degrés_liberté1', detail: 'Obligatoire. Représente le numérateur des degrés de liberté.' },
+            degFreedom2: { name: 'degrés_liberté2', detail: 'Obligatoire. Représente le dénominateur des degrés de liberté.' },
         },
     },
     FINV: {
@@ -193,9 +193,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente une probabilité associée à la distribution cumulée F.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obligatoire. Représente le numérateur des degrés de liberté.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obligatoire. Représente le dénominateur des degrés de liberté.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente une probabilité associée à la distribution cumulée F.' },
+            degFreedom1: { name: 'degrés_liberté1', detail: 'Obligatoire. Représente le numérateur des degrés de liberté.' },
+            degFreedom2: { name: 'degrés_liberté2', detail: 'Obligatoire. Représente le dénominateur des degrés de liberté.' },
         },
     },
     FTEST: {
@@ -208,8 +208,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obligatoire. Représente la première matrice ou plage de données.' },
-            array2: { name: 'array2', detail: 'Obligatoire. Représente la seconde matrice ou plage de données.' },
+            array1: { name: 'matrice1', detail: 'Obligatoire. Représente la première matrice ou plage de données.' },
+            array2: { name: 'matrice2', detail: 'Obligatoire. Représente la seconde matrice ou plage de données.' },
         },
     },
     GAMMADIST: {
@@ -224,7 +224,7 @@ const locale: typeof enUS = {
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la valeur à laquelle vous voulez évaluer la distribution.' },
             alpha: { name: 'alpha', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
-            beta: { name: 'beta', detail: 'Obligatoire. Représente un paramètre de la distribution. Si bêta = 1, LOI.GAMMA renvoie la loi Gamma standard.' },
+            beta: { name: 'bêta', detail: 'Obligatoire. Représente un paramètre de la distribution. Si bêta = 1, LOI.GAMMA renvoie la loi Gamma standard.' },
             cumulative: { name: 'cumulative', detail: 'Obligatoire. Représente une valeur logique déterminant le mode de calcul de la fonction : cumulatif ou non. Si l’argument cumulative est VRAI, la fonction LOI.GAMMA renvoie la fonction de distribution cumulée ; si l’argument cumulative est FAUX, la fonction renvoie la fonction de densité de probabilité.' },
         },
     },
@@ -238,9 +238,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente la probabilité associée à la loi Gamma.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente la probabilité associée à la loi Gamma.' },
             alpha: { name: 'alpha', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
-            beta: { name: 'beta', detail: 'Obligatoire. Représente un paramètre de la distribution. Si bêta = 1, LOI.GAMMA.INVERSE renvoie la loi Gamma standard.' },
+            beta: { name: 'bêta', detail: 'Obligatoire. Représente un paramètre de la distribution. Si bêta = 1, LOI.GAMMA.INVERSE renvoie la loi Gamma standard.' },
         },
     },
     HYPGEOMDIST: {
@@ -253,10 +253,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            sampleS: { name: 'sample_s', detail: 'Obligatoire. Représente le nombre de succès de l’échantillon.' },
-            numberSample: { name: 'number_sample', detail: 'Obligatoire. Représente la taille de l’échantillon.' },
-            populationS: { name: 'population_s', detail: 'Obligatoire. Représente le nombre de succès de la population.' },
-            numberPop: { name: 'number_pop', detail: 'Obligatoire. Représente la taille de la population.' },
+            sampleS: { name: 'succès_échantillon', detail: 'Obligatoire. Représente le nombre de succès de l’échantillon.' },
+            numberSample: { name: 'nombre_échantillon', detail: 'Obligatoire. Représente la taille de l’échantillon.' },
+            populationS: { name: 'succès_population', detail: 'Obligatoire. Représente le nombre de succès de la population.' },
+            numberPop: { name: 'nombre_population', detail: 'Obligatoire. Représente la taille de la population.' },
         },
     },
     LOGINV: {
@@ -269,9 +269,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente une probabilité associée à la distribution lognormale.' },
-            mean: { name: 'mean', detail: 'Obligatoire. Représente l’espérance mathématique de ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Obligatoire. Représente l’écart type de ln(x).' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente une probabilité associée à la distribution lognormale.' },
+            mean: { name: 'espérance', detail: 'Obligatoire. Représente l’espérance mathématique de ln(x).' },
+            standardDev: { name: 'écart_type', detail: 'Obligatoire. Représente l’écart type de ln(x).' },
         },
     },
     LOGNORMDIST: {
@@ -285,8 +285,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la variable avec laquelle la fonction doit être calculée.' },
-            mean: { name: 'mean', detail: 'Obligatoire. Représente l’espérance mathématique de ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Obligatoire. Représente l’écart type de ln(x).' },
+            mean: { name: 'espérance', detail: 'Obligatoire. Représente l’espérance mathématique de ln(x).' },
+            standardDev: { name: 'écart_type', detail: 'Obligatoire. Représente l’écart type de ln(x).' },
         },
     },
     MODE: {
@@ -299,8 +299,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obligatoire. Représente le premier argument numérique pour lequel vous souhaitez calculer le mode.' },
-            number2: { name: 'number2', detail: 'Optionnel. Représente les arguments numériques 2 à 255 dont vous souhaitez déterminer le mode. Vous pouvez également utiliser une matrice unique ou une référence à une matrice, au lieu d’arguments séparés par des points-virgules.' },
+            number1: { name: 'nombre1', detail: 'Obligatoire. Représente le premier argument numérique pour lequel vous souhaitez calculer le mode.' },
+            number2: { name: 'nombre2', detail: 'Optionnel. Représente les arguments numériques 2 à 255 dont vous souhaitez déterminer le mode. Vous pouvez également utiliser une matrice unique ou une référence à une matrice, au lieu d’arguments séparés par des points-virgules.' },
         },
     },
     NEGBINOMDIST: {
@@ -313,9 +313,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberF: { name: 'number_f', detail: 'Obligatoire. Représente le nombre d’échecs.' },
-            numberS: { name: 'number_s', detail: 'Obligatoire. Représente le nombre de succès à obtenir.' },
-            probabilityS: { name: 'probability_s', detail: 'Obligatoire. Représente la probabilité d’obtenir un succès.' },
+            numberF: { name: 'nombre_échecs', detail: 'Obligatoire. Représente le nombre d’échecs.' },
+            numberS: { name: 'nombre_succès', detail: 'Obligatoire. Représente le nombre de succès à obtenir.' },
+            probabilityS: { name: 'probabilité_succès', detail: 'Obligatoire. Représente la probabilité d’obtenir un succès.' },
         },
     },
     NORMDIST: {
@@ -329,8 +329,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Valeur pour laquelle vous souhaitez la distribution' },
-            mean: { name: 'mean', detail: 'Obligatoire. Moyenne arithmétique de la distribution' },
-            standardDev: { name: 'standard_dev', detail: 'Obligatoire. Écart type de la distribution' },
+            mean: { name: 'espérance', detail: 'Obligatoire. Moyenne arithmétique de la distribution' },
+            standardDev: { name: 'écart_type', detail: 'Obligatoire. Écart type de la distribution' },
             cumulative: { name: 'cumulative', detail: 'Obligatoire. Représente une valeur logique déterminant le mode de calcul de la fonction : cumulatif ou non. Si cumulative a la valeur TRUE, NORMDIST retourne la fonction de distribution cumulative ; si cumulative a la valeur FALSE, elle retourne la fonction de probabilité de masse.' },
         },
     },
@@ -344,9 +344,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente une probabilité correspondant à la distribution normale.' },
-            mean: { name: 'mean', detail: 'Obligatoire. Représente la moyenne arithmétique de la distribution.' },
-            standardDev: { name: 'standard_dev', detail: 'Obligatoire. Représente l’écart type de la distribution.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente une probabilité correspondant à la distribution normale.' },
+            mean: { name: 'espérance', detail: 'Obligatoire. Représente la moyenne arithmétique de la distribution.' },
+            standardDev: { name: 'écart_type', detail: 'Obligatoire. Représente l’écart type de la distribution.' },
         },
     },
     NORMSDIST: {
@@ -372,7 +372,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente une probabilité correspondant à la distribution normale.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente une probabilité correspondant à la distribution normale.' },
         },
     },
     PERCENTILE: {
@@ -385,7 +385,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obligatoire. Représente la matrice ou la plage de données définissant l’étendue relative.' },
+            array: { name: 'tableau', detail: 'Obligatoire. Représente la matrice ou la plage de données définissant l’étendue relative.' },
             k: { name: 'k', detail: 'Obligatoire. Représente le centile ; celui-ci doit être compris entre 0 et 1 inclus.' },
         },
     },
@@ -399,9 +399,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obligatoire. Plage de données (ou tableau prédéfini) de valeurs numériques dans laquelle le rang en pourcentage est déterminé.' },
+            array: { name: 'matrice', detail: 'Obligatoire. Plage de données (ou tableau prédéfini) de valeurs numériques dans laquelle le rang en pourcentage est déterminé.' },
             x: { name: 'x', detail: 'Obligatoire. Valeur pour laquelle vous souhaitez connaître le rang dans le tableau.' },
-            significance: { name: 'significance', detail: 'Optionnel. Représente une valeur indiquant le nombre de décimales du pourcentage renvoyé. Si cet argument est omis, la fonction RANG.POURCENTAGE conserve trois décimales (0,xxx).' },
+            significance: { name: 'précision', detail: 'Optionnel. Représente une valeur indiquant le nombre de décimales du pourcentage renvoyé. Si cet argument est omis, la fonction RANG.POURCENTAGE conserve trois décimales (0,xxx).' },
         },
     },
     POISSON: {
@@ -415,7 +415,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente le nombre d’événements.' },
-            mean: { name: 'mean', detail: 'Obligatoire. Représente la valeur numérique attendue.' },
+            mean: { name: 'espérance', detail: 'Obligatoire. Représente la valeur numérique attendue.' },
             cumulative: { name: 'cumulative', detail: 'Obligatoire. Valeur logique qui détermine la forme de la distribution de probabilité retournée. Si cumulative a la valeur TRUE, POISSON renvoie la probabilité poisson cumulée que le nombre d’événements aléatoires se produisant soit compris entre zéro et x inclus ; si la valeur est FALSE, elle renvoie la fonction de masse de probabilité de Poisson qui indique que le nombre d’événements qui se produisent sera exactement x.' },
         },
     },
@@ -429,7 +429,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obligatoire. Représente la matrice ou la plage de cellules de valeurs numériques pour laquelle vous recherchez la valeur du quartile.' },
+            array: { name: 'tableau', detail: 'Obligatoire. Représente la matrice ou la plage de cellules de valeurs numériques pour laquelle vous recherchez la valeur du quartile.' },
             quart: { name: 'quart', detail: 'Obligatoire. Indique quelle valeur renvoyer.' },
         },
     },
@@ -443,9 +443,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire. Représente le nombre dont vous voulez connaître le rang.' },
-            ref: { name: 'ref', detail: 'Obligatoire. Référence à une liste de nombres. Les valeurs non numériques dans référence sont ignorées.' },
-            order: { name: 'order', detail: 'Optionnel. Représente un numéro qui spécifie comment déterminer le rang de l’argument nombre. Si l’argument ordre a la valeur 0 (zéro) ou si cet argument est omis, Microsoft Excel calcule le rang d’un nombre comme si la liste définie par l’argument référence était triée par ordre décroissant. Si la valeur de l’argument ordre est différente de zéro, Microsoft Excel calcule le rang d’un nombre comme si la liste définie par l’argument référence était triée par ordre croissant.' },
+            number: { name: 'nombre', detail: 'Obligatoire. Représente le nombre dont vous voulez connaître le rang.' },
+            ref: { name: 'référence', detail: 'Obligatoire. Référence à une liste de nombres. Les valeurs non numériques dans référence sont ignorées.' },
+            order: { name: 'ordre', detail: 'Optionnel. Représente un numéro qui spécifie comment déterminer le rang de l’argument nombre. Si l’argument ordre a la valeur 0 (zéro) ou si cet argument est omis, Microsoft Excel calcule le rang d’un nombre comme si la liste définie par l’argument référence était triée par ordre décroissant. Si la valeur de l’argument ordre est différente de zéro, Microsoft Excel calcule le rang d’un nombre comme si la liste définie par l’argument référence était triée par ordre croissant.' },
         },
     },
     STDEV: {
@@ -458,8 +458,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obligatoire. Premier argument numérique correspondant à un échantillon de population.' },
-            number2: { name: 'number2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à un échantillon de population. Vous pouvez aussi utiliser une matrice ou une référence à une matrice plutôt que des arguments séparés par des points-virgules.' },
+            number1: { name: 'nombre1', detail: 'Obligatoire. Premier argument numérique correspondant à un échantillon de population.' },
+            number2: { name: 'nombre2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à un échantillon de population. Vous pouvez aussi utiliser une matrice ou une référence à une matrice plutôt que des arguments séparés par des points-virgules.' },
         },
     },
     STDEVP: {
@@ -472,8 +472,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obligatoire. Premier argument numérique correspondant à une population.' },
-            number2: { name: 'number2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à une population entière. Vous pouvez aussi utiliser une matrice ou une référence à une matrice plutôt que des arguments séparés par des points-virgules.' },
+            number1: { name: 'nombre1', detail: 'Obligatoire. Premier argument numérique correspondant à une population.' },
+            number2: { name: 'nombre2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à une population entière. Vous pouvez aussi utiliser une matrice ou une référence à une matrice plutôt que des arguments séparés par des points-virgules.' },
         },
     },
     TDIST: {
@@ -487,7 +487,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la valeur numérique à laquelle la distribution doit être évaluée.' },
-            degFreedom: { name: 'degFreedom', detail: 'Obligatoire. Représente un nombre entier indiquant le nombre de degrés de liberté.' },
+            degFreedom: { name: 'degrés_liberté', detail: 'Obligatoire. Représente un nombre entier indiquant le nombre de degrés de liberté.' },
             tails: { name: 'tails', detail: 'Obligatoire. Indique le type de distribution à renvoyer : unilatérale ou bilatérale. Si l’argument uni/bilatéral = 1, la fonction LOI.STUDENT renvoie la distribution unilatérale. Si l’argument uni/bilatéral = 2, la fonction LOI.STUDENT renvoie la distribution bilatérale.' },
         },
     },
@@ -501,8 +501,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obligatoire. Représente la probabilité associée à la loi bilatérale T de Student.' },
-            degFreedom: { name: 'degFreedom', detail: 'Obligatoire. Représente le nombre de degrés de liberté utilisés pour caractériser la distribution.' },
+            probability: { name: 'probabilité', detail: 'Obligatoire. Représente la probabilité associée à la loi bilatérale T de Student.' },
+            degFreedom: { name: 'degrés_liberté', detail: 'Obligatoire. Représente le nombre de degrés de liberté utilisés pour caractériser la distribution.' },
         },
     },
     TTEST: {
@@ -515,8 +515,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obligatoire. Représente la première série de données.' },
-            array2: { name: 'array2', detail: 'Obligatoire. Représente la seconde série de données.' },
+            array1: { name: 'matrice1', detail: 'Obligatoire. Représente la première série de données.' },
+            array2: { name: 'matrice2', detail: 'Obligatoire. Représente la seconde série de données.' },
             tails: { name: 'tails', detail: 'Obligatoire. Indique le type de distribution à renvoyer : unilatérale ou bilatérale. Si l’argument uni/bilatéral = 1, la fonction TEST.STUDENT utilise la distribution unilatérale. Si l’argument uni/bilatéral = 2, la fonction TEST.STUDENT utilise la distribution bilatérale.' },
             type: { name: 'type', detail: 'Obligatoire. Représente le type de test T à effectuer.' },
         },
@@ -531,8 +531,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obligatoire. Premier argument numérique correspondant à un échantillon de population.' },
-            number2: { name: 'number2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à un échantillon de population.' },
+            number1: { name: 'nombre1', detail: 'Obligatoire. Premier argument numérique correspondant à un échantillon de population.' },
+            number2: { name: 'nombre2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à un échantillon de population.' },
         },
     },
     VARP: {
@@ -545,8 +545,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obligatoire. Premier argument numérique correspondant à une population.' },
-            number2: { name: 'number2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à une population entière.' },
+            number1: { name: 'nombre1', detail: 'Obligatoire. Premier argument numérique correspondant à une population.' },
+            number2: { name: 'nombre2', detail: 'Optionnel. Arguments numériques 2 à 255 correspondant à une population entière.' },
         },
     },
     WEIBULL: {
@@ -561,7 +561,7 @@ const locale: typeof enUS = {
         functionParameter: {
             x: { name: 'x', detail: 'Obligatoire. Représente la variable avec laquelle la fonction doit être calculée.' },
             alpha: { name: 'alpha', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
-            beta: { name: 'beta', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
+            beta: { name: 'bêta', detail: 'Obligatoire. Représente un paramètre de la distribution.' },
             cumulative: { name: 'cumulative', detail: 'Obligatoire. Détermine la forme de la fonction.' },
         },
     },
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obligatoire. Représente la matrice ou la plage de données par rapport à laquelle tester x.' },
+            array: { name: 'tableau', detail: 'Obligatoire. Représente la matrice ou la plage de données par rapport à laquelle tester x.' },
             x: { name: 'x', detail: 'Obligatoire. Représente la valeur à tester.' },
             sigma: { name: 'sigma', detail: 'Optionnel. Représente l’écart type (connu) de la population. Si l’argument est omis, la valeur de l’argument par défaut est l’écart type de l’échantillon.' },
         },

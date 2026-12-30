@@ -22,12 +22,12 @@ const locale: typeof enUS = {
         abstract: 'Restringe un resultado de matriz a un tamaño especificado.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/3267036?hl=es',
             },
         ],
         functionParameter: {
-            inputRange: { name: 'rango_entrada', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)' },
+            inputRange: { name: 'rango_entrada', detail: 'El rango que se va a restringir.' },
             numRows: { name: 'num_filas', detail: 'El número de filas que debe contener el resultado.' },
             numCols: { name: 'num_columnas', detail: 'El número de columnas que debe contener el resultado' },
         },
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: 'Combina todos los valores de uno o varios intervalos en una sola columna.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/10307761?hl=es',
             },
         ],

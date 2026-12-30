@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si tots els seus arguments són CERT',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/and-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Aplica una funció LAMBDA a cada columna i retorna una matriu dels resultats',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/bycol-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'Aplica una funció LAMBDA a cada fila i retorna una matriu dels resultats',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/byrow-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor lògic FALS.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/false-function',
             },
         ],
@@ -75,7 +75,7 @@ const locale: typeof enUS = {
         abstract: 'Especifica una prova lògica que cal realitzar',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/if-function',
             },
         ],
@@ -96,7 +96,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un valor que especifiqueu si una fórmula avalua un error; en cas contrari, retorna el resultat de la fórmula',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/iferror-function',
             },
         ],
@@ -110,7 +110,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor que especifiqueu si l\'expressió es resol a #N/A, altrament retorna el resultat de l\'expressió',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ifna-function',
             },
         ],
@@ -124,7 +124,7 @@ const locale: typeof enUS = {
         abstract: 'Comprova si es compleixen una o més condicions i retorna un valor que correspon a la primera condició CERT.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ifs-function',
             },
         ],
@@ -140,7 +140,7 @@ const locale: typeof enUS = {
         abstract: 'Creeu funcions personalitzades i reutilitzables i crideu-les per un nom amigable',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/lambda-function',
             },
         ],
@@ -160,7 +160,7 @@ const locale: typeof enUS = {
         abstract: 'Assigna noms als resultats dels càlculs',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/let-function',
             },
         ],
@@ -177,7 +177,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una matriu calculada d\'una mida de fila i columna especificada, aplicant una LAMBDA',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/makearray-function',
             },
         ],
@@ -195,7 +195,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una matriu formada mapejant cada valor de la(les) matriu(s) a un nou valor aplicant una LAMBDA per crear un nou valor.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/map-function',
             },
         ],
@@ -210,7 +210,7 @@ const locale: typeof enUS = {
         abstract: 'Inverteix la lògica del seu argument.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/not-function',
             },
         ],
@@ -223,7 +223,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si algun argument és CERT',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/or-function',
             },
         ],
@@ -237,7 +237,7 @@ const locale: typeof enUS = {
         abstract: 'Redueix una matriu a un valor acumulat aplicant una LAMBDA a cada valor i retornant el valor total a l\'acumulador.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/reduce-function',
             },
         ],
@@ -252,7 +252,7 @@ const locale: typeof enUS = {
         abstract: 'Escaneja una matriu aplicant una LAMBDA a cada valor i retorna una matriu que té cada valor intermedi.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/scan-function',
             },
         ],
@@ -267,7 +267,7 @@ const locale: typeof enUS = {
         abstract: 'Avalua una expressió enfront d\'una llista de valors i retorna el resultat corresponent al primer valor coincident. Si no hi ha cap coincidència, es pot retornar un valor per defecte opcional.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/switch-function',
             },
         ],
@@ -284,7 +284,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor lògic CERT.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/true-function',
             },
         ],
@@ -295,7 +295,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna CERT si un nombre senar d\'arguments són CERT',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/xor-function',
             },
         ],

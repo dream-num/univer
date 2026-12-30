@@ -19,10 +19,12 @@ import {
     isReferenceString,
     REFERENCE_TABLE_ALL_COLUMN_REGEX,
     REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX,
-    REFERENCE_TABLE_SINGLE_COLUMN_REGEX,
     REFERENCE_TABLE_TITLE_ONLY_ANY_HASH_REGEX,
     regexTestColumn,
     regexTestMultipleRange,
+    regexTestReferenceTableAllColumn,
+    regexTestReferenceTableMultipleColumn,
+    regexTestReferenceTableSingleColumn,
     regexTestRow,
     regexTestSingeRange,
 } from '../regex';
@@ -61,33 +63,58 @@ describe('Test ref regex', () => {
     });
 
     it('Table single range', () => {
-        expect(new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX).test('Table1[[#Title],[#Data],[Column1]]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('Table1[[#Title],[#Data],[Column1]]')).toBe(true);
     });
 
     it('allows a hash only at the end of a table column name', () => {
-        const regex = new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX);
+        expect(regexTestReferenceTableSingleColumn('Table1[Column#]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('Table1[Column#Name]')).toBe(false);
+    });
 
-        expect(regex.test('Table1[Column#]')).toBe(true);
-        expect(regex.test('Table1[Column#Name]')).toBe(false);
+    it('preserves column boundaries and trailing hashes across table sections', () => {
+        expect(regexTestReferenceTableSingleColumn('Orders[Item#][[ #Data],[Net]]')).toBe(false);
+        expect(regexTestReferenceTableSingleColumn('Orders[Item#][[#Data],[Net#]][Tax]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('Orders[[#Data],[Net#Price]][Tax]')).toBe(false);
+        expect(regexTestReferenceTableSingleColumn('Orders[[#Data]\r\n,\t[Net]]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('Orders[[#Da\nta],[Net]]')).toBe(false);
+        expect(regexTestReferenceTableSingleColumn('Orders[[#Headers],\n[#Data],[Net]]')).toBe(false);
+        expect(regexTestReferenceTableSingleColumn('Orders[[#Headers], [#Data],\n[Net]]')).toBe(true);
+    });
+
+    it('distinguishes a quoted workbook from a table whose name starts with an apostrophe', () => {
+        expect(regexTestReferenceTableSingleColumn("'Q1 [East]'!Orders[[#Headers],[#Data],[Tax]]")).toBe(true);
+        expect(regexTestReferenceTableSingleColumn("'Orders[Tax]")).toBe(true);
+    });
+
+    it('matches long column labels containing brackets', () => {
+        const label = 'Revenue [USD] '.repeat(512);
+        expect(regexTestReferenceTableSingleColumn(`Orders[${label}]`)).toBe(true);
+        expect(regexTestReferenceTableSingleColumn(`Orders[[#Title],[#Data],[${label}]]`)).toBe(true);
     });
 
     it('Table multiple range', () => {
-        expect(new RegExp(REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX).test('Table1[[#Title],[#Data],[Column1]:[Column10]]')).toBe(true);
+        expect(regexTestReferenceTableMultipleColumn('Table1[[#Title],[#Data],[Column1]:[Column10]]')).toBe(true);
+        expect(regexTestReferenceTableMultipleColumn('Table1[#Data]')).toBe(false);
     });
 
     it('distinguishes A1 workbook qualifiers from Table qualifiers', () => {
         expect(regexTestSingeRange('[Book]Sheet1!A1')).toBe(true);
         expect(regexTestSingeRange('[1]Sheet1!A1')).toBe(true);
-        expect(new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX).test('[Book]Sheet1!A1')).toBe(false);
-        expect(new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX).test('[1]!SalesTable[Amount]')).toBe(true);
-        expect(new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX).test('Sales.xlsx!SalesTable[Amount]')).toBe(true);
+        expect(regexTestReferenceTableAllColumn('[1]!SalesTable')).toBe(true);
+        expect(regexTestReferenceTableAllColumn('[1]!SalesTable[Amount]')).toBe(false);
+        expect(regexTestReferenceTableSingleColumn('[Book]Sheet1!A1')).toBe(false);
+        expect(regexTestReferenceTableSingleColumn('[1]!SalesTable[Amount]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('Sales.xlsx!SalesTable[Amount]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('[unit]销售表[金额]')).toBe(true);
+    });
+
+    it('preserves the legacy matcher result for combined workbook and unit qualifiers', () => {
+        expect(regexTestReferenceTableSingleColumn('[1]![unit]SalesTable[Amount]')).toBe(true);
     });
 
     it('accepts escaped Univer display names as Table qualifiers', () => {
-        const regex = new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX);
-
-        expect(regex.test('[Urban Nomad retail operations hub | Official showcase]!Inventory[Safety stock]')).toBe(true);
-        expect(regex.test('[Base name with ]] bracket]!Inventory[Safety stock]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('[Urban Nomad retail operations hub | Official showcase]!Inventory[Safety stock]')).toBe(true);
+        expect(regexTestReferenceTableSingleColumn('[Base name with ]] bracket]!Inventory[Safety stock]')).toBe(true);
     });
 
     it('isReferenceString', () => {
@@ -135,124 +162,100 @@ describe('Test ref regex', () => {
     });
 
     // Structured Reference extra tests (comments in English)
-    // Assumes REFERENCE_TABLE_SINGLE_COLUMN_REGEX / REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX are already imported.
     describe('Structured Reference – Single Column (positive)', () => {
-        const RE_SINGLE = new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX);
-
         it('matches basic single column', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[Column1]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[Column1]')).toBe(true);
         });
 
         it('matches double-bracket single column', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[Column1]]')).toBe(true);
         });
 
         it('matches with #Headers tag', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Headers],[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Headers],[Column1]]')).toBe(true);
         });
 
         it('matches with #Data tag', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Data],[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Data],[Column1]]')).toBe(true);
         });
 
         it('matches with #All tag', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#All],[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#All],[Column1]]')).toBe(true);
         });
 
         it('matches with #Totals tag', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Totals],[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Totals],[Column1]]')).toBe(true);
         });
 
         it('matches with #This Row tag', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#This Row],[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#This Row],[Column1]]')).toBe(true);
         });
 
         it('matches with #Title tag (allowed in your grammar)', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Title],[Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Title],[Column1]]')).toBe(true);
         });
 
         it('matches tag order swapped (column before tag)', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[Column1],[#Data]]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[[Column1],[#Data]]')).toBe(false);
         });
 
         it('matches spaces around tokens', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[  Column1  ]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[  Column1  ]]')).toBe(true);
         });
 
         it('matches spaces and comma spacing', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Data] , [Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Data] , [Column1]]')).toBe(true);
         });
 
         it('matches mixed spacing inside brackets', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[ #All ],[ Column1 ]]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[[ #All ],[ Column1 ]]')).toBe(false);
         });
 
         it('matches unicode/space column name', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[客户 名称]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[客户 名称]]')).toBe(true);
         });
 
         it('matches special char column name', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[Order-ID]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[Order-ID]]')).toBe(true);
         });
 
         it('matches line-break column name', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[CASH\r\nOUT]')).toBe(true);
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Totals],[CASH\r\nOUT]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[CASH\r\nOUT]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Totals],[CASH\r\nOUT]]')).toBe(true);
         });
 
         it('matches pure unicode column name', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[中文列名]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[中文列名]]')).toBe(true);
         });
 
         it('matches empty bracket', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[]')).toBe(true);
         });
     });
 
     describe('Structured Reference – Single Column (negative)', () => {
-        const RE_SINGLE = new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX);
+        it('rejects an unfinished column name', () => {
+            expect(regexTestReferenceTableSingleColumn('Orders[Revenue')).toBe(false);
+        });
 
         it('does not match #All only', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[#All]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[#All]')).toBe(false);
         });
 
         it('does not match #Headers only', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[#Headers]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[#Headers]')).toBe(false);
         });
 
         it('does not match #Data only', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[#Data]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[#Data]')).toBe(false);
         });
 
         it('does not match #Totals only', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[#Totals]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[#Totals]')).toBe(false);
         });
 
         it('does not match table name only', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1')).toBe(false);
         });
     });
 
@@ -379,23 +382,19 @@ describe('Test ref regex', () => {
     });
 
     describe('Structured Reference – Order & spacing edge cases', () => {
-        const RE_SINGLE = new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX);
         const RE_MULTI = new RegExp(REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX);
 
         // Single
         it('single: tag order after column (Totals)', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[Column1],[#Totals]]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[[Column1],[#Totals]]')).toBe(false);
         });
 
         it('single: multiple tags after column', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[Column1],[#Headers],[#Data]]')).toBe(false);
+            expect(regexTestReferenceTableSingleColumn('Table1[[Column1],[#Headers],[#Data]]')).toBe(false);
         });
 
         it('single: excessive spaces around comma', () => {
-            RE_SINGLE.lastIndex = 0;
-            expect(RE_SINGLE.test('Table1[[#Data]   ,   [Column1]]')).toBe(true);
+            expect(regexTestReferenceTableSingleColumn('Table1[[#Data]   ,   [Column1]]')).toBe(true);
         });
 
         // Multi

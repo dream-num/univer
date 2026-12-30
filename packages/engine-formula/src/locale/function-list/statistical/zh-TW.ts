@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料點與它們的平均值的絕對偏差平均值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/avedev-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: '傳回其參數的平均值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/average-function',
             },
         ],
@@ -56,7 +56,7 @@ const locale: typeof enUS = {
         abstract: 'AVERAGE.WEIGHTED 函數會根據一組數值及其對應的權重，計算這些數值的加權平均值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/9084098?hl=zh-Hant',
             },
         ],
@@ -72,7 +72,7 @@ const locale: typeof enUS = {
         abstract: '傳回其參數的平均值，包括數字、文字和邏輯值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/averagea-function',
             },
         ],
@@ -92,7 +92,7 @@ const locale: typeof enUS = {
         abstract: '傳回區域中滿足給定條件的所有儲存格的平均值（算術平均值）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/averageif-function',
             },
         ],
@@ -107,7 +107,7 @@ const locale: typeof enUS = {
         abstract: '傳回所有滿足多個條件的儲存格的平均值（算術平均值）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/averageifs-function',
             },
         ],
@@ -124,7 +124,7 @@ const locale: typeof enUS = {
         abstract: '傳回 beta 累積分佈函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/beta-dist-function',
             },
         ],
@@ -142,7 +142,7 @@ const locale: typeof enUS = {
         abstract: '傳回指定 beta 分佈的累積分佈函數的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/beta-inv-function',
             },
         ],
@@ -159,7 +159,7 @@ const locale: typeof enUS = {
         abstract: '傳回一元二項式分佈的機率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/binom-dist-function',
             },
         ],
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
         abstract: '使用二項式分佈傳回試驗結果的機率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/binom-dist-range-function',
             },
         ],
@@ -191,7 +191,7 @@ const locale: typeof enUS = {
         abstract: '傳回使累積二項式分佈小於或等於臨界值的最小值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/binom-inv-function',
             },
         ],
@@ -206,7 +206,7 @@ const locale: typeof enUS = {
         abstract: '傳回 χ2 分佈的左尾機率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chisq-dist-function',
             },
         ],
@@ -221,7 +221,7 @@ const locale: typeof enUS = {
         abstract: '傳回 χ2 分佈的右尾機率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chisq-dist-rt-function',
             },
         ],
@@ -235,7 +235,7 @@ const locale: typeof enUS = {
         abstract: '傳回 χ2 分佈的左尾機率的反函數值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chisq-inv-function',
             },
         ],
@@ -249,7 +249,7 @@ const locale: typeof enUS = {
         abstract: '傳回 χ2 分佈的右尾機率的反函數值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chisq-inv-rt-function',
             },
         ],
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         abstract: '傳回獨立性檢定值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chisq-test-function',
             },
         ],
@@ -277,7 +277,7 @@ const locale: typeof enUS = {
         abstract: '使用常態分佈傳回母體平均值的信賴區間。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/confidence-norm-function',
             },
         ],
@@ -292,7 +292,7 @@ const locale: typeof enUS = {
         abstract: '傳回母體平均值的信賴區間（使用學生 t-分佈）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/confidence-t-function',
             },
         ],
@@ -307,7 +307,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個資料集之間的相關係數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/correl-function',
             },
         ],
@@ -321,7 +321,7 @@ const locale: typeof enUS = {
         abstract: '計算參數清單中數字的個數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/count-function',
             },
         ],
@@ -342,7 +342,7 @@ const locale: typeof enUS = {
         abstract: '計算參數清單中值的個數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/counta-function',
             },
         ],
@@ -362,7 +362,7 @@ const locale: typeof enUS = {
         abstract: '計算區域內空白儲存格的數量',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/countblank-function',
             },
         ],
@@ -375,7 +375,7 @@ const locale: typeof enUS = {
         abstract: '計算區域內符合給定條件的儲存格的數量',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/use-the-countif-function-in-microsoft-excel',
             },
         ],
@@ -389,7 +389,7 @@ const locale: typeof enUS = {
         abstract: '計算區域內符合多個條件的儲存格的數量',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/countifs-function',
             },
         ],
@@ -405,7 +405,7 @@ const locale: typeof enUS = {
         abstract: '傳回母體共變異數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/covariance-p-function',
             },
         ],
@@ -419,7 +419,7 @@ const locale: typeof enUS = {
         abstract: '傳回樣本共變異數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/covariance-s-function',
             },
         ],
@@ -433,7 +433,7 @@ const locale: typeof enUS = {
         abstract: '傳回偏差的平方和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/devsq-function',
             },
         ],
@@ -447,7 +447,7 @@ const locale: typeof enUS = {
         abstract: '傳回指數分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/expon-dist-function',
             },
         ],
@@ -462,7 +462,7 @@ const locale: typeof enUS = {
         abstract: '傳回 F 機率分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/f-dist-function',
             },
         ],
@@ -478,7 +478,7 @@ const locale: typeof enUS = {
         abstract: '傳回 F 機率分佈（右尾）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/f-dist-rt-function',
             },
         ],
@@ -493,7 +493,7 @@ const locale: typeof enUS = {
         abstract: '傳回 F 機率分佈的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/f-inv-function',
             },
         ],
@@ -508,7 +508,7 @@ const locale: typeof enUS = {
         abstract: '傳回 F 機率分佈（右尾）的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/f-inv-rt-function',
             },
         ],
@@ -523,7 +523,7 @@ const locale: typeof enUS = {
         abstract: '傳回 F 檢定的結果',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/f-test-function',
             },
         ],
@@ -537,7 +537,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Fisher 變換值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fisher-function',
             },
         ],
@@ -550,7 +550,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Fisher 變換的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fisherinv-function',
             },
         ],
@@ -563,7 +563,7 @@ const locale: typeof enUS = {
         abstract: '傳回線性趨勢值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
@@ -578,7 +578,7 @@ const locale: typeof enUS = {
         abstract: '透過使用指數平滑 (ETS) 演算法的 AAA 版本，傳回基於現有（歷史）值的未來值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/forecast-ets-function',
             },
         ],
@@ -596,7 +596,7 @@ const locale: typeof enUS = {
         abstract: '傳回指定目標日期預測值的信賴區間',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/forecast-ets-confint-function',
             },
         ],
@@ -615,7 +615,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Excel 針對指定時間序列偵測到的重複模式的長度',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/forecast-ets-seasonality-function',
             },
         ],
@@ -631,7 +631,7 @@ const locale: typeof enUS = {
         abstract: '傳回作為時間序列預測的結果的統計值。 ',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/forecast-ets-stat-function',
             },
         ],
@@ -649,7 +649,7 @@ const locale: typeof enUS = {
         abstract: '傳回基於現有值的未來值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
@@ -664,7 +664,7 @@ const locale: typeof enUS = {
         abstract: '以垂直陣列的形式傳回頻率分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/frequency-function',
             },
         ],
@@ -678,7 +678,7 @@ const locale: typeof enUS = {
         abstract: '傳回 γ 函數值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gamma-function',
             },
         ],
@@ -691,7 +691,7 @@ const locale: typeof enUS = {
         abstract: '傳回 γ 分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gamma-dist-function',
             },
         ],
@@ -707,7 +707,7 @@ const locale: typeof enUS = {
         abstract: '傳回 γ 累積分佈函數的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gamma-inv-function',
             },
         ],
@@ -722,7 +722,7 @@ const locale: typeof enUS = {
         abstract: '傳回 γ 函數的自然對數，Γ(x)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gammaln-function',
             },
         ],
@@ -735,7 +735,7 @@ const locale: typeof enUS = {
         abstract: '傳回 γ 函數的自然對數，Γ(x)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gammaln-precise-function',
             },
         ],
@@ -748,7 +748,7 @@ const locale: typeof enUS = {
         abstract: '傳回小於標準常態累積分佈 0.5 的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gauss-function',
             },
         ],
@@ -761,7 +761,7 @@ const locale: typeof enUS = {
         abstract: '傳回幾何平均',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/geomean-function',
             },
         ],
@@ -775,7 +775,7 @@ const locale: typeof enUS = {
         abstract: '傳回指數趨勢值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/growth-function',
             },
         ],
@@ -791,7 +791,7 @@ const locale: typeof enUS = {
         abstract: '傳回調和平均',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/harmean-function',
             },
         ],
@@ -805,7 +805,7 @@ const locale: typeof enUS = {
         abstract: '傳回超幾何分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hypgeom-dist-function',
             },
         ],
@@ -822,7 +822,7 @@ const locale: typeof enUS = {
         abstract: '傳回線性迴歸線的截距',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/intercept-function',
             },
         ],
@@ -836,7 +836,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集的峰值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/kurt-function',
             },
         ],
@@ -850,7 +850,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集中第 k 個最大值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/large-function',
             },
         ],
@@ -864,7 +864,7 @@ const locale: typeof enUS = {
         abstract: '傳回線性趨勢的參數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/linest-function',
             },
         ],
@@ -880,7 +880,7 @@ const locale: typeof enUS = {
         abstract: '傳回指數趨勢的參數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/logest-function',
             },
         ],
@@ -896,7 +896,7 @@ const locale: typeof enUS = {
         abstract: '傳回對數常態累積分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lognorm-dist-function',
             },
         ],
@@ -912,7 +912,7 @@ const locale: typeof enUS = {
         abstract: '傳回對數常態累積分佈的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lognorm-inv-function',
             },
         ],
@@ -927,7 +927,7 @@ const locale: typeof enUS = {
         abstract: '這個函數會計算特定值範圍和信賴水準的誤差範圍。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/12487850?hl=zh-Hant',
             },
         ],
@@ -941,7 +941,7 @@ const locale: typeof enUS = {
         abstract: '傳回參數清單中的最大值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/max-function',
             },
         ],
@@ -961,7 +961,7 @@ const locale: typeof enUS = {
         abstract: '傳回參數清單中的最大值，包括數字、文字和邏輯值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/maxa-function',
             },
         ],
@@ -975,7 +975,7 @@ const locale: typeof enUS = {
         abstract: '傳回一組給定條件或標準指定的儲存格之間的最大值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/maxifs-function',
             },
         ],
@@ -992,7 +992,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定數值集合的中位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/median-function',
             },
         ],
@@ -1006,7 +1006,7 @@ const locale: typeof enUS = {
         abstract: '傳回參數清單中的最小值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/min-function',
             },
         ],
@@ -1026,7 +1026,7 @@ const locale: typeof enUS = {
         abstract: '傳回參數清單中的最小值，包括數字、文字和邏輯值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mina-function',
             },
         ],
@@ -1040,7 +1040,7 @@ const locale: typeof enUS = {
         abstract: '傳回一組給定條件或標準指定的儲存格之間的最小值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/minifs-function',
             },
         ],
@@ -1057,7 +1057,7 @@ const locale: typeof enUS = {
         abstract: '傳回一組資料或資料區域中出現頻率最高或重複出現的數值的垂直陣列',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mode-mult-function',
             },
         ],
@@ -1071,7 +1071,7 @@ const locale: typeof enUS = {
         abstract: '傳回在資料集內出現次數最多的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mode-sngl-function',
             },
         ],
@@ -1085,7 +1085,7 @@ const locale: typeof enUS = {
         abstract: '傳回負二項式分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/negbinom-dist-function',
             },
         ],
@@ -1101,7 +1101,7 @@ const locale: typeof enUS = {
         abstract: '傳回常態累積分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/norm-dist-function',
             },
         ],
@@ -1117,7 +1117,7 @@ const locale: typeof enUS = {
         abstract: '傳回常態累積分佈的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/norm-inv-function',
             },
         ],
@@ -1132,7 +1132,7 @@ const locale: typeof enUS = {
         abstract: '傳回標準常態累積分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/norm-s-dist-function',
             },
         ],
@@ -1146,7 +1146,7 @@ const locale: typeof enUS = {
         abstract: '傳回標準常態累積分佈函數的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/norm-s-inv-function',
             },
         ],
@@ -1159,7 +1159,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Pearson 乘積矩相關係數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pearson-function',
             },
         ],
@@ -1173,7 +1173,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集中第 k 個百分點的值 (不包括 0 與 1)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/percentile-exc-function',
             },
         ],
@@ -1187,7 +1187,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集中第 k 個百分點的值 (包括 0 與 1)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/percentile-inc-function',
             },
         ],
@@ -1201,7 +1201,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集中值的百分比排位 (不包括 0 與 1)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/percentrank-exc-function',
             },
         ],
@@ -1216,7 +1216,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集中值的百分比排位 (包括 0 與 1)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/percentrank-inc-function',
             },
         ],
@@ -1231,7 +1231,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定數目物件的排列數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/permut-function',
             },
         ],
@@ -1245,7 +1245,7 @@ const locale: typeof enUS = {
         abstract: '傳回可從總計物件中選取的給定數目物件（含重複）的排列數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/permutationa-function',
             },
         ],
@@ -1259,7 +1259,7 @@ const locale: typeof enUS = {
         abstract: '傳回標準常態分佈的密度函數值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/phi-function',
             },
         ],
@@ -1272,7 +1272,7 @@ const locale: typeof enUS = {
         abstract: '傳回波氏分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/poisson-dist-function',
             },
         ],
@@ -1287,7 +1287,7 @@ const locale: typeof enUS = {
         abstract: '傳回區域中的數值落在指定區間內的機率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/prob-function',
             },
         ],
@@ -1303,7 +1303,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集的四分位數 (不包括 0 與 1)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/quartile-exc-function',
             },
         ],
@@ -1317,7 +1317,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集的四分位數 (包括 0 與 1)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/quartile-inc-function',
             },
         ],
@@ -1331,7 +1331,7 @@ const locale: typeof enUS = {
         abstract: '傳回一列數字的數字排位',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rank-avg-function',
             },
         ],
@@ -1346,7 +1346,7 @@ const locale: typeof enUS = {
         abstract: '傳回一列數字的數字排位',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rank-eq-function',
             },
         ],
@@ -1361,7 +1361,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Pearson 積矩相關係數的平方',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rsq-function',
             },
         ],
@@ -1375,7 +1375,7 @@ const locale: typeof enUS = {
         abstract: '傳回分佈的偏斜度',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/skew-function',
             },
         ],
@@ -1389,7 +1389,7 @@ const locale: typeof enUS = {
         abstract: '傳回基於母體的分佈偏斜度',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/skew-p-function',
             },
         ],
@@ -1403,7 +1403,7 @@ const locale: typeof enUS = {
         abstract: '傳回線性迴歸線的斜率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/slope-function',
             },
         ],
@@ -1417,7 +1417,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集中的第 k 個最小值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/small-function',
             },
         ],
@@ -1431,7 +1431,7 @@ const locale: typeof enUS = {
         abstract: '傳回常態化數值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/standardize-function',
             },
         ],
@@ -1446,7 +1446,7 @@ const locale: typeof enUS = {
         abstract: '基於整個母體計算標準差',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/stdev-p-function',
             },
         ],
@@ -1460,7 +1460,7 @@ const locale: typeof enUS = {
         abstract: '基於樣本估算標準差',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/stdev-s-function',
             },
         ],
@@ -1474,7 +1474,7 @@ const locale: typeof enUS = {
         abstract: '基於樣本（包括數字、文字和邏輯值）估算標準差',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/stdeva-function',
             },
         ],
@@ -1488,7 +1488,7 @@ const locale: typeof enUS = {
         abstract: '基於整個母體（包括數字、文字和邏輯值）計算標準差',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/stdevpa-function',
             },
         ],
@@ -1502,7 +1502,7 @@ const locale: typeof enUS = {
         abstract: '傳回透過線性迴歸法預測每個 x 的 y 值時所產生的標準誤差',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/steyx-function',
             },
         ],
@@ -1516,7 +1516,7 @@ const locale: typeof enUS = {
         abstract: '傳回學生的 t 機率分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-dist-function',
             },
         ],
@@ -1531,7 +1531,7 @@ const locale: typeof enUS = {
         abstract: '傳回學生的 t 機率分佈 (雙尾)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-dist-2t-function',
             },
         ],
@@ -1545,7 +1545,7 @@ const locale: typeof enUS = {
         abstract: '傳回學生的 t 機率分佈 (右尾)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-dist-rt-function',
             },
         ],
@@ -1559,7 +1559,7 @@ const locale: typeof enUS = {
         abstract: '傳回學生的 t 機率分佈的反函數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-inv-function',
             },
         ],
@@ -1573,7 +1573,7 @@ const locale: typeof enUS = {
         abstract: '傳回學生的 t 機率分佈的反函數 (雙尾)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-inv-2t-function',
             },
         ],
@@ -1587,7 +1587,7 @@ const locale: typeof enUS = {
         abstract: '傳回與學生 t-檢定相關的機率',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-test-function',
             },
         ],
@@ -1603,7 +1603,7 @@ const locale: typeof enUS = {
         abstract: '傳回線性趨勢值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/trend-function',
             },
         ],
@@ -1619,7 +1619,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集的內部平均值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/trimmean-function',
             },
         ],
@@ -1633,7 +1633,7 @@ const locale: typeof enUS = {
         abstract: '計算以整個母體為基礎的變異數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/var-p-function',
             },
         ],
@@ -1647,7 +1647,7 @@ const locale: typeof enUS = {
         abstract: '基於樣本估算變異數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/var-s-function',
             },
         ],
@@ -1661,7 +1661,7 @@ const locale: typeof enUS = {
         abstract: '以樣本為基礎（包括數字、文字和邏輯值）估算變異數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/vara-function',
             },
         ],
@@ -1675,7 +1675,7 @@ const locale: typeof enUS = {
         abstract: '基於整個母體（包括數字、文字和邏輯值）計算變異數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/varpa-function',
             },
         ],
@@ -1689,7 +1689,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Weibull 分佈',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/weibull-dist-function',
             },
         ],
@@ -1705,7 +1705,7 @@ const locale: typeof enUS = {
         abstract: '傳回 z 檢定的單尾機率值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/z-test-function',
             },
         ],

@@ -15,10 +15,10 @@
  */
 
 import type { ICollaborator as IProtocolCollaborator } from '@univerjs/protocol';
-import type { ICollaborator, ICollaboratorUser, WorkbookMode, WorkbookPermissionSnapshot } from './permission-types';
-import { IAuthzIoService, Inject, Injector, IPermissionService } from '@univerjs/core';
+import { IAuthzIoService, Inject, Injector, IPermissionService, IUndoRedoService } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { UnitObject } from '@univerjs/protocol';
+import type { ICollaborator, ICollaboratorUser, WorkbookMode, WorkbookPermissionSnapshot } from './permission-types';
 import { WORKBOOK_PERMISSION_POINT_MAP } from './permission-point-map';
 import { UnitRole, WorkbookPermissionPoint } from './permission-types';
 
@@ -182,6 +182,7 @@ export class FWorkbookPermission extends FBase {
         });
 
         this._permissionService.updatePermissionPoint(instance.id, value);
+        this._injector.get(IUndoRedoService).clearUndoRedo(this._unitId);
     }
 
     /**
@@ -276,6 +277,7 @@ export class FWorkbookPermission extends FBase {
             unitID: this._unitId,
             collaborators: protocolCollaborators,
         });
+        this._injector.get(IUndoRedoService).clearUndoRedo(this._unitId);
     }
 
     /**
@@ -303,6 +305,7 @@ export class FWorkbookPermission extends FBase {
                 role,
             }],
         });
+        this._injector.get(IUndoRedoService).clearUndoRedo(this._unitId);
     }
 
     /**
@@ -330,6 +333,7 @@ export class FWorkbookPermission extends FBase {
                 role,
             },
         });
+        this._injector.get(IUndoRedoService).clearUndoRedo(this._unitId);
     }
 
     /**
@@ -349,6 +353,7 @@ export class FWorkbookPermission extends FBase {
             unitID: this._unitId,
             collaboratorID: userId,
         });
+        this._injector.get(IUndoRedoService).clearUndoRedo(this._unitId);
     }
 
     /**

@@ -114,7 +114,13 @@ import { getDocumentHeaderFooterReferenceResolver, getHeaderFooterReferencePageK
 import { Liquid } from '../liquid';
 import { getDocsTableRenderViewport, hasDocsTableHorizontalViewport } from '../table-render-viewport';
 import { DocumentEditArea, DocumentViewModel } from '../view-model/document-view-model';
-import { getListLevelsBefore, prepareParagraphLineBreaking } from './block/paragraph/linebreaking';
+import {
+    cloneParagraphListEntry,
+    getListLevelsBefore,
+    mergeListLevelsTail,
+    prepareParagraphLineBreaking,
+    trimTrailingEmptyListLevels,
+} from './block/paragraph/linebreaking';
 import { getHyphenationLanguage } from './block/paragraph/shaping';
 import { dealWithSection, getRetainedFloatTableIds, rollbackSectionPages } from './block/section';
 import {
@@ -1899,30 +1905,6 @@ function collectPageTableIds(page: IDocumentSkeletonPage, target: Set<string>): 
     }
 }
 
-function shiftParagraphListEntry(
-    entry: IParagraphList,
-    minOffsetExclusive: number,
-    delta: number
-): IParagraphList {
-    const startIndex = entry.paragraph.startIndex > minOffsetExclusive
-        ? entry.paragraph.startIndex + delta
-        : entry.paragraph.startIndex;
-    const shifted: IParagraphList = {
-        ...entry,
-        bullet: { ...entry.bullet },
-        paragraph: {
-            ...entry.paragraph,
-            startIndex,
-        },
-    };
-    if (entry.closedLevels != null) {
-        shifted.closedLevels = entry.closedLevels.map((level) =>
-            (level ?? []).map((item) => shiftParagraphListEntry(item, minOffsetExclusive, delta))
-        );
-    }
-    return shifted;
-}
-
 function snapshotSkeletonListLevels(
     skeListLevel: Map<string, IParagraphList[][]> | undefined
 ): Map<string, IParagraphList[][]> | undefined {
@@ -1932,20 +1914,48 @@ function snapshotSkeletonListLevels(
     return new Map(
         [...skeListLevel].map(([listId, levels]) => [
             listId,
-            levels.map((level) =>
-                (level ?? []).map((entry) => shiftParagraphListEntry(entry, Number.POSITIVE_INFINITY, 0))
+            Array.from(
+                levels,
+                (level) => (level ?? []).map(cloneParagraphListEntry)
             ),
         ])
     );
 }
 
+function getLatestListEntry(levels: IParagraphList[][]): IParagraphList | undefined {
+    let latest: IParagraphList | undefined;
+    for (let level = 0; level < levels.length; level++) {
+        const entries = levels[level];
+        const last = entries?.[entries.length - 1];
+        if (last && (!latest || last.paragraph.startIndex > latest.paragraph.startIndex)) {
+            latest = last;
+        }
+    }
+    return latest;
+}
+
+function hasEqualCounterStartsApplied(
+    left: readonly string[] | undefined,
+    right: readonly string[] | undefined
+): boolean {
+    const actual = left ?? [];
+    const expected = right ?? [];
+    if (actual.length !== expected.length) {
+        return false;
+    }
+    for (let index = 0; index < actual.length; index++) {
+        if (actual[index] !== expected[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function hasCompatibleListLevelsPrefix(
-    currentLevels: IParagraphList[][] | undefined,
-    currentBoundaryEnd: number,
+    actualPrefix: IParagraphList[][],
     previousLevels: IParagraphList[][],
     previousBoundaryEnd: number
 ): boolean {
-    const actualPrefix = currentLevels ? getListLevelsBefore(currentLevels, currentBoundaryEnd + 1) : [];
     const expectedPrefix = getListLevelsBefore(previousLevels, previousBoundaryEnd + 1);
     const maxLevels = Math.max(actualPrefix.length, expectedPrefix.length);
     for (let level = 0; level < maxLevels; level++) {
@@ -1965,7 +1975,10 @@ function hasCompatibleListLevelsPrefix(
             }
         }
     }
-    return true;
+    return hasEqualCounterStartsApplied(
+        getLatestListEntry(actualPrefix)?.bullet.counterStartsApplied,
+        getLatestListEntry(expectedPrefix)?.bullet.counterStartsApplied
+    );
 }
 
 function copyPageBoundaryMetadata(
@@ -7479,16 +7492,26 @@ export class DocumentSkeleton extends Skeleton {
         if (tailSources.some((page) => page.isLayoutPlaceholder)) {
             return false;
         }
+        const mergedTailListLevels = new Map<string, IParagraphList[][]>();
         for (const [listId, levels] of previous.skeListLevel ?? []) {
             const hasTailEntries = levels.some((level) =>
                 (level ?? []).some(({ paragraph }) => paragraph.startIndex > previousPage.ed)
             );
-            if (
-                hasTailEntries &&
-                !hasCompatibleListLevelsPrefix(state.ctx.skeleton.skeListLevel?.get(listId), currentPage.ed, levels, previousPage.ed)
-            ) {
+            if (!hasTailEntries) {
+                continue;
+            }
+            const currentLevels = state.ctx.skeleton.skeListLevel?.get(listId);
+            const actualPrefix = currentLevels
+                ? trimTrailingEmptyListLevels(getListLevelsBefore(currentLevels, currentPage.ed + 1))
+                : [];
+            if (!hasCompatibleListLevelsPrefix(actualPrefix, levels, previousPage.ed)) {
                 return false;
             }
+            const mergedLevels = mergeListLevelsTail(actualPrefix, levels, previousPage.ed, mutationDelta);
+            if (mergedLevels == null) {
+                return false;
+            }
+            mergedTailListLevels.set(listId, mergedLevels);
         }
 
         const prefix = state.ctx.skeleton.pages.slice(0, currentPageIndex + 1);
@@ -7537,8 +7560,15 @@ export class DocumentSkeleton extends Skeleton {
             trimAnchorsAfterBoundary(state.ctx.skeleton.drawingAnchor?.get(tableId));
         }
         if (state.ctx.skeleton.skeListLevel != null) {
-            for (const [listId, existingLevels] of state.ctx.skeleton.skeListLevel) {
-                state.ctx.skeleton.skeListLevel.set(listId, getListLevelsBefore(existingLevels, currentPage.ed + 1));
+            for (const [listId, existingLevels] of [...state.ctx.skeleton.skeListLevel]) {
+                const retainedPrefix = trimTrailingEmptyListLevels(
+                    getListLevelsBefore(existingLevels, currentPage.ed + 1)
+                );
+                if (retainedPrefix.length === 0) {
+                    state.ctx.skeleton.skeListLevel.delete(listId);
+                } else {
+                    state.ctx.skeleton.skeListLevel.set(listId, retainedPrefix);
+                }
             }
         }
         // Reused pages retain their drawing anchors and list history as well
@@ -7575,18 +7605,8 @@ export class DocumentSkeleton extends Skeleton {
                 });
             }
         }
-        for (const [listId, levels] of previous.skeListLevel ?? []) {
-            const target = state.ctx.skeleton.skeListLevel?.get(listId) ?? [];
-            state.ctx.skeleton.skeListLevel?.set(listId, target);
-            levels.forEach((level, index) => {
-                const current = target[index] ?? [];
-                const existing = new Set(current.map(({ paragraph }) => paragraph.startIndex));
-                const shiftedTail = (level ?? [])
-                    .filter(({ paragraph }) => paragraph.startIndex > previousPage.ed)
-                    .map((entry) => shiftParagraphListEntry(entry, previousPage.ed, mutationDelta))
-                    .filter(({ paragraph }) => !existing.has(paragraph.startIndex));
-                target[index] = [...current, ...shiftedTail];
-            });
+        for (const [listId, mergedLevels] of mergedTailListLevels) {
+            state.ctx.skeleton.skeListLevel?.set(listId, mergedLevels);
         }
         state.reusedTail = { startPageIndex: prefix.length };
         this._finishIncrementalLayout(state);

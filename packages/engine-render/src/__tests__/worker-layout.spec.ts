@@ -51,7 +51,7 @@ import { memoryUsage, stdout } from 'node:process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IDocumentSkeletonPage, IDocumentSkeletonTable } from '../basics/i-document-skeleton-cached';
 import type { IDocumentLayoutProgress } from '../components/docs/layout/document-layout-types';
-import { PageLayoutType } from '../basics/i-document-skeleton-cached';
+import { GlyphType, PageLayoutType } from '../basics/i-document-skeleton-cached';
 import { Vector2 } from '../basics/vector2';
 import { registerDocumentReferenceLayoutResolver } from '../components/docs/document-reference-layout';
 import { registerDocumentHeaderFooterReferenceResolver } from '../components/docs/header-footer-reference';
@@ -8360,6 +8360,181 @@ describe('worker document layout session', () => {
         } finally {
             hashSpy.mockRestore();
             worker.dispose();
+        }
+    });
+
+    it('preserves nested list numbering across consecutive tail-reusing edits in serialized Worker output', () => {
+        mockWorkerCanvas();
+        const levels = [0, 1, 0, 1, 1, 1];
+        const stream = ['Parent A', 'Child A1', 'Parent B', 'Child B1', 'Child B2', 'Child B3'].join('\r');
+        const buildModel = (text: string) => {
+            const bed = createParagraphLayoutTestBed(text, {
+                body: {
+                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, index) => ({
+                        startIndex: match.index!,
+                        paragraphId: `wl-nested-${index}`,
+                        bullet: {
+                            listId: 'worker-nested-list',
+                            listType: PresetListType.ORDER_LIST,
+                            nestingLevel: levels[index],
+                        },
+                        paragraphStyle: {
+                            pageBreakBefore: index >= 2 ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                        },
+                    })),
+                },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 320, height: 220 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+            });
+            const locale = bed.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            return { ...bed, locale };
+        };
+        const collectListSymbols = (skeleton: DocumentSkeleton) =>
+            skeleton.getSkeletonData()!.pages.flatMap((page) =>
+                page.sections.flatMap((section) =>
+                    section.columns.flatMap((column) =>
+                        column.lines.flatMap((line) =>
+                            line.divides.flatMap((divide) =>
+                                divide.glyphGroup
+                                    .filter((glyph) => glyph.glyphType === GlyphType.LIST)
+                                    .map((glyph) => glyph.content)
+                            )
+                        )
+                    )
+                )
+            );
+        const runSession = (
+            session: DocumentLayoutSession,
+            target: DocumentSkeleton,
+            generation: number
+        ) => {
+            let result = session.step(generation, 0);
+            for (let step = 0; step < 120; step++) {
+                if (result.publication != null) {
+                    target.applyLayoutPublication(
+                        structuredClone(result.publication),
+                        result.progress
+                    );
+                }
+                if (result.progress.complete) {
+                    return result.progress;
+                }
+                result = session.step(generation, 0);
+            }
+            return result.progress;
+        };
+
+        const workerBed = buildModel(stream);
+        const targetModel = new DocumentDataModel(structuredClone(workerBed.dataModel.getSnapshot()));
+        const targetSkeleton = DocumentSkeleton.create(new DocumentViewModel(targetModel), workerBed.locale);
+        const coldModel = new DocumentDataModel(structuredClone(workerBed.dataModel.getSnapshot()));
+        const coldSkeleton = DocumentSkeleton.create(new DocumentViewModel(coldModel), workerBed.locale);
+        const session = new DocumentLayoutSession(workerBed.dataModel, workerBed.locale);
+
+        try {
+            targetSkeleton.beginExternalLayout({ reason: 'initial' });
+            const initialProgress = runSession(
+                session,
+                targetSkeleton,
+                session.start({ reason: 'initial', layoutVersion: 'v0' })
+            );
+            expect(initialProgress.complete).toBe(true);
+            coldSkeleton.calculate();
+            expect(collectListSymbols(targetSkeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+
+            // Edit 1: equal-length replacement in Parent A.
+            const parentAOffset = workerBed.dataModel.getBody()!.dataStream.indexOf('A');
+            const edit1Ops = JSONX.getInstance().editOp(
+                new TextX().retain(parentAOffset).delete(1).insert(1, { dataStream: 'X' }).serialize(),
+                ['body']
+            );
+            workerBed.dataModel.apply(edit1Ops);
+            targetModel.apply(edit1Ops);
+            coldModel.apply(edit1Ops);
+            session.resetDataModel(workerBed.dataModel);
+            targetSkeleton.getViewModel().reset(targetModel);
+            coldSkeleton.getViewModel().reset(coldModel);
+            coldSkeleton.calculate();
+
+            targetSkeleton.beginExternalLayout({ reason: 'edit' });
+            const edit1Progress = runSession(
+                session,
+                targetSkeleton,
+                session.start({
+                    reason: 'edit',
+                    anchor: parentAOffset,
+                    priorityAnchor: parentAOffset + 1,
+                    invalidation: { oldStart: parentAOffset, oldEnd: parentAOffset + 1, newEnd: parentAOffset + 1 },
+                    appliedLayoutVersion: 'v0',
+                    layoutVersion: 'v1',
+                })
+            );
+            expect(edit1Progress).toMatchObject({ complete: true, reusedTailStart: 1 });
+            expect(collectListSymbols(targetSkeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+            expect(normalizeSkeleton(targetSkeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(coldSkeleton.getSkeletonData()?.pages)
+            );
+            expect(normalizeSkeleton(targetSkeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(coldSkeleton.getSkeletonData()?.skeListLevel)
+            );
+            for (const [pageIndex, coldPage] of coldSkeleton.getSkeletonData()!.pages.entries()) {
+                expect(session.getPage(pageIndex)?.page).toEqual(serializeDocumentSkeletonPage(coldPage, true));
+            }
+
+            // Edit 2: equal-length replacement in Child B1.
+            const childB1Offset = workerBed.dataModel.getBody()!.dataStream.indexOf('B1');
+            const edit2Ops = JSONX.getInstance().editOp(
+                new TextX().retain(childB1Offset).delete(1).insert(1, { dataStream: 'Y' }).serialize(),
+                ['body']
+            );
+            workerBed.dataModel.apply(edit2Ops);
+            targetModel.apply(edit2Ops);
+            coldModel.apply(edit2Ops);
+            session.resetDataModel(workerBed.dataModel);
+            targetSkeleton.getViewModel().reset(targetModel);
+            coldSkeleton.getViewModel().reset(coldModel);
+            coldSkeleton.calculate();
+
+            targetSkeleton.beginExternalLayout({ reason: 'edit' });
+            const edit2Progress = runSession(
+                session,
+                targetSkeleton,
+                session.start({
+                    reason: 'edit',
+                    anchor: childB1Offset,
+                    priorityAnchor: childB1Offset + 1,
+                    invalidation: { oldStart: childB1Offset, oldEnd: childB1Offset + 1, newEnd: childB1Offset + 1 },
+                    appliedLayoutVersion: 'v1',
+                    layoutVersion: 'v2',
+                })
+            );
+            expect(edit2Progress).toMatchObject({ complete: true, reusedTailStart: 3 });
+            expect(collectListSymbols(targetSkeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+            expect(normalizeSkeleton(targetSkeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(coldSkeleton.getSkeletonData()?.pages)
+            );
+            expect(normalizeSkeleton(targetSkeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(coldSkeleton.getSkeletonData()?.skeListLevel)
+            );
+            for (const [pageIndex, coldPage] of coldSkeleton.getSkeletonData()!.pages.entries()) {
+                expect(session.getPage(pageIndex)?.page).toEqual(serializeDocumentSkeletonPage(coldPage, true));
+            }
+        } finally {
+            session.dispose();
+            coldSkeleton.dispose();
+            targetSkeleton.dispose();
+            coldModel.dispose();
+            targetModel.dispose();
+            workerBed.dataModel.dispose();
         }
     });
 });

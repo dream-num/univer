@@ -12973,4 +12973,236 @@ describe('paginated baseline invalidation and tail reuse', () => {
             measure.mockRestore();
         }
     });
+
+    it('preserves nested list parent-closure numbering across consecutive tail-reusing edits and declines unmergeable state', () => {
+        const measure = mockCanvasTextMetrics();
+        const collectBullets = (skeleton: DocumentSkeleton) =>
+            skeleton.getSkeletonData()!.pages.flatMap((page) =>
+                page.sections.flatMap((section) =>
+                    section.columns.flatMap((column) =>
+                        column.lines.flatMap((line) =>
+                            line.divides.flatMap((divide) =>
+                                divide.glyphGroup
+                                    .filter((glyph) => glyph.glyphType === GlyphType.LIST)
+                                    .map((glyph) => glyph.content)
+                            )
+                        )
+                    )
+                )
+            );
+        const buildNestedListDoc = (
+            texts: string[],
+            levels: number[],
+            pageBreakFromIndex: number
+        ) => {
+            const stream = texts.join('\r');
+            const paragraphs = [...`${stream}\r`.matchAll(/\r/g)].map((match, index) => ({
+                startIndex: match.index!,
+                paragraphId: `nested-${index}`,
+                bullet: {
+                    listId: 'nested-list',
+                    listType: PresetListType.ORDER_LIST,
+                    nestingLevel: levels[index],
+                },
+                paragraphStyle: {
+                    pageBreakBefore: index >= pageBreakFromIndex ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                },
+            }));
+            const bed = createParagraphLayoutTestBed(stream, {
+                body: { paragraphs },
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 320, height: 220 },
+                    marginTop: 20,
+                    marginBottom: 20,
+                    marginLeft: 20,
+                    marginRight: 20,
+                },
+            });
+            const locale = bed.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            return { ...bed, locale };
+        };
+        const runToCompletion = (skeleton: DocumentSkeleton, generation: number) => {
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            for (let step = 0; step < 80 && !progress.complete; step++) {
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            return progress;
+        };
+
+        // Scenario 1: [0, 1, 0, 1, 1, 1] with page breaks before paragraphs 3-6 (indexes 2-5).
+        const baseTexts = ['Parent A', 'Child A1', 'Parent B', 'Child B1', 'Child B2', 'Child B3'];
+        const baseLevels = [0, 1, 0, 1, 1, 1];
+        const bed = buildNestedListDoc(baseTexts, baseLevels, 2);
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        const cold = DocumentSkeleton.create(
+            new DocumentViewModel(new DocumentDataModel(structuredClone(bed.dataModel.getSnapshot()))),
+            bed.locale
+        );
+
+        // Scenario 2: [0, 1 | 1, 0, 1] with length-changing edits (delta > 0 and delta < 0).
+        const shiftBed = buildNestedListDoc(
+            ['Parent A', 'Child A1', 'Child A2', 'Parent B', 'Child B1'],
+            [0, 1, 1, 0, 1],
+            2
+        );
+        const shiftSkeleton = shiftBed.injector.get(DocumentSkeleton);
+        const shiftCold = DocumentSkeleton.create(
+            new DocumentViewModel(new DocumentDataModel(structuredClone(shiftBed.dataModel.getSnapshot()))),
+            shiftBed.locale
+        );
+
+        try {
+            skeleton.calculate();
+            expect(collectBullets(skeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+
+            // Edit 1: equal-length replacement in Parent A on page 0 -> reuses tail pages 1-4.
+            const parentAChar = bed.dataModel.getBody()!.dataStream.indexOf('A');
+            bed.dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().retain(parentAChar).delete(1).insert(1, { dataStream: 'X' }).serialize(),
+                ['body']
+            ));
+            bed.viewModel.reset(bed.dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(bed.dataModel.getSnapshot())));
+            cold.calculate();
+
+            const edit1Progress = runToCompletion(skeleton, skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: parentAChar,
+                priorityAnchor: parentAChar + 1,
+                invalidation: { oldStart: parentAChar, oldEnd: parentAChar + 1, newEnd: parentAChar + 1 },
+                reuseUnaffectedTail: true,
+            }));
+            expect(edit1Progress.reusedTailStart).toBe(1);
+            expect(collectBullets(skeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.skeListLevel)
+            );
+
+            // Edit 2: equal-length replacement in Child B1 on page 2 -> children under B must stay a., b., c.
+            const childB1Char = bed.dataModel.getBody()!.dataStream.indexOf('B1');
+            bed.dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().retain(childB1Char).delete(1).insert(1, { dataStream: 'Y' }).serialize(),
+                ['body']
+            ));
+            bed.viewModel.reset(bed.dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(bed.dataModel.getSnapshot())));
+            cold.calculate();
+
+            const edit2Progress = runToCompletion(skeleton, skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: childB1Char,
+                priorityAnchor: childB1Char + 1,
+                invalidation: { oldStart: childB1Char, oldEnd: childB1Char + 1, newEnd: childB1Char + 1 },
+                reuseUnaffectedTail: true,
+            }));
+            expect(edit2Progress.reusedTailStart).toBe(3);
+            expect(collectBullets(skeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.skeListLevel)
+            );
+
+            // Scenario 1b: if baseline closedLevels is missing and cannot preserve the parent boundary,
+            // tail reuse is declined at page 1 so Parent B is re-laid out to rebuild its closure before
+            // safely converging at page 2; numbering and skeListLevel still match fresh layout.
+            const baselineLevels = skeleton.getSkeletonData()!.skeListLevel!.get('nested-list')!;
+            delete baselineLevels[0][1].closedLevels;
+            bed.dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().retain(parentAChar).delete(1).insert(1, { dataStream: 'Z' }).serialize(),
+                ['body']
+            ));
+            bed.viewModel.reset(bed.dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(bed.dataModel.getSnapshot())));
+            cold.calculate();
+
+            const fallbackProgress = runToCompletion(skeleton, skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: parentAChar,
+                priorityAnchor: parentAChar + 1,
+                invalidation: { oldStart: parentAChar, oldEnd: parentAChar + 1, newEnd: parentAChar + 1 },
+                reuseUnaffectedTail: true,
+            }));
+            expect(fallbackProgress.reusedTailStart).toBe(2);
+            expect(collectBullets(skeleton)).toEqual(['1.', 'a.', '2.', 'a.', 'b.', 'c.']);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.skeListLevel)
+            );
+
+            // Scenario 2: length-changing edits before a tail child + parent reset keep closedLevels offsets accurate.
+            shiftSkeleton.calculate();
+            expect(collectBullets(shiftSkeleton)).toEqual(['1.', 'a.', 'b.', '2.', 'a.']);
+
+            const shiftInsertAt = shiftBed.dataModel.getBody()!.dataStream.indexOf('A');
+            shiftBed.dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().retain(shiftInsertAt).insert(4, { dataStream: '1234' }).serialize(),
+                ['body']
+            ));
+            shiftBed.viewModel.reset(shiftBed.dataModel);
+            shiftCold.getViewModel().reset(new DocumentDataModel(structuredClone(shiftBed.dataModel.getSnapshot())));
+            shiftCold.calculate();
+            const growProgress = runToCompletion(shiftSkeleton, shiftSkeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: shiftInsertAt,
+                priorityAnchor: shiftInsertAt + 4,
+                invalidation: { oldStart: shiftInsertAt, oldEnd: shiftInsertAt, newEnd: shiftInsertAt + 4 },
+                reuseUnaffectedTail: true,
+            }));
+            expect(growProgress.reusedTailStart).toBe(1);
+            expect(normalizeSkeleton(shiftSkeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(shiftCold.getSkeletonData()?.skeListLevel)
+            );
+
+            // Delete 6 characters inside Parent A on page 0 (delta < 0, keeping '\r'),
+            // then edit Child A2 on page 1 (must stay 'b.').
+            shiftBed.dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().delete(6).serialize(),
+                ['body']
+            ));
+            shiftBed.viewModel.reset(shiftBed.dataModel);
+            const shrinkProgress = runToCompletion(shiftSkeleton, shiftSkeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 0,
+                invalidation: { oldStart: 0, oldEnd: 6, newEnd: 0 },
+                reuseUnaffectedTail: true,
+            }));
+            expect(shrinkProgress.reusedTailStart).toBe(1);
+
+            const childA2Char = shiftBed.dataModel.getBody()!.dataStream.indexOf('A2');
+            shiftBed.dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().retain(childA2Char).delete(1).insert(1, { dataStream: 'Q' }).serialize(),
+                ['body']
+            ));
+            shiftBed.viewModel.reset(shiftBed.dataModel);
+            shiftCold.getViewModel().reset(new DocumentDataModel(structuredClone(shiftBed.dataModel.getSnapshot())));
+            shiftCold.calculate();
+            runToCompletion(shiftSkeleton, shiftSkeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: childA2Char,
+                priorityAnchor: childA2Char + 1,
+                invalidation: { oldStart: childA2Char, oldEnd: childA2Char + 1, newEnd: childA2Char + 1 },
+                reuseUnaffectedTail: true,
+            }));
+            expect(collectBullets(shiftSkeleton)).toEqual(['1.', 'a.', 'b.', '2.', 'a.']);
+            expect(normalizeSkeleton(shiftSkeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(shiftCold.getSkeletonData()?.pages)
+            );
+            expect(normalizeSkeleton(shiftSkeleton.getSkeletonData()?.skeListLevel)).toEqual(
+                normalizeSkeleton(shiftCold.getSkeletonData()?.skeListLevel)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            shiftCold.dispose();
+            shiftSkeleton.dispose();
+            measure.mockRestore();
+        }
+    });
 });

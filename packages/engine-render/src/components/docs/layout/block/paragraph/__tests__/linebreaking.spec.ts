@@ -47,7 +47,7 @@ import {
     WrapTextType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocumentSkeletonPage } from '../../../../../../basics/i-document-skeleton-cached';
+import type { IDocumentSkeletonPage, IParagraphList } from '../../../../../../basics/i-document-skeleton-cached';
 import wordHangingBorders from '../../../../__tests__/fixtures/word-hanging-paragraph-borders.json';
 import { GlyphType } from '../../../../../../basics/i-document-skeleton-cached';
 import { setDocsCustomBlockRenderViewportProvider } from '../../../../custom-block-render-viewport';
@@ -57,7 +57,7 @@ import { DocumentViewModel } from '../../../../view-model/document-view-model';
 import { DocumentSkeleton } from '../../../doc-skeleton';
 import { FontCache } from '../../../shaping-engine/font-cache';
 import { updateInlineDrawingCoordsAndBorder } from '../../../tools';
-import { getListLevelsBefore, lineBreaking, resolveDocumentParagraphNumbering } from '../linebreaking';
+import { getListLevelsBefore, lineBreaking, mergeListLevelsTail, resolveDocumentParagraphNumbering } from '../linebreaking';
 import { shaping } from '../shaping';
 import { createParagraphLayoutTestBed, createSectionLayoutTestBed } from './create-paragraph-layout-test-bed';
 import wordParagraphSeparators from './fixtures/word-paragraph-separator-spacing.json';
@@ -5388,6 +5388,55 @@ describe('document paragraph numbering', () => {
         } finally {
             skeleton.dispose();
         }
+    });
+
+    it('merges tail list hierarchies across nested parent closures and declines unmergeable state', () => {
+        const entry = (startIndex: number, closedLevels?: IParagraphList[][]): IParagraphList => ({
+            paragraph: { startIndex, paragraphId: `p-${startIndex}` },
+            bullet: { listId: 'outline', symbol: '', ts: {}, startIndexItem: 2 },
+            ...(closedLevels == null ? {} : { closedLevels }),
+        });
+        const offsets = (items: ReturnType<typeof getListLevelsBefore>) =>
+            items.map((level) => level.map(({ paragraph }) => paragraph.startIndex));
+
+        // 3-level nested closure: prefix [0@10, 1@20, 2@30] shifted by +4, tail [1@40 closes 2, 0@50 closes 1, 1@60].
+        const prefix = [[entry(14)], [entry(24)], [entry(34)]];
+        const previous = [
+            [entry(10), entry(50, [[entry(20), entry(40, [[entry(30)]])]])],
+            [entry(60)],
+        ];
+        const merged = mergeListLevelsTail(prefix, previous, 30, 4);
+        expect(merged).not.toBeNull();
+        expect(offsets(merged!)).toEqual([[14, 54], [64]]);
+        expect(offsets(getListLevelsBefore(merged!, 44))).toEqual([[14], [24], [34]]);
+        expect(offsets(getListLevelsBefore(merged!, 54))).toEqual([[14], [24, 44]]);
+        expect(offsets(getListLevelsBefore(merged!, 64))).toEqual([[14, 54], []]);
+
+        // Negative delta with a tail child before the parent reset updates prefix offsets inside closedLevels.
+        const shrunk = mergeListLevelsTail(
+            [[entry(5)], [entry(15)]],
+            [[entry(10), entry(30, [[entry(20), entry(25)]])], [entry(40)]],
+            20,
+            -5
+        );
+        expect(shrunk).not.toBeNull();
+        expect(offsets(shrunk!)).toEqual([[5, 25], [35]]);
+        expect(offsets(getListLevelsBefore(shrunk!, 20))).toEqual([[5], [15]]);
+        expect(offsets(getListLevelsBefore(shrunk!, 25))).toEqual([[5], [15, 20]]);
+
+        // Implicit tail ancestor with empty deeper prefix stays mergeable.
+        const implicitTail = mergeListLevelsTail([], [[entry(20)], [entry(20)]], 10, 3);
+        expect(implicitTail).not.toBeNull();
+        expect(offsets(implicitTail!)).toEqual([[23], [23]]);
+
+        // Missing closedLevels with non-empty deeper prefix or stale pre-boundary deeper tail entry declines reuse.
+        expect(mergeListLevelsTail([[entry(10)], [entry(20)]], [[entry(10), entry(30)], [entry(40)]], 20, 0)).toBeNull();
+        expect(mergeListLevelsTail(
+            [[entry(10)], [entry(20)]],
+            [[entry(10), entry(30, [[entry(20)]])], [entry(18), entry(40)]],
+            20,
+            0
+        )).toBeNull();
     });
 
     it('distinguishes implicit numbering ancestors after a skipped level and a counter reset', () => {

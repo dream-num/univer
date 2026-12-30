@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, LocaleService, Nullable } from '@univerjs/core';
-import { Disposable, Tools } from '@univerjs/core';
+import { diagnose, Disposable, Tools, UniverError } from '@univerjs/core';
 import type { IDocumentSkeletonCached, IDocumentSkeletonPage } from './basics/i-document-skeleton-cached';
 import type { DocumentPageReferenceReader, IDocumentPageReferenceResult } from './components/docs/document-reference-layout';
 import type {
@@ -48,6 +48,7 @@ import {
 import { formatNoteNumber } from './components/docs/layout/note-numbering';
 import { diffReferenceLayout } from './components/docs/layout/reference-layout-projection';
 import { DocumentViewModel } from './components/docs/view-model/document-view-model';
+import './error/diagnostics';
 
 const MAX_PAGES_PER_PUBLICATION = 4;
 const EDIT_COMPLETION_BUDGET_MS = 32;
@@ -142,7 +143,7 @@ function normalizePublicationLimit(
         return MAX_PAGES_PER_PUBLICATION;
     }
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
-        throw new RangeError(`Document layout publication limit "${field}" must be a positive safe integer.`);
+        diagnose(UniverError.Fail.EngineRender.InvalidLayoutPublicationLimit, field);
     }
     return value;
 }
@@ -159,7 +160,7 @@ function normalizeAppliedPageCount(value: number | undefined): number | undefine
         return undefined;
     }
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-        throw new RangeError('Document layout option "appliedPageCount" must be a non-negative safe integer.');
+        diagnose(UniverError.Fail.EngineRender.InvalidAppliedPageCount);
     }
     return value;
 }

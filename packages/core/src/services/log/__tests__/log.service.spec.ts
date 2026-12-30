@@ -16,6 +16,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Injector } from '../../../common/di';
+import { diagnose, trackRecovery, UniverError } from '../../../error/diagnostics';
 import { DesktopLogService, ILogService, LogLevel } from '../log.service';
 
 function createService(): ILogService {
@@ -40,12 +41,12 @@ describe('DesktopLogService', () => {
         service.debug('debug');
         service.log('log');
         service.warn('warn');
-        service.error('error');
+        diagnose(service.diagnostics!, UniverError.Report.Plugin.VersionMismatch, '1', '2');
 
         expect(debugSpy).not.toHaveBeenCalled();
         expect(logSpy).not.toHaveBeenCalled();
         expect(warnSpy).toHaveBeenCalledWith('warn');
-        expect(errorSpy).toHaveBeenCalledWith('error');
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('U10036'));
     });
 
     it('should format tagged messages when logging', () => {
@@ -79,7 +80,8 @@ describe('DesktopLogService', () => {
 
         service.setLogLevel(LogLevel.SILENT);
         service.warn('warn');
-        service.error('error');
+        diagnose(service.diagnostics!, UniverError.Report.Plugin.VersionMismatch, '1', '2');
+        trackRecovery({ operation: 'Clipboard.read', outcome: 'fallback' }, service.diagnostics);
         service.deprecate('deprecated');
 
         expect(warnSpy).not.toHaveBeenCalled();

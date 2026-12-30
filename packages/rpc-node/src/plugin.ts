@@ -17,7 +17,17 @@
 import type { Dependency } from '@univerjs/core';
 import type { IMessageProtocol } from '@univerjs/rpc';
 import type { ChildProcess, Serializable } from 'node:child_process';
-import { IConfigService, ILogService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import {
+    diagnose,
+    IConfigService,
+    ILogService,
+    Inject,
+    Injector,
+    merge,
+    Plugin,
+    trackRecovery,
+    UniverError,
+} from '@univerjs/core';
 import {
     ChannelService,
     DataSyncPrimaryController,
@@ -30,6 +40,7 @@ import { Observable, shareReplay } from 'rxjs';
 import type { IUniverRPCNodeMainConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginMainThreadConfig, PLUGIN_CONFIG_KEY_MAIN_THREAD } from './config/config';
+import './error/diagnostics';
 
 export class UniverRPCNodeMainPlugin extends Plugin {
     static override pluginName = 'UNIVER_RPC_NODE_MAIN_PLUGIN';
@@ -57,7 +68,7 @@ export class UniverRPCNodeMainPlugin extends Plugin {
     override onStarting(): void {
         const { workerSrc } = this._config;
         if (!workerSrc) {
-            throw new Error('[UniverRPCNodeMainPlugin] workerSrc is required for UniverRPCNodeMainPlugin');
+            diagnose(UniverError.Fail.RPCNode.WorkerSourceMissing);
         }
 
         const [messageProtocol, child] = createNodeMessagePortOnMain(this._injector, workerSrc);
@@ -84,8 +95,8 @@ export class UniverRPCNodeMainPlugin extends Plugin {
         if (this._child) {
             try {
                 this._child.kill();
-            } catch (e) {
-                console.error('Failed to kill child process:', e);
+            } catch {
+                trackRecovery({ operation: 'RPC.stopProcess', outcome: 'failed' });
             }
             this._child = null;
         }
@@ -97,7 +108,7 @@ function createNodeMessagePortOnMain(injector: Injector, path: string): [IMessag
 
     const child = fork(path);
     child.on('spawn', () => logService.log('Child computing process spawned!'));
-    child.on('error', (error) => logService.error(error));
+    child.on('error', () => trackRecovery({ operation: 'RPC.childProcess', outcome: 'failed' }, logService.diagnostics));
 
     const messageProtocol: IMessageProtocol = {
         send(message: unknown): void {

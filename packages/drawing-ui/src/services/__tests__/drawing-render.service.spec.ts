@@ -501,7 +501,7 @@ describe('DrawingRenderService', () => {
 
     it('keeps URL drawings visible with their original source when downloading fails', async () => {
         const { service, scene, urlImageService } = createHarness();
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         urlImageService.imageError = new Error('network unavailable');
 
         await service.renderImages(imageParam({
@@ -511,7 +511,7 @@ describe('DrawingRenderService', () => {
 
         const image = scene.objects.get(drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' })) as Image;
         expect(image.getProps().url).toBe('https://example.test/offline.png');
-        expect(errorSpy).toHaveBeenCalledWith(urlImageService.imageError);
+        expect(errorSpy).toHaveBeenCalledWith('[Univer] Drawing.renderImage: fallback');
         errorSpy.mockRestore();
     });
 

@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import { Inject, IUniverInstanceService, UserManagerService } from '@univerjs/core';
+import { diagnose, Inject, IUniverInstanceService, UniverError, UserManagerService } from '@univerjs/core';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../types/comment-reaction';
 import { ThreadCommentModel } from '../models/thread-comment.model';
 import { IThreadCommentAuthzService } from './tc-authz.service';
 import { IThreadCommentDataSourceService } from './tc-datasource.service';
+import '../error/diagnostics';
 
 export class ThreadCommentReactionService {
     constructor(
@@ -35,7 +36,7 @@ export class ThreadCommentReactionService {
 
     async set(options: ISetThreadCommentReactionOptions): Promise<IThreadCommentReactionResult> {
         if (typeof options.emoji !== 'string' || !options.emoji.trim() || typeof options.active !== 'boolean') {
-            throw new TypeError('A comment reaction requires an emoji and a boolean active state.');
+            diagnose(UniverError.Fail.ThreadComment.InvalidReaction);
         }
         return this._request(options, { emoji: options.emoji, active: options.active });
     }

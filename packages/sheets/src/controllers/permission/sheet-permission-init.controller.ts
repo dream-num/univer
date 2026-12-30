@@ -27,6 +27,7 @@ import {
     IUndoRedoService,
     IUniverInstanceService,
     RedoCommandId,
+    trackRecovery,
     UndoCommandId,
     UniverInstanceType,
     UserManagerService,
@@ -115,7 +116,7 @@ export class SheetPermissionInitController extends Disposable {
         if (this._workbookInitialized || this._disposed || this._permissionInitDisabled) return;
         this._workbookInitialized = true;
         this.initProtection();
-        this._initWorkbookPermissionFromSnapshot().catch((error) => this._logService.error(error));
+        this._initWorkbookPermissionFromSnapshot().catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
     }
 
     /**
@@ -132,12 +133,12 @@ export class SheetPermissionInitController extends Disposable {
     }
 
     public refreshRangeProtectPermission() {
-        this._initPermissionsFromSnapshot(this._rangeProtectionRuleModel).catch((error) => this._logService.error(error));
+        this._initPermissionsFromSnapshot(this._rangeProtectionRuleModel).catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
     }
 
     private _initProtectionPermissions(workbooks?: Workbook[]) {
         for (const model of [this._rangeProtectionRuleModel, this._worksheetProtectionRuleModel]) {
-            this._initPermissionsFromSnapshot(model, workbooks).catch((error) => this._logService.error(error));
+            this._initPermissionsFromSnapshot(model, workbooks).catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
         }
     }
 
@@ -197,7 +198,7 @@ export class SheetPermissionInitController extends Disposable {
 
     // Rules in a snapshot batch share one read until its decisions have been applied.
     private _trackProtectionRead(rules: ProtectionRule[], read: Promise<void>) {
-        const pending = read.catch((error) => this._logService.error(error)).finally(() => {
+        const pending = read.catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics)).finally(() => {
             for (const rule of rules) {
                 if (this._pendingProtectionReads.get(rule) === pending) this._pendingProtectionReads.delete(rule);
             }
@@ -302,7 +303,7 @@ export class SheetPermissionInitController extends Disposable {
             // Undo can recreate a sheet with existing bindings without firing either rule-change event.
             for (const model of [this._worksheetProtectionRuleModel, this._worksheetProtectionPointRuleModel]) {
                 this._refreshWorksheetRule(sheet.getUnitId(), sheet.getSheetId(), model, false)
-                    .catch((error) => this._logService.error(error));
+                    .catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
             }
         }));
         this.disposeWithMe(this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET)
@@ -313,7 +314,7 @@ export class SheetPermissionInitController extends Disposable {
         this.disposeWithMe(this._worksheetProtectionRuleModel.ruleChange$.subscribe(({ type, unitId, subUnitId }) => {
             if (type !== 'delete') {
                 this._refreshWorksheetRule(unitId, subUnitId, this._worksheetProtectionRuleModel, false)
-                    .catch((error) => this._logService.error(error));
+                    .catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
             }
         }));
         this.disposeWithMe(this._worksheetProtectionPointRuleModel.pointChange$.subscribe((rule) => {
@@ -321,7 +322,7 @@ export class SheetPermissionInitController extends Disposable {
             if (this._worksheetProtectionPointRuleModel.getRule(unitId, subUnitId) !== rule) return;
 
             this._refreshWorksheetRule(unitId, subUnitId, this._worksheetProtectionPointRuleModel, false)
-                .catch((error) => this._logService.error(error));
+                .catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
         }));
     }
 
@@ -422,7 +423,7 @@ export class SheetPermissionInitController extends Disposable {
             const load = Symbol(workbook.getUnitId());
             loads.set(workbook, load);
             const pending = isRange ? this._loadRangePermissions(workbook, load) : this._loadWorksheetPermissions(workbook);
-            await pending.catch((error) => this._logService.error(error));
+            await pending.catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
             if (loads.get(workbook) === load) this._finishPermissionLoad(workbook, model);
         }));
     }
@@ -512,7 +513,7 @@ export class SheetPermissionInitController extends Disposable {
                     });
                 });
 
-                this._initWorkbookPermissionFromSnapshot().catch((error) => this._logService.error(error));
+                this._initWorkbookPermissionFromSnapshot().catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
                 this._initProtectionPermissions(workbooks);
             })
         );
@@ -523,7 +524,7 @@ export class SheetPermissionInitController extends Disposable {
             const target = model.getTargetByPermissionId(unitId, permissionId);
             if (target) {
                 this._refreshWorksheetRule(unitId, target[1], model, true)
-                    .catch((error) => this._logService.error(error));
+                    .catch(() => trackRecovery({ operation: 'Sheet.refreshPermission', outcome: 'failed' }, this._logService.diagnostics));
             }
         }
         let needClearUndoRedo = false;

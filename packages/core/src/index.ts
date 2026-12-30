@@ -70,6 +70,8 @@ export {
 } from './docs/data-model/paragraph-style';
 export type { IResolveDocumentParagraphStyleOptions } from './docs/data-model/paragraph-style';
 export { getSdtBindingKey, getSdtBindingValue } from './docs/sdt-binding';
+export type { IDiagnosticContext, IDiagnosticEntry, IDiagnosticError, IRecoveryEvent, IUniverErrorModules, TErrorModules } from './error/diagnostics';
+export { diagnose, trackRecovery, UniverError } from './error/diagnostics';
 export { EventState, EventSubject, fromEventSubject } from './observer/observable';
 export type { IEventObserver } from './observer/observable';
 export { AuthzIoLocalService } from './services/authz-io/authz-io-local.service';

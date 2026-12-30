@@ -15,9 +15,9 @@
  */
 
 import type { ICommand } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
-import { CommandType, LocaleService } from '@univerjs/core';
+import { CommandType, LocaleService, trackRecovery } from '@univerjs/core';
 import { IDialogService } from '@univerjs/ui';
+import type { LocaleKey } from '../../locale/types';
 import { IBatchSaveImagesService } from '../../services/batch-save-images.service';
 import { BATCH_SAVE_IMAGES_DIALOG_ID } from '../../views/batch-save-images/component-name';
 
@@ -35,8 +35,8 @@ export const SaveCellImagesCommand: ICommand = {
             try {
                 await batchSaveService.downloadSingleImage(images[0]);
                 return true;
-            } catch (error) {
-                console.error('Failed to download image:', error);
+            } catch {
+                trackRecovery({ operation: 'Images.download', outcome: 'skipped' });
                 return false;
             }
         }

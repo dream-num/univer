@@ -17,6 +17,7 @@
 import type { ContextService, IDisposable, Nullable } from '@univerjs/core';
 import {
     createIdentifier,
+    diagnose,
     Disposable,
     DocumentDataModel,
     FOCUSING_UNIVER_EDITOR,
@@ -24,11 +25,13 @@ import {
     IUniverInstanceService,
     remove,
     toDisposable,
+    UniverError,
     UniverInstanceType,
     Workbook,
 } from '@univerjs/core';
 import { fromEvent } from 'rxjs';
 import { isEmbedBoundaryTarget } from '../../utils/embed-boundary';
+import '../../error/diagnostics';
 
 type FocusHandlerFn = (unitId: string) => void;
 
@@ -119,7 +122,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
 
     registerFocusHandler(type: UniverInstanceType, handler: FocusHandlerFn): IDisposable {
         if (this._focusHandlers.has(type)) {
-            throw new Error(`[DesktopLayoutService]: handler of type ${type} bas been registered!`);
+            diagnose(UniverError.Fail.UI.DuplicateFocusHandler, type);
         }
 
         this._focusHandlers.set(type, handler);
@@ -132,7 +135,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
             return toDisposable(() => remove(this._contentElements, container));
         }
 
-        throw new Error('[DesktopLayoutService]: content container already registered!');
+        diagnose(UniverError.Fail.UI.DuplicateContainer, 'content');
     }
 
     getContentElement(): HTMLElement {
@@ -141,7 +144,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
 
     registerRootContainerElement(container: HTMLElement): IDisposable {
         if (this._rootContainerElement) {
-            throw new Error('[DesktopLayoutService]: root container already registered!');
+            diagnose(UniverError.Fail.UI.DuplicateContainer, 'root');
         }
 
         this._rootContainerElement = container;
@@ -159,7 +162,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
             return toDisposable(() => remove(this._allContainers, container));
         }
 
-        throw new Error('[LayoutService]: container already registered!');
+        diagnose(UniverError.Fail.UI.DuplicateContainer, 'layout');
     }
 
     checkElementInCurrentContainers(element: HTMLElement): boolean {

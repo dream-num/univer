@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export { InsertFunctionCommand } from './commands/commands/insert-function.command';
 export type { IInsertFunction, IInsertFunctionCommandParams } from './commands/commands/insert-function.command';
 export { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from './config/config';

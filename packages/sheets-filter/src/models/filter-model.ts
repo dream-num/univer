@@ -20,18 +20,21 @@ import {
     CellValueType,
     ColorKit,
     DataStreamTreeTokenType,
+    diagnose,
     Disposable,
     extractPureTextFromCell,
     mergeSets,
     Rectangle,
     regexp,
     Tools,
+    UniverError,
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
 import type { IAutoFilter, IColorFilters, ICustomFilter, ICustomFilters, IFilterColumn, IFilters } from './types';
 import { createTextNotEqualsFilter, ensureNumeric, getCustomFilterFn, isNumericFilterFn } from './custom-filters';
 import { CustomFilterOperator, FilterBy } from './types';
+import '../error/diagnostics';
 
 const EMPTY = () => new Set<number>();
 const DOCUMENT_END = `${DataStreamTreeTokenType.PARAGRAPH}${DataStreamTreeTokenType.SECTION_BREAK}`;
@@ -153,7 +156,7 @@ export class FilterModel extends Disposable {
 
     getRange(): IRange {
         if (!this._range) {
-            throw new Error('[FilterModel] could not get range before a range is set!');
+            diagnose(UniverError.Fail.SheetsFilter.RangeNotSet, 'get range');
         }
 
         return this._range;
@@ -211,7 +214,7 @@ export class FilterModel extends Disposable {
      */
     setCriteria(col: number, criteria: Nullable<IFilterColumn>, reCalc = false): void {
         if (!this._range) {
-            throw new Error('[FilterModel] could not set criteria before a range is set!');
+            diagnose(UniverError.Fail.SheetsFilter.RangeNotSet, 'set criteria');
         }
 
         if (!criteria) {
@@ -270,12 +273,12 @@ export class FilterModel extends Disposable {
     private _setCriteriaWithoutReCalc(col: number, criteria: IFilterColumn): void {
         const range = this._range;
         if (!range) {
-            throw new Error('[FilterModel] could not set criteria before a range is set!');
+            diagnose(UniverError.Fail.SheetsFilter.RangeNotSet, 'set criteria');
         }
 
         const { startColumn, endColumn } = range;
         if (col > endColumn || col < startColumn) {
-            throw new Error(`[FilterModel] could not set criteria on column ${col} which is out of range!`);
+            diagnose(UniverError.Fail.SheetsFilter.ColumnOutOfBounds, col);
         }
 
         let filterColumn: FilterColumn;

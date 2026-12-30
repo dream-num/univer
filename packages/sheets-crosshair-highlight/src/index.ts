@@ -15,6 +15,7 @@
  */
 
 import './global.css';
+import './error/diagnostics';
 
 export {
     DisableCrosshairHighlightOperation,

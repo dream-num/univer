@@ -27,12 +27,14 @@ import type {
 } from '@univerjs/sheets-drawing';
 import {
     ArrangeTypeEnum,
+    diagnose,
     DrawingTypeEnum,
     generateRandomId,
     ICommandService,
     ImageSourceType,
     Inject,
     Injector,
+    UniverError,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { getImageSize } from '@univerjs/drawing';
@@ -1278,6 +1280,6 @@ export class FOverGridImage extends FBase {
 
 function validateImageOpacity(opacity: number): void {
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
-        throw new RangeError('Sheet image opacity must be between 0 and 1.');
+        diagnose(UniverError.Fail.Image.InvalidOpacity, 'Sheet');
     }
 }

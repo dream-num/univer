@@ -24,6 +24,7 @@ import {
     RemoteRegisterFunctionService,
     RemoteRegisterFunctionServiceName,
 } from './services/remote/remote-register-function.service';
+import './error/diagnostics';
 
 @DependentOn(UniverFormulaEnginePlugin)
 export class UniverRemoteSheetsFormulaPlugin extends Plugin {

@@ -18,7 +18,7 @@ import type { ICellWithCoord, IDisposable, INeedCheckDisposable, Injector, ISele
 import type { ISelectionStyle, ISheetLocation } from '@univerjs/sheets';
 import type { ICanvasPopup, ICellAlert, IDropdownParam } from '@univerjs/sheets-ui';
 import type { ComponentType } from '@univerjs/ui';
-import { DisposableCollection, generateRandomId, ILogService, toDisposable } from '@univerjs/core';
+import { diagnose, DisposableCollection, generateRandomId, toDisposable, UniverError } from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { CellAlertManagerService, IMarkSelectionService, ISheetCellDropdownManagerService, ISheetClipboardService, SheetCanvasPopManagerService, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { FRange } from '@univerjs/sheets/facade';
@@ -243,14 +243,12 @@ interface IFRangeSheetsUIMixin {
 class FRangeSheetsUIMixin extends FRange implements IFRangeSheetsUIMixin {
     override getCell(): ICellWithCoord {
         const renderManagerService = this._injector.get(IRenderManagerService);
-        const logService = this._injector.get(ILogService);
         const unitId = this._workbook.getUnitId();
         const subUnitId = this._worksheet.getSheetId();
         const render = renderManagerService.getRenderUnitById(unitId);
         const skeleton = render?.with(SheetSkeletonManagerService).getSkeletonParam(subUnitId)?.skeleton;
         if (!skeleton) {
-            logService.error('[Facade]: `FRange.getCell` can only be called in current worksheet');
-            throw new Error('`FRange.getCell` can only be called in current worksheet');
+            diagnose(UniverError.Fail.SheetsUI.CellSkeletonUnavailable);
         }
 
         return skeleton.getCellWithCoordByIndex(this._range.startRow, this._range.startColumn);

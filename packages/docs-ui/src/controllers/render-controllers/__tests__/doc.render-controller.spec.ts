@@ -862,7 +862,7 @@ describe('DocRenderController bounded input publication', () => {
             disposeLayoutMount,
             recover,
         });
-        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const error = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
             await vi.advanceTimersByTimeAsync(1_000);
             expect(editor.startWorkerLayout).toHaveBeenCalledOnce();
@@ -889,7 +889,7 @@ describe('DocRenderController bounded input publication', () => {
             disposeLayoutMount: async () => {},
             recover,
         });
-        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const error = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const startMain = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
         try {
             await vi.advanceTimersByTimeAsync(1_000);
@@ -918,7 +918,7 @@ describe('DocRenderController bounded input publication', () => {
             disposeLayoutMount: async () => {},
             recover,
         });
-        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const error = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const startMain = vi.spyOn(editor.skeleton, 'startIncrementalLayout');
         try {
             await vi.advanceTimersByTimeAsync(1_000);
@@ -932,11 +932,8 @@ describe('DocRenderController bounded input publication', () => {
 
             expect(recover).not.toHaveBeenCalled();
             expect(startMain).toHaveBeenCalled();
-            const messages = error.mock.calls.map(([message]) => String(message));
-            expect(messages.some((message) => message.includes(
-                '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
-            ))).toBe(true);
-            expect(messages.some((message) => message.includes('recovery failed'))).toBe(false);
+            expect(error).toHaveBeenCalledWith('[Univer] Layout.worker: fallback');
+            expect(error).not.toHaveBeenCalledWith('[Univer] Layout.recoverWorker: fallback');
         } finally {
             editor.dispose();
         }

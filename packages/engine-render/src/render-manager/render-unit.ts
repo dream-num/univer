@@ -24,11 +24,12 @@ import type {
     UniverInstanceType,
 } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import { Disposable, Inject, Injector, isClassDependencyItem, LookUp } from '@univerjs/core';
+import { diagnose, Disposable, Inject, Injector, isClassDependencyItem, LookUp, UniverError } from '@univerjs/core';
 import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
 import type { Engine } from '../engine';
 import type { Scene } from '../scene';
 import type { RenderComponentType } from './render-manager.service';
+import '../error/diagnostics';
 
 /**
  * Public interface of a {@link RenderUnit}.
@@ -325,7 +326,7 @@ class RenderUnitDependencyService {
             };
         }
 
-        throw new Error('[RenderUnit]: render dependency could only be an class!');
+        diagnose(UniverError.Fail.EngineRender.InvalidRenderDependency);
     }
 }
 

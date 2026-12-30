@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DesktopLogService, ILogService, Injector } from '@univerjs/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HTTPHeaders } from '../../headers';
 import { HTTPParams } from '../../params';
 import { HTTPRequest } from '../../request';
@@ -95,7 +96,18 @@ function createRequest(responseType: string, extra: Record<string, unknown> = {}
     } as any);
 }
 
+let injector: Injector;
+
+beforeEach(() => {
+    injector = new Injector([
+        [ILogService, { useClass: DesktopLogService }],
+        [XHRHTTPImplementation],
+    ]);
+});
+
 afterEach(() => {
+    injector.dispose();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     xhrInstances.length = 0;
 });
@@ -103,7 +115,7 @@ afterEach(() => {
 describe('XHRHTTPImplementation', () => {
     it('sends requests with headers, credentials and JSON body, then parses JSON responses', async () => {
         vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest as never);
-        const impl = new XHRHTTPImplementation({ debug: vi.fn(), error: vi.fn() } as any);
+        const impl = injector.get(XHRHTTPImplementation);
         const events: any[] = [];
         const promise = new Promise<void>((resolve, reject) => {
             impl.send(createRequest('json')).subscribe({
@@ -131,7 +143,7 @@ describe('XHRHTTPImplementation', () => {
 
     it('returns null for no-content responses and raw text for text responses', async () => {
         vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest as never);
-        const impl = new XHRHTTPImplementation({ debug: vi.fn(), error: vi.fn() } as any);
+        const impl = injector.get(XHRHTTPImplementation);
 
         const noContentPromise = new Promise<any>((resolve, reject) => {
             impl.send(createRequest('json')).subscribe({ next: resolve, error: reject });
@@ -150,9 +162,8 @@ describe('XHRHTTPImplementation', () => {
     });
 
     it('emits response errors for status errors, invalid JSON, blob mismatches, and network failures', async () => {
-        const logService = { debug: vi.fn(), error: vi.fn() };
         vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest as never);
-        const impl = new XHRHTTPImplementation(logService as any);
+        const impl = injector.get(XHRHTTPImplementation);
 
         const statusError = new Promise((resolve, reject) => {
             impl.send(createRequest('json')).subscribe({ next: resolve, error: reject });
@@ -184,12 +195,11 @@ describe('XHRHTTPImplementation', () => {
         xhrInstances[3].statusText = '';
         xhrInstances[3].emit('error');
         await expect(networkError).rejects.toMatchObject({ status: 0, statusText: 'Unknown Error' });
-        expect(logService.error).toHaveBeenCalled();
     });
 
     it('aborts pending requests and removes event listeners when unsubscribed', () => {
         vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest as never);
-        const impl = new XHRHTTPImplementation({ debug: vi.fn(), error: vi.fn() } as any);
+        const impl = injector.get(XHRHTTPImplementation);
         const subscription = impl.send(createRequest('json')).subscribe({ error: () => undefined });
         const xhr = xhrInstances[0];
 

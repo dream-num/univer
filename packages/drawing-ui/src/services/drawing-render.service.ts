@@ -26,6 +26,7 @@ import {
     IUniverInstanceService,
     IURLImageService,
     PositionedObjectLayoutType,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -172,15 +173,15 @@ export class DrawingRenderService {
                     if (imageSourceType === ImageSourceType.UUID) {
                         try {
                             imageConfig.url = await this._imageIoService.getImage(source);
-                        } catch (error) {
-                            console.error(error);
+                        } catch {
+                            trackRecovery({ operation: 'Drawing.renderImage', outcome: 'skipped' });
                             continue;
                         }
                     } else if (imageSourceType === ImageSourceType.URL) {
                         try {
                             imageConfig.url = await this._urlImageService.getImage(source);
-                        } catch (error) {
-                            console.error(error);
+                        } catch {
+                            trackRecovery({ operation: 'Drawing.renderImage', outcome: 'fallback' });
                             imageConfig.url = source;
                         }
                         shouldBeCache = true;

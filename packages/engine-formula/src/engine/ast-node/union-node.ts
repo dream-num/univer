@@ -61,7 +61,6 @@ export class UnionNode extends BaseAstNode {
         const rightNode = rightChild.getValue();
 
         if (leftNode == null || rightNode == null) {
-            console.error('UnionNode execute leftNode or rightNode is null');
             this.setValue(ErrorValueObject.create(ErrorType.VALUE));
             return;
         }

@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
+import { BehaviorSubject } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IDocumentData } from '../../../types/interfaces';
 import type { Univer } from '../../../univer';
 import type { IResources } from '../../resource-manager/type';
-import { BehaviorSubject } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestBed } from '../../__tests__/create-test-bed';
 import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '../../../common/const';
 import { UnitModel, UniverInstanceType } from '../../../common/unit';
-import { createTestBed } from '../../__tests__/create-test-bed';
 import { IUniverInstanceService } from '../../instance/instance.service';
 import { IResourceManagerService } from '../../resource-manager/type';
 import { IResourceLoaderService } from '../type';
@@ -491,7 +491,7 @@ describe('ResourceLoaderService', () => {
 
     it('should ignore malformed persisted resource payloads when hooks are registered later', () => {
         const resourceManagerService = univer.__getInjector().get(IResourceManagerService);
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const onLoad = vi.fn();
 
         univer.createUnit(UniverInstanceType.UNIVER_DOC, createDocData('doc-bad-resource', [
@@ -508,7 +508,7 @@ describe('ResourceLoaderService', () => {
         });
 
         expect(onLoad).not.toHaveBeenCalled();
-        expect(errorSpy).toHaveBeenCalledWith('Load Document{doc-bad-resource} Resources{DOC_BAD_PLUGIN} Data Error.');
+        expect(errorSpy).toHaveBeenCalledWith('[Univer] Resource.loadDocument: skipped');
 
         errorSpy.mockRestore();
     });

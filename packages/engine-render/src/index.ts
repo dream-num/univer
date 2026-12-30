@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export {
     AlignmentSnapSession,
     getAlignmentRectXAnchors,

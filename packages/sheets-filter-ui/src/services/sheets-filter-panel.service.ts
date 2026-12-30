@@ -29,6 +29,7 @@ import {
     LocaleService,
     Quantity,
     Tools,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
@@ -268,9 +269,9 @@ export class SheetsFilterPanelService extends Disposable implements ISheetsFilte
         let filterByModel: ByValuesModel;
         try {
             filterByModel = await ByValuesModel.fromFilterColumn(this._injector, filterModel, col, this._options?.getCachedColumnRows?.());
-        } catch (error) {
+        } catch {
             if (setupVersion === this._setupVersion) {
-                this._logService.error(error);
+                trackRecovery({ operation: 'SheetFilter.loadValues', outcome: 'fallback' }, this._logService.diagnostics);
             }
             return false;
         }
@@ -302,9 +303,9 @@ export class SheetsFilterPanelService extends Disposable implements ISheetsFilte
         let filterByModel: ByColorsModel;
         try {
             filterByModel = await ByColorsModel.fromFilterColumn(this._injector, filterModel, col, this._options?.getCachedColumnRows?.());
-        } catch (error) {
+        } catch {
             if (setupVersion === this._setupVersion) {
-                this._logService.error(error);
+                trackRecovery({ operation: 'SheetFilter.loadColors', outcome: 'fallback' }, this._logService.diagnostics);
             }
             return false;
         }

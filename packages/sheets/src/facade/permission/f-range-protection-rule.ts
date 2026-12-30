@@ -16,7 +16,7 @@
 
 import type { IRange } from '@univerjs/core';
 import type { IDeleteRangeProtectionCommandParams, ISetProtectionParams } from '@univerjs/sheets';
-import { ICommandService, Inject, IPermissionService, Rectangle, Tools } from '@univerjs/core';
+import { diagnose, ICommandService, Inject, IPermissionService, Rectangle, Tools, UniverError } from '@univerjs/core';
 import {
     DeleteRangeProtectionCommand,
     RangeProtectionRuleModel,
@@ -31,7 +31,7 @@ import { RANGE_PERMISSION_POINT_MAP } from './permission-point-map';
 import { RangePermissionPoint } from './permission-types';
 
 export function getProtectionRanges(ranges: FRange[], unitId: string, subUnitId: string): IRange[] {
-    if (!ranges?.length) throw new Error('Ranges cannot be empty');
+    if (!ranges?.length) diagnose(UniverError.Fail.SheetsPermission.EmptyRanges);
     return ranges.map((range) => {
         if (range.getUnitId() !== unitId || range.getSheetId() !== subUnitId) {
             throw new Error('Protection ranges must belong to the target worksheet');
@@ -192,7 +192,7 @@ export class FRangeProtectionRule {
     async setPoint(point: RangePermissionPoint, value: boolean): Promise<void> {
         const PermissionPointClass = RANGE_PERMISSION_POINT_MAP[point];
         if (!PermissionPointClass) {
-            throw new Error(`Unknown range permission point: ${point}`);
+            diagnose(UniverError.Fail.SheetsPermission.UnknownRangePoint, point);
         }
 
         const instance = new PermissionPointClass(this._unitId, this._subUnitId, this._permissionId);

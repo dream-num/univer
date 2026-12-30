@@ -19,6 +19,7 @@ import { createIdentifier, IConfigService, Inject, Injector, merge, Plugin, Quan
 import pkg from '../package.json';
 import { defaultPluginWorkerConfig, DOCS_WORKER_PLUGIN_CONFIG_KEY } from './config/config';
 import { startDocsLayoutWorker } from './layout-worker/worker';
+import './error/diagnostics';
 
 export interface IDocsWorkerReferenceLayout {
     id: string;

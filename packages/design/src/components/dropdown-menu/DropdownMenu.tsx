@@ -15,6 +15,7 @@
  */
 
 import type { ComponentProps, ReactNode } from 'react';
+import { diagnose, UniverError } from '@univerjs/core';
 import { useState } from 'react';
 import {
     DropdownMenuCheckboxItem,
@@ -30,6 +31,7 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from './DropdownMenuPrimitive';
+import '../../error/diagnostics';
 
 interface IDropdownMenuNormalItem {
     type: 'item';
@@ -148,7 +150,7 @@ export function DropdownMenu(props: IDropdownMenuProps) {
                             }
                         } else {
                             if (option.value === undefined) {
-                                throw new Error('[DropdownMenu]: `value` is required');
+                                diagnose(UniverError.Fail.Design.RadioOptionValueRequired);
                             }
                             return (
                                 <DropdownMenuRadioItem

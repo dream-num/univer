@@ -15,7 +15,7 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import { diagnose, IConfigService, Inject, Injector, merge, Plugin, UniverError } from '@univerjs/core';
 import type {
     IUniverRPCMainThreadConfig,
 } from './config/config';
@@ -33,6 +33,7 @@ import { ChannelService, IRPCChannelService } from './services/rpc/channel.servi
 import {
     createWebWorkerMessagePortOnMain,
 } from './services/rpc/implementations/web-worker-rpc.service';
+import './error/diagnostics';
 
 /**
  * This plugin is used to register the RPC services on the main thread. It
@@ -73,7 +74,7 @@ export class UniverRPCMainThreadPlugin extends Plugin {
     override onStarting(): void {
         const { workerURL } = this._config;
         if (!workerURL) {
-            throw new Error('[UniverRPCMainThreadPlugin]: The workerURL is required for the RPC main thread plugin.');
+            diagnose(UniverError.Fail.RPC.WorkerUrlMissing);
         }
 
         const worker = workerURL instanceof Worker ? workerURL : new Worker(workerURL);

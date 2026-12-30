@@ -24,6 +24,7 @@ import type {
 import {
     CellValueType,
     CommandType,
+    diagnose,
     ICommandService,
     ILogService,
     Injector,
@@ -35,6 +36,8 @@ import {
     Rectangle,
     sequenceExecute,
     Tools,
+    trackRecovery,
+    UniverError,
 } from '@univerjs/core';
 import { FormulaDataModel, getTableColumnIndex } from '@univerjs/engine-formula';
 import {
@@ -53,6 +56,7 @@ import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 import { convertCellDataToString, getStringFromDataStream } from '../../util';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
 import { getInheritanceSource, getRowInheritanceMutations } from '../utils/table-row-inheritance';
+import '../../error/diagnostics';
 
 export interface IExpandSheetTableParams extends ISheetLocationBase {
     tableId: string;
@@ -267,7 +271,7 @@ export function getRowExtensions(
     const commands = accessor.get(ICommandService);
     const missing = [...preRedos, ...redos, ...undos, ...preUndos].find(({ id }) => !commands.hasCommand(id));
     if (missing) {
-        accessor.get(ILogService).error(commandId, missing.id);
+        diagnose(accessor.get(ILogService).diagnostics ?? {}, UniverError.Report.SheetsTable.ExtensionCommandMissing, commandId, missing.id);
         return;
     }
     const tableRow = { tableId: params.tableId, editId: params.redoUndoId };
@@ -330,9 +334,9 @@ export const ExpandSheetTableCommand: ICommand<IExpandSheetTableParams> = {
             redos.push(...inherited.redos, ...extensions.redos);
             undos.unshift(...extensions.undos, ...inherited.undos);
         }
-        const { result, index, error } = sequenceExecute(redos, commands);
+        const { result } = sequenceExecute(redos, commands);
         if (!result) {
-            accessor.get(ILogService).error(ExpandSheetTableCommand.id, redos[index].id, error);
+            trackRecovery({ operation: 'SheetTable.expand', outcome: 'failed' }, accessor.get(ILogService).diagnostics);
             return false;
         }
         if (header) {
@@ -341,7 +345,7 @@ export const ExpandSheetTableCommand: ICommand<IExpandSheetTableParams> = {
                 applied = commands.syncExecuteCommand(header.redo.id, header.redo.params);
             } finally {
                 if (!applied && !commands.syncExecuteCommand(undo.id, undo.params)) {
-                    accessor.get(ILogService).error(ExpandSheetTableCommand.id, undo.id);
+                    trackRecovery({ operation: 'SheetTable.rollback', outcome: 'failed' }, accessor.get(ILogService).diagnostics);
                 }
             }
             if (!applied) {

@@ -24,6 +24,7 @@ import {
     GridType,
     PositionedObjectLayoutType,
     TabStopAlignment,
+    trackRecovery,
 } from '@univerjs/core';
 import type { IDocumentSkeletonGlyph } from '../../../../../basics/i-document-skeleton-cached';
 import type { ISectionBreakConfig } from '../../../../../basics/interfaces';
@@ -434,7 +435,7 @@ function createShapingLineBreaker(
         } else {
             // Legacy synchronous layout cannot wait for a code-split dictionary.
             // Incremental layout prepares it before reaching this shaping boundary.
-            hyphen.loadPattern(lang).catch((error: unknown) => console.error(error));
+            hyphen.loadPattern(lang).catch(() => trackRecovery({ operation: 'Layout.loadHyphenation', outcome: 'fallback' }));
         }
     }
     if (traditionalLayout) {

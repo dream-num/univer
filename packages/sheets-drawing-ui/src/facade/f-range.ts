@@ -15,7 +15,7 @@
  */
 
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { IUniverInstanceService, trackRecovery, UniverInstanceType } from '@univerjs/core';
 import { getCurrentTypeOfRenderer, IRenderManagerService } from '@univerjs/engine-render';
 import { FileNamePart, IBatchSaveImagesService, SheetDrawingUpdateController } from '@univerjs/sheets-drawing-ui';
 import { FRange } from '@univerjs/sheets/facade';
@@ -123,8 +123,8 @@ export class FRangeSheetsDrawingUIMixin extends FRange implements IFRangeSheetsD
             try {
                 await batchSaveService.downloadSingleImage(images[0]);
                 return true;
-            } catch (error) {
-                console.error('Failed to download image:', error);
+            } catch {
+                trackRecovery({ operation: 'Images.download', outcome: 'skipped' });
                 return false;
             }
         }
@@ -152,8 +152,8 @@ export class FRangeSheetsDrawingUIMixin extends FRange implements IFRangeSheetsD
                 columnIndex: useColumnIndex,
             }, unitId, subUnitId);
             return true;
-        } catch (error) {
-            console.error('Failed to save images:', error);
+        } catch {
+            trackRecovery({ operation: 'Images.save', outcome: 'failed' });
             return false;
         }
     }

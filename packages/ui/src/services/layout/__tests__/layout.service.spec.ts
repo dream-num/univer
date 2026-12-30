@@ -173,7 +173,10 @@ describe('DesktopLayoutService', () => {
         expect(() => service.registerRootContainerElement(createElement('other-root'))).toThrow('[DesktopLayoutService]: root container already registered!');
         expect(() => service.registerContentElement(content)).toThrow('[DesktopLayoutService]: content container already registered!');
         expect(() => service.registerContainerElement(container)).toThrow('[LayoutService]: container already registered!');
-        expect(() => service.registerFocusHandler(UniverInstanceType.UNIVER_SLIDE, () => {})).toThrow('[DesktopLayoutService]: handler of type 3 bas been registered!');
+        expect(() => service.registerFocusHandler(UniverInstanceType.UNIVER_SLIDE, () => {})).toThrow(expect.objectContaining({
+            diagnosticCode: 'U11405',
+            message: expect.stringContaining('handler of type 3'),
+        }));
     });
 
     it('updates focus context from window focus events and editor active state', async () => {

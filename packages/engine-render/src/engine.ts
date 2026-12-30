@@ -15,13 +15,13 @@
  */
 
 import type { IDisposable, Nullable } from '@univerjs/core';
+import { diagnose, Disposable, EventSubject, noop, toDisposable, Tools, UniverError } from '@univerjs/core';
+import { Observable, shareReplay, Subject } from 'rxjs';
 import type { CURSOR_TYPE } from './basics/const';
 import type { IEvent, IKeyboardEvent, IPointerEvent } from './basics/i-events';
 import type { ITimeMetric, ITransformChangeState } from './basics/interfaces';
 import type { IBasicFrameInfo } from './basics/performance-monitor';
 import type { Scene } from './scene';
-import { Disposable, EventSubject, noop, toDisposable, Tools } from '@univerjs/core';
-import { Observable, shareReplay, Subject } from 'rxjs';
 import { RENDER_CLASS_TYPE } from './basics/const';
 import { DeviceType, PointerInput } from './basics/i-events';
 import { TRANSFORM_CHANGE_OBSERVABLE_TYPE } from './basics/interfaces';
@@ -30,6 +30,7 @@ import { getPointerPrefix, getSizeForDom, IsSafari, requestNewFrame } from './ba
 import { Canvas, CanvasRenderMode } from './canvas';
 import { observeClientRect } from './floating/util';
 import { ICanvasColorService } from './services/canvas-color.service';
+import './error/diagnostics';
 
 export interface IEngineOption {
     elementWidth: number;
@@ -70,7 +71,7 @@ export class Engine extends Disposable {
     public get clientRect$(): Observable<void> {
         return this._rect$ || (this._rect$ = new Observable((subscriber) => {
             if (!this._container) {
-                throw new Error('[Engine]: cannot subscribe to rect changes when container is not set!');
+                diagnose(UniverError.Fail.EngineRender.ContainerMissing, 'subscribe to rect changes');
             }
 
             const sub = observeClientRect(this._container).subscribe(() => subscriber.next());
@@ -313,7 +314,7 @@ export class Engine extends Disposable {
         this._clearResizeListener();
 
         if (!this._container) {
-            throw new Error('[Engine]: cannot unmount when container is not set!');
+            diagnose(UniverError.Fail.EngineRender.ContainerMissing, 'unmount');
         }
 
         this._container.removeChild(this.getCanvasElement());

@@ -15,7 +15,7 @@
  */
 
 import type { ICommand } from '@univerjs/core';
-import { CommandType, ICommandService } from '@univerjs/core';
+import { CommandType, diagnose, ICommandService, UniverError } from '@univerjs/core';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult } from '../../types/comment-reaction';
 import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
 import type { IUpdateCommentPayload } from '../mutations/comment.mutation';
@@ -28,6 +28,7 @@ import {
     ResolveCommentMutation,
     UpdateCommentMutation,
 } from '../mutations/comment.mutation';
+import '../../error/diagnostics';
 
 type CommentWriteKind = 'resolve' | 'update';
 const latestWriteVersions = new WeakMap<IThreadComment, Record<CommentWriteKind, number>>();
@@ -115,7 +116,7 @@ export const SetCommentReactionCommand: ICommand<ISetThreadCommentReactionOption
     type: CommandType.COMMAND,
     handler(accessor, options) {
         if (!options) {
-            throw new TypeError('A comment reaction target is required.');
+            diagnose(UniverError.Fail.ThreadComment.ReactionTargetRequired);
         }
         return accessor.get(ThreadCommentReactionService).set(options);
     },

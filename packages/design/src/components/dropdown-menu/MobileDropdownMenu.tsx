@@ -15,12 +15,14 @@
  */
 
 import type { ReactNode } from 'react';
+import { diagnose, UniverError } from '@univerjs/core';
 import { CheckMarkIcon } from '@univerjs/icons';
 import { useState } from 'react';
 import type { DropdownMenuType, IDropdownMenuProps } from './DropdownMenu';
 import { clsx } from '../../helper/clsx';
 import { MobileDropdownSurface } from '../dropdown/MobileDropdownSurface';
 import { MobileActionRow } from '../mobile-action-row/MobileActionRow';
+import '../../error/diagnostics';
 
 export type IMobileDropdownMenuProps = IDropdownMenuProps;
 
@@ -65,7 +67,7 @@ export function MobileDropdownMenu(props: IMobileDropdownMenuProps) {
 
                 const { value } = option;
                 if (value === undefined) {
-                    throw new Error('[DropdownMenu]: `value` is required');
+                    diagnose(UniverError.Fail.Design.RadioOptionValueRequired);
                 }
 
                 return (

@@ -42,6 +42,7 @@ import {
     CellValueType,
     cloneCellDataWithSpanAndDisplay,
     createIdentifier,
+    diagnose,
     Disposable,
     ErrorService,
     extractPureTextFromCell,
@@ -64,6 +65,8 @@ import {
     ThemeService,
     toDisposable,
     Tools,
+    trackRecovery,
+    UniverError,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine-render';
@@ -129,6 +132,7 @@ import {
     rangeIntersectWithDiscreteRange,
     spilitLargeSetRangeValuesMutations,
 } from './utils';
+import '../../error/diagnostics';
 
 export const PREDEFINED_HOOK_NAME_COPY = {
     DEFAULT_COPY: 'default-copy',
@@ -538,7 +542,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return this._pastePlainText(text, pasteType, target);
         }
 
-        this._logService.error('[SheetClipboardService]', 'No valid data on clipboard');
+        trackRecovery({ operation: 'Sheet.paste', outcome: 'failed' }, this._logService.diagnostics);
 
         return false;
     }
@@ -645,7 +649,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
 
     addClipboardHook(hook: ISheetClipboardHook): IDisposable {
         if (this._clipboardHooks.findIndex((h) => h.id === hook.id) !== -1) {
-            this._logService.error('[SheetClipboardService]', 'hook already exists', hook.id);
+            diagnose(this._logService.diagnostics ?? {}, UniverError.Report.SheetsUI.DuplicateClipboardHook, hook.id);
             return { dispose: () => { /* empty */ } };
         }
 

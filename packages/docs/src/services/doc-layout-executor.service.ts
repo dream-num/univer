@@ -29,6 +29,7 @@ import type {
     IDocumentLayoutSessionStartOptions,
 } from '@univerjs/engine-render';
 import {
+    diagnose,
     Disposable,
     DocumentFlavor,
     ICommandService,
@@ -43,6 +44,8 @@ import {
     ModernDocumentWidthMode,
     requestImmediateMacroTask,
     toDisposable,
+    trackRecovery,
+    UniverError,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout } from '@univerjs/engine-render';
@@ -80,6 +83,7 @@ import {
     DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS,
 } from '../common/doc-layout-executor';
 import { createDocumentLayoutSnapshot } from './document-layout-snapshot';
+import '../error/diagnostics';
 
 type DocLayoutCustomRangePresentationProvider = (
     unitId: string,
@@ -311,8 +315,8 @@ export class DocLayoutExecutorService extends Disposable {
             for (const unitId of this._sessions.keys()) {
                 const dataModel = this._getEligibleModel(unitId);
                 if (dataModel != null) {
-                    this._replaceSession(dataModel).catch((error: unknown) => {
-                        this._logService.error('[DocLayoutExecutorService]: failed to refresh Worker locale.', error);
+                    this._replaceSession(dataModel).catch(() => {
+                        trackRecovery({ operation: 'Layout.refreshWorkerLocale', outcome: 'fallback' }, this._logService.diagnostics);
                     });
                 }
             }
@@ -321,7 +325,7 @@ export class DocLayoutExecutorService extends Disposable {
 
     register(executor: IDocLayoutExecutor): IDisposable {
         if (this._executor != null) {
-            throw new Error('A document layout executor is already registered.');
+            diagnose(UniverError.Fail.DocsLayout.DuplicateExecutor);
         }
 
         this._executor = executor;
@@ -358,7 +362,7 @@ export class DocLayoutExecutorService extends Disposable {
                 diagnostic,
                 recoveryUnitId: null,
             });
-            this._logService.error('[DocLayoutExecutorService]: document layout executor initialization failed.', error);
+            trackRecovery({ operation: 'Layout.initializeWorker', outcome: 'fallback' }, this._logService.diagnostics);
         });
         for (const unit of this._univerInstanceService.getAllUnitsForType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)) {
             this._createSessionIfEligible(unit);
@@ -556,9 +560,9 @@ export class DocLayoutExecutorService extends Disposable {
         if (executor != null) {
             for (const [unitId, session] of this._sessions) {
                 this._markSessionDisposed(session);
-                executor.disposeSession({ unitId, sessionEpoch: session.sessionEpoch }).catch((error: unknown) => {
+                executor.disposeSession({ unitId, sessionEpoch: session.sessionEpoch }).catch(() => {
                     if (this._executor === executor) {
-                        this._logService.error('[DocLayoutExecutorService]: failed to dispose a Worker session.', error);
+                        trackRecovery({ operation: 'Layout.disposeWorker', outcome: 'failed' }, this._logService.diagnostics);
                     }
                 });
             }
@@ -577,8 +581,8 @@ export class DocLayoutExecutorService extends Disposable {
             return;
         }
 
-        this._replaceSession(dataModel).catch((error: unknown) => {
-            this._logService.error('[DocLayoutExecutorService]: failed to create a Worker session.', error);
+        this._replaceSession(dataModel).catch(() => {
+            trackRecovery({ operation: 'Layout.createWorkerSession', outcome: 'fallback' }, this._logService.diagnostics);
         });
     }
 
@@ -594,8 +598,8 @@ export class DocLayoutExecutorService extends Disposable {
 
         const session = this._sessions.get(params.unitId);
         if (session == null) {
-            this._replaceSession(dataModel).catch((error: unknown) => {
-                this._logService.error('[DocLayoutExecutorService]: failed to snapshot a document mutation.', error);
+            this._replaceSession(dataModel).catch(() => {
+                trackRecovery({ operation: 'Layout.snapshotMutation', outcome: 'skipped' }, this._logService.diagnostics);
             });
             return;
         }
@@ -696,12 +700,12 @@ export class DocLayoutExecutorService extends Disposable {
         });
         session.queue = startTask.then(
             () => undefined,
-            (error: unknown) => {
+            () => {
                 if (session.disposed || this._executor !== executor) {
                     return;
                 }
                 session.needsResnapshot = true;
-                this._logService.error('[DocLayoutExecutorService]: synchronized layout start failed.', error);
+                trackRecovery({ operation: 'Layout.startSession', outcome: 'fallback' }, this._logService.diagnostics);
             }
         );
         return startTask;
@@ -787,9 +791,9 @@ export class DocLayoutExecutorService extends Disposable {
         this._sessions.delete(unitId);
         this._hydrationSamples.delete(unitId);
         const executor = this._executor;
-        executor?.disposeSession({ unitId, sessionEpoch: session.sessionEpoch }).catch((error: unknown) => {
+        executor?.disposeSession({ unitId, sessionEpoch: session.sessionEpoch }).catch(() => {
             if (this._executor === executor) {
-                this._logService.error('[DocLayoutExecutorService]: failed to dispose a Worker session.', error);
+                trackRecovery({ operation: 'Layout.disposeWorker', outcome: 'failed' }, this._logService.diagnostics);
             }
         });
     }
@@ -867,7 +871,7 @@ export class DocLayoutExecutorService extends Disposable {
 
     private _requireExecutor(): IDocLayoutExecutor {
         if (this._executor == null) {
-            throw new Error('No document layout executor is registered.');
+            diagnose(UniverError.Fail.DocsLayout.ExecutorNotRegistered);
         }
         return this._executor;
     }

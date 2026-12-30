@@ -19,6 +19,7 @@ import {
     CustomRangeType,
     DocumentFlavor,
     ICommandService,
+    ILogService,
     IUniverInstanceService,
     JSONX,
     LifecycleService,
@@ -281,7 +282,7 @@ describe('DocLayoutExecutorService', () => {
         } else {
             vi.mocked(executor.startLayout).mockReturnValue(pending);
         }
-        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const error = vi.spyOn(injector.get(ILogService).diagnostics!, 'onRecovery').mockImplementation(() => {});
         service.register(executor);
         univer.createUnit<IDocumentData, DocumentDataModel>(
             UniverInstanceType.UNIVER_DOC,
@@ -307,7 +308,7 @@ describe('DocLayoutExecutorService', () => {
         vi.mocked(executor.disposeSession).mockReturnValue(new Promise<void>((_resolve, reject) => {
             rejectCleanup = reject;
         }));
-        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const error = vi.spyOn(injector.get(ILogService).diagnostics!, 'onRecovery').mockImplementation(() => {});
         const registration = service.register(executor);
         univer.createUnit<IDocumentData, DocumentDataModel>(
             UniverInstanceType.UNIVER_DOC,
@@ -327,7 +328,7 @@ describe('DocLayoutExecutorService', () => {
         rejectCleanup(failure);
         await Promise.resolve();
         if (state === 'active') {
-            expect(error).toHaveBeenCalledWith(expect.stringContaining('failed to dispose a Worker session'), failure);
+            expect(error).toHaveBeenCalledWith({ operation: 'Layout.disposeWorker', outcome: 'failed' });
         } else {
             expect(error).not.toHaveBeenCalled();
         }

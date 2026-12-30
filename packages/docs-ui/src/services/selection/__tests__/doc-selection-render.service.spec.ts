@@ -269,7 +269,7 @@ function createService() {
             getContextValue: vi.fn(() => false),
         },
         _logService: {
-            error: vi.fn(),
+            diagnostics: { onRecovery: vi.fn() },
         },
         _movingSelection$: new Subject(),
         _textSelectionInner$: {

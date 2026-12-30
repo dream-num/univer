@@ -18,15 +18,16 @@
 /* eslint-disable no-case-declarations */
 
 import type { Subscriber } from 'rxjs';
+import { diagnose, ILogService, UniverError } from '@univerjs/core';
+import { Observable } from 'rxjs';
 import type { HTTPRequest } from '../request';
 import type { HTTPEvent, HTTPResponseBody } from '../response';
 import type { IHTTPImplementation } from './implementation';
-import { ILogService } from '@univerjs/core';
-import { Observable } from 'rxjs';
 import { HTTPHeaders } from '../headers';
 import { HTTPStatusCode } from '../http';
 import { HTTPProgress, HTTPResponse, HTTPResponseError } from '../response';
 import { parseFetchParamsFromRequest } from './util';
+import '../../../error/diagnostics';
 
 /**
  * An HTTP implementation using Fetch API. This implementation can both run in browser and Node.js.
@@ -75,8 +76,6 @@ export class FetchHTTPImplementation implements IHTTPImplementation {
                 headers: error.headers,
             });
 
-            this._logService.error('[FetchHTTPImplementation]: network error', e);
-
             subscriber.error(e);
 
             return;
@@ -107,8 +106,6 @@ export class FetchHTTPImplementation implements IHTTPImplementation {
                 statusText,
                 headers: responseHeaders,
             });
-
-            this._logService.error('[FetchHTTPImplementation]: network error', e);
 
             subscriber.error(e);
         }
@@ -163,8 +160,6 @@ export class FetchHTTPImplementation implements IHTTPImplementation {
                 headers: new HTTPHeaders(response.headers),
             });
 
-            this._logService.error('[FetchHTTPImplementation]: network error', e);
-
             subscriber.error(e);
 
             return null;
@@ -197,6 +192,6 @@ function deserialize(request: HTTPRequest, bin: Uint8Array, contentType: string)
         case 'arraybuffer':
             return bin.buffer;
         default:
-            throw new Error(`[FetchHTTPImplementation]: unknown response type: ${request.responseType}.`);
+            diagnose(UniverError.Fail.Network.UnknownResponseType, request.responseType);
     }
 }

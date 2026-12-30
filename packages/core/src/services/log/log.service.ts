@@ -16,6 +16,7 @@
 
 /* eslint-disable no-console */
 
+import type { IDiagnosticContext } from '../../error/diagnostics';
 import { createIdentifier } from '../../common/di';
 import { Disposable } from '../../shared/lifecycle';
 
@@ -33,10 +34,10 @@ type ArgsType = any[];
 type ConsoleType = typeof console.log | typeof console.error | typeof console.warn | typeof console.debug;
 
 export interface ILogService {
+    readonly diagnostics?: IDiagnosticContext;
     debug(...args: ArgsType): void;
     log(...args: ArgsType): void;
     warn(...args: ArgsType): void;
-    error(...args: ArgsType): void;
     deprecate(...args: ArgsType): void;
 
     setLogLevel(enabled: LogLevel): void;
@@ -46,12 +47,26 @@ export const ILogService = createIdentifier<ILogService>('univer.log');
 
 export class DesktopLogService extends Disposable implements ILogService {
     private _logLevel: LogLevel = LogLevel.INFO;
+    readonly diagnostics: IDiagnosticContext = {
+        onRecovery: ({ operation, outcome }) => {
+            if (this._logLevel >= LogLevel.ERROR) {
+                console.warn(`[Univer] ${operation}: ${outcome}`);
+            }
+        },
+        output: (error) => {
+            if (this._logLevel >= LogLevel.ERROR) {
+                console.error(error.message);
+            }
+        },
+    };
+
     private _deduction = new Set<string>();
 
     override dispose(): void {
         super.dispose();
 
         this._logLevel = LogLevel.INFO;
+        this.diagnostics.onReport = undefined;
         this._deduction.clear();
     }
 
@@ -70,12 +85,6 @@ export class DesktopLogService extends Disposable implements ILogService {
     warn(...args: ArgsType): void {
         if (this._logLevel >= LogLevel.WARN) {
             this._log(console.warn, ...args);
-        }
-    }
-
-    error(...args: ArgsType): void {
-        if (this._logLevel >= LogLevel.ERROR) {
-            this._log(console.error, ...args);
         }
     }
 

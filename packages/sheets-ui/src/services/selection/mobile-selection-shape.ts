@@ -294,8 +294,6 @@ export class MobileSelectionControl extends SelectionControl {
                     });
                 }
                 break;
-            default:
-                console.error('unknown range type');
         }
     }
 }

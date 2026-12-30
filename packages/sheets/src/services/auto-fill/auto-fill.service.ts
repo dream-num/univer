@@ -27,6 +27,7 @@ import type { Observable } from 'rxjs';
 import {
     BooleanNumber,
     createIdentifier,
+    diagnose,
     Direction,
     Disposable,
     ICommandService,
@@ -39,6 +40,7 @@ import {
     Rectangle,
     sequenceExecute,
     toDisposable,
+    UniverError,
     UniverInstanceType,
 } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
@@ -57,6 +59,7 @@ import { SetSelectionsOperation } from '../../commands/operations/selection.oper
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import AutoFillRules from './rules';
 import { AUTO_FILL_APPLY_TYPE, AUTO_FILL_HOOK_TYPE } from './type';
+import '../../error/diagnostics';
 
 const {
     chnNumberRule,
@@ -340,7 +343,7 @@ export class AutoFillService extends Disposable implements IAutoFillService {
     registerRule(rule: IAutoFillRule) {
         // if rule.type is used, console error
         if (this._rules.find((r) => r.type === rule.type)) {
-            throw new Error(`Registry rule failed, type '${rule.type}' already exist!`);
+            diagnose(UniverError.Fail.Sheets.DuplicateAutoFillRule, rule.type);
         }
         // insert rules according to the rule.priority, the higher priority will be inserted at the beginning of the array
         const index = this._rules.findIndex((r) => r.priority < rule.priority);

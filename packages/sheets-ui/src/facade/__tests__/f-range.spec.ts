@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { ILogService, RANGE_TYPE } from '@univerjs/core';
+import { RANGE_TYPE } from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { CellAlertManagerService, CellAlertType, IMarkSelectionService, ISheetCellDropdownManagerService, ISheetClipboardService, SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { FRange } from '@univerjs/sheets/facade';
@@ -114,7 +114,6 @@ describe('FRange UI mixin', () => {
         const skeleton = {
             getCellWithCoordByIndex: vi.fn(() => cellWithCoord),
         };
-        const logService = { error: vi.fn() };
         const render = {
             with: vi.fn(() => ({
                 getSkeletonParam: vi.fn(() => ({ skeleton })),
@@ -125,7 +124,6 @@ describe('FRange UI mixin', () => {
         };
 
         tokens.set(IRenderManagerService, renderManager);
-        tokens.set(ILogService, logService);
 
         const getCell = (FRange.prototype as any).getCell;
         const getCellRect = (FRange.prototype as any).getCellRect;
@@ -149,8 +147,13 @@ describe('FRange UI mixin', () => {
                 getSkeletonParam: vi.fn(() => null),
             })),
         }));
-        expect(() => getCell.call(range)).toThrowError('`FRange.getCell` can only be called in current worksheet');
-        expect(logService.error).toHaveBeenCalled();
+        const output = vi.spyOn(console, 'error');
+        try {
+            expect(() => getCell.call(range)).toThrowError(/U11101/);
+            expect(output).not.toHaveBeenCalled();
+        } finally {
+            output.mockRestore();
+        }
     });
 
     it('generates html and manages popup/alert/highlight/dropdown lifecycle', () => {

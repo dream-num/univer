@@ -15,7 +15,7 @@
  */
 
 export class CustomCommandExecutionError extends Error {
-    constructor(message: string) {
+    constructor(message: string, readonly commandId?: string) {
         super(message);
         this.name = 'CustomCommandExecutionError';
     }

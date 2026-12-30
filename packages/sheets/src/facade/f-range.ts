@@ -54,6 +54,7 @@ import {
     covertCellValue,
     covertCellValues,
     DEFAULT_STYLES,
+    diagnose,
     Dimension,
     getDisplayValueFromCell,
     getOriginCellValue,
@@ -66,6 +67,7 @@ import {
     Rectangle,
     RichTextValue,
     TextStyleValue,
+    UniverError,
     WrapStrategy,
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
@@ -156,7 +158,8 @@ export class FRange extends FBaseInitialable {
             this._range.endRow >= maxRows ||
             this._range.endColumn >= maxColumns
         ) {
-            throw new Error(`Range is out of bounds. Max rows: ${maxRows}, Max columns: ${maxColumns}, Given range: ${JSON.stringify(this._range)}`);
+            const { startRow, startColumn, endRow, endColumn } = this._range;
+            diagnose(UniverError.Fail.Sheets.RangeOutOfBounds, startRow, startColumn, endRow, endColumn, maxRows, maxColumns);
         }
 
         this._runInitializers(
@@ -1428,7 +1431,7 @@ export class FRange extends FBaseInitialable {
         const realValue = covertCellValue(value);
 
         if (!realValue) {
-            throw new Error('Invalid value');
+            diagnose(UniverError.Fail.Sheets.InvalidCellValue);
         }
 
         this._commandService.syncExecuteCommand(SetRangeValuesCommand.id, {
@@ -1466,7 +1469,7 @@ export class FRange extends FBaseInitialable {
         const realValue = covertCellValue(value);
 
         if (!realValue) {
-            throw new Error('Invalid value');
+            diagnose(UniverError.Fail.Sheets.InvalidCellValue);
         }
 
         this._commandService.syncExecuteCommand(SetRangeValuesCommand.id, {
@@ -1783,7 +1786,7 @@ export class FRange extends FBaseInitialable {
         } else if (fontWeight === null) {
             value = null;
         } else {
-            throw new Error('Invalid fontWeight');
+            diagnose(UniverError.Fail.Sheets.InvalidFontWeight);
         }
 
         const style: IStyleTypeValue<BooleanNumber | null> = {
@@ -1829,7 +1832,7 @@ export class FRange extends FBaseInitialable {
         } else if (fontStyle === null) {
             value = null;
         } else {
-            throw new Error('Invalid fontStyle');
+            diagnose(UniverError.Fail.Sheets.InvalidFontStyle);
         }
 
         const style: IStyleTypeValue<BooleanNumber | null> = {
@@ -1886,7 +1889,7 @@ export class FRange extends FBaseInitialable {
             this._setFontUnderline(null);
             this._setFontStrikethrough(null);
         } else {
-            throw new Error('Invalid fontLine');
+            diagnose(UniverError.Fail.Sheets.InvalidFontLine);
         }
         return this;
     }
@@ -2355,7 +2358,7 @@ export class FRange extends FBaseInitialable {
 
             return this.activate();
         } else {
-            throw new Error('The range is not a single cell');
+            diagnose(UniverError.Fail.Sheets.SingleCellRequired);
         }
     }
 
@@ -2978,7 +2981,7 @@ export class FRange extends FBaseInitialable {
         const newEndColumn = numColumns ? newStartColumn + numColumns - 1 : endColumn + columnOffset;
 
         if (newStartRow < 0 || newStartColumn < 0 || newEndRow < 0 || newEndColumn < 0) {
-            throw new Error('The row or column index is out of range');
+            diagnose(UniverError.Fail.Sheets.NegativeOffsetCoordinate);
         }
 
         return this._injector.createInstance(FRange, this._workbook, this._worksheet, {
@@ -3120,7 +3123,7 @@ export class FRange extends FBaseInitialable {
         const _targetRange = targetRange.getRange();
 
         if (!Rectangle.contains(_targetRange, _sourceRange)) {
-            throw new Error('AutoFill target range must contain source range');
+            diagnose(UniverError.Fail.Sheets.AutoFillSourceNotContained);
         }
 
         const { startRow: sourceStartRow, startColumn: sourceStartColumn, endRow: sourceEndRow, endColumn: sourceEndColumn } = _sourceRange;
@@ -3128,7 +3131,7 @@ export class FRange extends FBaseInitialable {
 
         // If both row and column count are different, throw error
         if ((sourceEndRow - sourceStartRow) !== (targetEndRow - targetStartRow) && (sourceEndColumn - sourceStartColumn) !== (targetEndColumn - targetStartColumn)) {
-            throw new Error('AutoFill can only fill in one direction');
+            diagnose(UniverError.Fail.Sheets.AutoFillDirectionInvalid);
         }
 
         // If the direction includes both left and right, throw error
@@ -3137,7 +3140,7 @@ export class FRange extends FBaseInitialable {
             sourceStartColumn !== targetStartColumn &&
             sourceEndColumn !== targetEndColumn
         ) {
-            throw new Error('AutoFill can only fill in one direction');
+            diagnose(UniverError.Fail.Sheets.AutoFillDirectionInvalid);
         }
 
         // If the direction includes both up and down, throw error
@@ -3146,7 +3149,7 @@ export class FRange extends FBaseInitialable {
             sourceStartRow !== targetStartRow &&
             sourceEndRow !== targetEndRow
         ) {
-            throw new Error('AutoFill can only fill in one direction');
+            diagnose(UniverError.Fail.Sheets.AutoFillDirectionInvalid);
         }
 
         return this._commandService.executeCommand(AutoFillCommand.id, {

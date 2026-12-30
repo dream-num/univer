@@ -50,6 +50,7 @@ import {
     IUniverInstanceService,
     JSON1,
     Rectangle,
+    trackRecovery,
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import {
@@ -1273,12 +1274,8 @@ export class SheetDrawingTransformAffectedController extends Disposable {
                     }
 
                     this._refreshDrawingTransform(command, unitId, subUnitId, ranges);
-                } catch (error) {
-                    this._logService.error('[SheetDrawingTransformAffectedController]', 'Drawing layout refresh failed', {
-                        commandId: command.id,
-                        params: command.params,
-                        error,
-                    });
+                } catch {
+                    trackRecovery({ operation: 'Drawing.refreshLayout', outcome: 'skipped' }, this._logService.diagnostics);
                 }
             })
         );

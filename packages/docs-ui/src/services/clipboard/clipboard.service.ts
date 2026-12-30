@@ -52,6 +52,7 @@ import {
     SliceBodyType,
     toDisposable,
     Tools,
+    trackRecovery,
     UndoCommand,
     UniverInstanceType,
     validateDocBodyStructure,
@@ -391,8 +392,8 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
                         return true;
                     }
                 }
-            } catch (error) {
-                this._logService.error('[DocClipboardService] copy selection failed', error);
+            } catch {
+                trackRecovery({ operation: 'Document.copy', outcome: 'failed' }, this._logService.diagnostics);
                 return false;
             }
         }
@@ -416,8 +417,8 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
                 !isCopyInHeaderFooter && needCache,
                 plainTextList
             );
-        } catch (e) {
-            this._logService.error('[DocClipboardService] copy failed', e);
+        } catch {
+            trackRecovery({ operation: 'Document.copy', outcome: 'failed' }, this._logService.diagnostics);
             return false;
         }
 
@@ -698,10 +699,6 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             endOffset: activeEndOffset,
             style,
         } = textRanges[0] ?? {};
-        if (segmentId == null) {
-            this._logService.error('[DocClipboardController] segmentId is not existed');
-        }
-
         if (textRanges.length === 0 && rectRanges.length === 0) {
             return false;
         }
@@ -757,7 +754,7 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
                 wholeBodySelected,
             });
         } catch {
-            this._logService.error('[DocClipboardController] cut content failed');
+            trackRecovery({ operation: 'Document.cut', outcome: 'failed' }, this._logService.diagnostics);
             return false;
         }
     }
@@ -818,10 +815,6 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         const insertionAnchor = activeRange ?? docRanges.find((range) => range.isActive) ?? docRanges[0];
         const { segmentId, endOffset: activeEndOffset, style } = insertionAnchor || {};
 
-        if (segmentId == null) {
-            this._logService.error('[DocClipboardController] segmentId does not exist!');
-        }
-
         if (activeEndOffset == null) {
             return false;
         }
@@ -865,7 +858,6 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
                 textRanges,
             });
         } catch {
-            this._logService.error('[DocClipboardController]', 'clipboard is empty.');
             return false;
         }
     }

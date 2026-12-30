@@ -16,7 +16,7 @@
 
 import type { IAccessor, IDrawingSearch, IExecutionOptions, IMutation } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam, IDrawingJson1Type, IDrawingOrderMapParam } from '@univerjs/drawing';
-import { CommandType, ILogService, Quantity } from '@univerjs/core';
+import { CommandType, ILogService, Quantity, trackRecovery } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
@@ -114,8 +114,8 @@ function refreshReceivedDrawings(
             } else {
                 accessor.get(ILogService).warn('[SetDrawingApplyMutation]', 'Skipping invalid drawing placement', object, result);
             }
-        } catch (error) {
-            accessor.get(ILogService).error('[SetDrawingApplyMutation]', 'Drawing placement refresh failed', object, error);
+        } catch {
+            trackRecovery({ operation: 'Drawing.refreshPlacement', outcome: 'failed' }, accessor.get(ILogService).diagnostics);
         }
     }
     if (drawings.length) {

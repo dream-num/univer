@@ -41,6 +41,7 @@ import type { LocaleKey } from '@univerjs/sheets/locale/types';
 import {
     BooleanNumber,
     covertCellValue,
+    diagnose,
     Direction,
     generateIntervalsByPoints,
     ICommandService,
@@ -50,6 +51,7 @@ import {
     LocaleService,
     ObjectMatrix,
     RANGE_TYPE,
+    UniverError,
     WorksheetHiddenState,
     WrapStrategy,
 } from '@univerjs/core';
@@ -102,17 +104,12 @@ import { covertToColRange, covertToRowRange } from './utils';
 
 function assertValidRowInsertion(methodName: string, rowIndex: number, rowCount: number, howMany: number): void {
     if (!Number.isInteger(howMany) || howMany <= 0) {
-        throw new RangeError(`${methodName}(): row count ${howMany} must be a positive integer.`);
+        diagnose(UniverError.Fail.Sheets.InvalidRowCount, methodName, howMany);
     }
 
     const lastRowIndex = rowCount - 1;
     if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex > lastRowIndex) {
-        throw new RangeError(
-            `${methodName}(): row index ${rowIndex} is out of bounds. ` +
-            `The worksheet has ${rowCount} rows; expected an integer from 0 to ${lastRowIndex}. ` +
-            `To insert ${howMany} row(s) at the bottom, use insertRowsAfter(${lastRowIndex}, ${howMany}). ` +
-            `To resize the worksheet directly, use setRowCount(${rowCount + howMany}).`
-        );
+        diagnose(UniverError.Fail.Sheets.RowIndexOutOfBounds, methodName, rowIndex, rowCount, howMany);
     }
 }
 
@@ -519,7 +516,7 @@ export class FWorksheet extends FBaseInitialable {
                 sheetId: this._worksheet.getSheetId(),
             };
         } else {
-            throw new Error('Invalid range specification');
+            diagnose(UniverError.Fail.Sheets.InvalidRangeSpecification);
         }
 
         return this._injector.createInstance(FRange, this._workbook, sheet, range);
@@ -1883,7 +1880,7 @@ export class FWorksheet extends FBaseInitialable {
         const { unitId, sheetId } = range.getRange();
 
         if (unitId !== this._workbook.getUnitId() || sheetId !== this._worksheet.getSheetId()) {
-            throw new Error('Specified range must be part of the sheet.');
+            diagnose(UniverError.Fail.Sheets.RangeOutsideWorksheet);
         }
 
         this._fWorkbook.setActiveRange(range);
@@ -2358,7 +2355,7 @@ export class FWorksheet extends FBaseInitialable {
             return this.showSheet();
         }
         if (hidden !== WorksheetHiddenState.HIDDEN && hidden !== WorksheetHiddenState.VERY_HIDDEN) {
-            throw new RangeError(`Unsupported worksheet hidden state: ${String(hidden)}`);
+            diagnose(UniverError.Fail.Sheets.InvalidHiddenState, String(hidden));
         }
         if (this._worksheet.getHiddenState() === hidden) {
             return this;

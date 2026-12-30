@@ -19,6 +19,7 @@ import type { Observable } from 'rxjs';
 import { BehaviorSubject, combineLatest, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { IPermissionPoint, IPermissionService } from './type';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Disposable } from '../../shared';
 import { PermissionStatus } from './type';
 
@@ -100,7 +101,7 @@ export class PermissionService extends Disposable implements IPermissionService 
         const subjectList = permissionIdList.map((id) => {
             const subject = this._permissionPointMap?.get(id);
             if (!subject) {
-                throw new Error(`[PermissionService]: ${id} permissionPoint does not exist!`);
+                diagnose(UniverError.Fail.Permission.PointNotRegistered, id);
             }
             return subject.asObservable();
         });
@@ -117,7 +118,7 @@ export class PermissionService extends Disposable implements IPermissionService 
         const valueList = permissionIdList.map((id) => {
             const subject = this._permissionPointMap?.get(id);
             if (!subject) {
-                throw new Error(`[PermissionService]: ${id} permissionPoint does not exist!`);
+                diagnose(UniverError.Fail.Permission.PointNotRegistered, id);
             }
             return subject.getValue();
         });

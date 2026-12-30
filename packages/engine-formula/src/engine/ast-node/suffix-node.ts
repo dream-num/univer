@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
+import { DateSystem } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { Anchorarray } from '../../functions/lookup/anchorarray';
 import type { BaseReferenceObject, FunctionVariantType } from '../reference-object/base-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
-import { DateSystem } from '@univerjs/core';
 import { ErrorType } from '../../basics/error-type';
 import { suffixToken } from '../../basics/token';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
@@ -118,7 +118,6 @@ export class SuffixNodeFactory extends BaseAstNodeFactory {
 
         const functionExecutor = this._functionService.getExecutor(functionName);
         if (!functionExecutor) {
-            console.error(`No function ${param}`);
             return ErrorNode.create(ErrorType.NAME);
         }
         return new SuffixNode(tokenTrim, functionExecutor);

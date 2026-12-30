@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export { AddSheetTableCommand } from './commands/commands/add-sheet-table.command';
 export type { IAddSheetTableCommandParams } from './commands/commands/add-sheet-table.command';
 export type { IAddTableThemeCommandParams } from './commands/commands/add-table-theme.command';

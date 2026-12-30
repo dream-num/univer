@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { diagnose, UniverError } from '@univerjs/core';
 import { ColorWheelMultiIcon } from '@univerjs/icons';
 import { memo, useContext, useRef, useState } from 'react';
 import type { IColorPickerProps } from './ColorPicker';
@@ -38,6 +39,7 @@ import { ColorInput } from './ColorInput';
 import { ColorSpectrum } from './ColorSpectrum';
 import { HueSlider } from './HueSlider';
 import { MobileColorPresets } from './MobileColorPresets';
+import '../../error/diagnostics';
 
 const MemoizedColorSpectrum = memo(ColorSpectrum);
 const MemoizedHueSlider = memo(HueSlider);
@@ -72,9 +74,9 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
                     color = { hsv: rgbToHsv(r, g, b), alpha };
                 }
             }
-        } catch (error) {
+        } catch {
             color = selection.color;
-            console.error('Invalid value:', error);
+            diagnose(UniverError.Report.Design.InvalidColorPickerValue, format);
         }
         setSelection({ value, format, color });
         if (draft) {

@@ -22,6 +22,7 @@ import {
     ILogService,
     IUniverInstanceService,
     LocaleService,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { ActionRow, borderTopClassName, Button, clsx, Switch } from '@univerjs/design';
@@ -108,7 +109,7 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                 loadingTimer = setTimeout(() => {
                     setLoading(false);
                 }, 100);
-            }).catch((error) => logService.error(error));
+            }).catch(() => trackRecovery({ operation: 'Sheet.loadPermission', outcome: 'failed' }, logService.diagnostics));
         }
 
         return () => {
@@ -182,7 +183,7 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                         variant="primary"
                         disabled={loading}
                         onClick={() => {
-                            handleChangeActionPermission().catch((error) => logService.error(error));
+                            handleChangeActionPermission().catch(() => trackRecovery({ operation: 'Sheet.updatePermission', outcome: 'failed' }, logService.diagnostics));
                             dialogService.close(UNIVER_SHEET_PERMISSION_DIALOG_ID);
                         }}
                     >

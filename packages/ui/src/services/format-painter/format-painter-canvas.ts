@@ -15,6 +15,7 @@
  */
 
 import type { IDisposable } from '@univerjs/core';
+import { trackRecovery } from '@univerjs/core';
 import type { FormatPainterSessionService, IFormatPainterTarget } from './format-painter-session.service';
 
 export const FORMAT_PAINTER_CURSOR_CSS = `
@@ -84,7 +85,7 @@ export function bindFormatPainterCanvas(
         applyTask = setTimeout(() => {
             const target = active() ? options.getTarget(event) : null;
             if (target) {
-                session.apply(options.adapterId, target).catch((error: unknown) => console.error('[FormatPainter]', error));
+                session.apply(options.adapterId, target).catch(() => trackRecovery({ operation: 'FormatPainter.apply', outcome: 'failed' }));
             }
         }, 0);
     };

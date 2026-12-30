@@ -15,6 +15,7 @@
  */
 
 import './global.css';
+import './error/diagnostics';
 
 export type { IUniverActionRecorderConfig } from './config/config';
 export { menuSchema as ActionRecorderMenuSchema } from './menu/action-recorder.menu';

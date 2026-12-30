@@ -22,12 +22,14 @@ import type {
 } from '@univerjs/sheets';
 import {
     cellToRange,
+    diagnose,
     IAuthzIoService,
     ICommandService,
     Inject,
     Injector,
     IPermissionService,
     Rectangle,
+    UniverError,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import {
@@ -276,7 +278,7 @@ export class FWorksheetPermission extends FBase {
         for (const [key, value] of Object.entries(points)) {
             if (typeof value !== 'boolean') continue;
             const Point = WORKSHEET_PERMISSION_POINT_MAP[key as WorksheetPermissionPoint];
-            if (!Point) throw new Error(`Unknown worksheet permission point: ${key}`);
+            if (!Point) diagnose(UniverError.Fail.SheetsPermission.UnknownWorksheetPoint, key);
             const action = new Point(unitId, subUnitId).subType;
             const changes = defaultWorksheetPermissionPoint.includes(action) ? panelChanges : worksheetChanges;
             changes.push({ action, allowed: value });
@@ -454,7 +456,7 @@ export class FWorksheetPermission extends FBase {
     getPoint(point: WorksheetPermissionPoint): boolean {
         const PointClass = WORKSHEET_PERMISSION_POINT_MAP[point];
         if (!PointClass) {
-            throw new Error(`Unknown worksheet permission point: ${point}`);
+            diagnose(UniverError.Fail.SheetsPermission.UnknownWorksheetPoint, point);
         }
 
         const instance = new PointClass(this._unitId, this._subUnitId);
@@ -587,7 +589,7 @@ export class FWorksheetPermission extends FBase {
         }>
     ): Promise<FRangeProtectionRule[]> {
         if (!configs || configs.length === 0) {
-            throw new Error('Configs cannot be empty');
+            diagnose(UniverError.Fail.SheetsPermission.EmptyConfiguration);
         }
 
         const created = await this._createRangeRules(this._prepareRangeRules(configs));
@@ -712,8 +714,8 @@ export class FWorksheetPermission extends FBase {
                     unitID: this._unitId,
                 });
                 options.allowedUsers = collaborators.map((c) => c.subject?.userID || c.id);
-            } catch (error) {
-                console.error(`Failed to fetch collaborators for rule ${rule.id}:`, error);
+            } catch {
+                console.warn('Unable to inspect range collaborators.');
             }
         }
 

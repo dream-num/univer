@@ -46,6 +46,7 @@ import {
     Optional,
     RANGE_DIRECTION,
     RxDisposable,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
@@ -1239,10 +1240,6 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         const activeTextRange = this._getActiveRangeInstance();
 
         if (activeTextRange == null || activeTextRange.anchorNodePosition == null) {
-            this._logService.error(
-                '[DocSelectionRenderService] _updateActiveRangeFocusPosition: active range has no anchor'
-            );
-
             return;
         }
 
@@ -1338,8 +1335,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     protected _tryMoving(moveOffsetX: number, moveOffsetY: number) {
         try {
             this._moving(moveOffsetX, moveOffsetY);
-        } catch (error) {
-            this._logService.error('[DocSelectionRenderService] Failed to update moving selection', error);
+        } catch {
+            trackRecovery({ operation: 'Document.moveSelection', outcome: 'skipped' }, this._logService.diagnostics);
         }
     }
 

@@ -25,6 +25,7 @@ import {
     ObjectMatrix,
     Optional,
     sequenceExecute,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -119,7 +120,7 @@ export class CalculateResultApplyController extends Disposable {
                     if (result.result) {
                         this._session?.markResultApplied(FormulaResultApplicationType.SHEET, params);
                     } else {
-                        this._logService.error('[CalculateResultApplyController]', 'Failed to apply sheet formula results', result);
+                        trackRecovery({ operation: 'Formula.applyResult', outcome: 'failed' }, this._logService.diagnostics);
                         this._session?.markResultApplicationFailed(params, FormulaResultApplicationType.SHEET);
                     }
                 }

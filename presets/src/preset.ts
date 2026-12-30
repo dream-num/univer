@@ -15,7 +15,15 @@
  */
 
 import type { DependencyOverride, IUniverConfig, Plugin, PluginCtor } from '@univerjs/core';
-import { IAuthzIoService, IMentionIOService, IUndoRedoService, LogLevel, Univer } from '@univerjs/core';
+import {
+    diagnose,
+    IAuthzIoService,
+    IMentionIOService,
+    IUndoRedoService,
+    LogLevel,
+    Univer,
+    UniverError,
+} from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 
 export * from '@univerjs/core/facade';
@@ -85,7 +93,7 @@ export function createUniver(options: CreateUniverOptions) {
         const [realPlugin, pluginConfig] = Array.isArray(plugin) ? [plugin[0], plugin[1]] : [plugin];
 
         if (pluginsMap.has(realPlugin.pluginName)) {
-            throw new Error(`Plugin ${realPlugin.pluginName} already registered by presets or other ways! Repeated registration may cause potential problems, please check your code.`);
+            diagnose(UniverError.Fail.Plugin.DuplicateRegistration, realPlugin.pluginName);
         }
 
         pluginsMap.set(realPlugin.pluginName, { plugin: realPlugin, options: pluginConfig });

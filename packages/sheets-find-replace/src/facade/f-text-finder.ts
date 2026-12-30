@@ -16,10 +16,11 @@
 
 import type { IRange, Nullable, Workbook } from '@univerjs/core';
 import type { IFindComplete, IFindMatch, IFindReplaceState } from '@univerjs/find-replace';
-import { Disposable, Inject, Injector, IUniverInstanceService } from '@univerjs/core';
+import { diagnose, Disposable, Inject, Injector, IUniverInstanceService, UniverError } from '@univerjs/core';
 import { createInitFindReplaceState, FindBy, FindReplaceModel, FindReplaceState, IFindReplaceService } from '@univerjs/find-replace';
 import { FRange } from '@univerjs/sheets/facade';
 import { filter, firstValueFrom } from 'rxjs';
+import '@univerjs/sheets-find-replace';
 
 /**
  * @ignore
@@ -411,7 +412,7 @@ export class FTextFinder extends Disposable implements IFTextFinder {
 
     getCurrentMatch(): Nullable<FRange> {
         if (!this._state.findCompleted || !this._complete) {
-            throw new Error('Find operation is not completed.');
+            diagnose(UniverError.Fail.SheetsFindReplace.SearchNotCompleted);
         }
         const match = this._model?.currentMatch$.value;
         if (!match) {

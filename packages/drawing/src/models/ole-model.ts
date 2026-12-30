@@ -15,8 +15,9 @@
  */
 
 import type { IBaseAttachment, IDisposable } from '@univerjs/core';
-import { sha256, UniverInstanceType } from '@univerjs/core';
+import { diagnose, sha256, UniverError, UniverInstanceType } from '@univerjs/core';
 import type { IImageData } from './image-model-interface';
+import '../error/diagnostics';
 
 export const OLE_RESOURCE_NAME = 'UNIVER_OLE_ATTACHMENT_PLUGIN';
 export const OLE_MAX_RESOURCE_BYTES = 50 * 1024 * 1024;
@@ -211,7 +212,7 @@ export async function prepareOleResource(resource: IOleResource, mode: 'json' | 
         if (mode === 'unit') {
             const attachment = await io!.upload(new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mimeType }), targetUnitId!);
             if (!attachment.source || attachment.sourceType !== 'UUID' || attachment.size !== file.size) {
-                throw new Error('Invalid persisted OLE attachment response');
+                diagnose(UniverError.Fail.Drawing.InvalidAttachmentUploadResult);
             }
             file.attachment = attachment;
             delete file.data;

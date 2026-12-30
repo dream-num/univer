@@ -30,6 +30,7 @@ import type { JSONXActions } from './json-x/json-x';
 import { isInternalEditorID } from '../../common/const';
 import { mergeWith } from '../../common/lodash';
 import { UnitModel, UniverInstanceType } from '../../common/unit';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { generateRandomId } from '../../shared/random-id';
 import { Tools } from '../../shared/tools';
 import { createSectionId } from '../section-break-id';
@@ -399,7 +400,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
     // TODO: @JOCS do not use reset, please use apply to modify the snapshot.
     reset(snapshot: Partial<IDocumentData>) {
         if (snapshot.id && snapshot.id !== this._unitId) {
-            throw new Error('Cannot reset a document model with a different unit id!');
+            diagnose(UniverError.Fail.DocumentModel.ResetUnitMismatch);
         }
 
         this.snapshot = createDocumentSnapshot(snapshot);

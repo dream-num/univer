@@ -17,7 +17,14 @@
 import type { Workbook } from '@univerjs/core';
 import type { IDropdownMenuProps, IDropdownProps, ITooltipProps } from '@univerjs/design';
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from 'react';
-import { FOCUSING_SHEET, IContextService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import {
+    diagnose,
+    FOCUSING_SHEET,
+    IContextService,
+    IUniverInstanceService,
+    UniverError,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     clsx,
     ConfigContext,
@@ -49,6 +56,7 @@ import { getEmbedBoundaryOwner, keepInteractionInsideSameEmbedBoundary } from '.
 import { useMenuHost } from '../../../utils/use-menu-host';
 import { CustomLabel } from '../../custom-label/CustomLabel';
 import { FONT_FAMILY_ITEM_COMPONENT } from '../../font-family/FontFamilyItem';
+import '../../../error/diagnostics';
 
 const TooltipWrapperContext = createContext({
     dropdownVisible: false,
@@ -595,7 +603,7 @@ export function DropdownMenuWrapper({
             const { title, id, commandId, icon } = menuItem.item;
 
             if (!title) {
-                throw new Error('Menu item title is required');
+                diagnose(UniverError.Fail.UI.MenuTitleMissing);
             }
 
             items.push({
@@ -649,7 +657,7 @@ export function DropdownMenuWrapper({
                 const { title, id, commandId, icon } = menuItem.item;
 
                 if (!title) {
-                    throw new Error('Menu item title is required');
+                    diagnose(UniverError.Fail.UI.MenuTitleMissing);
                 }
 
                 items.push({

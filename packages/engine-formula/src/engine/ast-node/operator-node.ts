@@ -264,7 +264,6 @@ export class OperatorNodeFactory extends BaseAstNodeFactory {
 
         const functionExecutor = this._functionService.getExecutor(functionName);
         if (!functionExecutor) {
-            console.error(`No function ${param}`);
             return ErrorNode.create(ErrorType.NAME);
         }
         return new OperatorNode(tokenTrim, functionExecutor, this._runtimeService);

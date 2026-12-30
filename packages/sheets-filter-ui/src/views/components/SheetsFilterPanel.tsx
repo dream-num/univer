@@ -15,7 +15,7 @@
  */
 
 import type { IPopup } from '@univerjs/ui';
-import { ICommandService, ILogService, LocaleService } from '@univerjs/core';
+import { ICommandService, ILogService, LocaleService, trackRecovery } from '@univerjs/core';
 import { borderClassName, Button, clsx, scrollbarClassName, Segmented } from '@univerjs/design';
 import { FilterBy } from '@univerjs/sheets-filter';
 import { SheetsUIPart } from '@univerjs/sheets-ui';
@@ -79,8 +79,8 @@ export function FilterPanel({ popup, onClose, showSyncSwitch = true }: IFilterPa
             if (await filterByModel?.clear() && sheetsFilterPanelService.filterByModel === filterByModel) {
                 await onCancel();
             }
-        } catch (error) {
-            logService.error(error);
+        } catch {
+            trackRecovery({ operation: 'SheetFilter.apply', outcome: 'failed' }, logService.diagnostics);
         }
     }, [filterByModel, sheetsFilterPanelService, onCancel, logService]);
 
@@ -89,8 +89,8 @@ export function FilterPanel({ popup, onClose, showSyncSwitch = true }: IFilterPa
             if (await filterByModel?.apply() && sheetsFilterPanelService.filterByModel === filterByModel) {
                 await onCancel();
             }
-        } catch (error) {
-            logService.error(error);
+        } catch {
+            trackRecovery({ operation: 'SheetFilter.apply', outcome: 'failed' }, logService.diagnostics);
         }
     }, [filterByModel, sheetsFilterPanelService, onCancel, logService]);
 

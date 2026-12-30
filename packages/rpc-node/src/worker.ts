@@ -30,6 +30,7 @@ import { Observable, shareReplay } from 'rxjs';
 import type { IUniverRPCNodeWorkerThreadConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginWorkerThreadConfig, PLUGIN_CONFIG_KEY_WORKER_THREAD } from './config/config';
+import './error/diagnostics';
 
 export class UniverRPCNodeWorkerPlugin extends Plugin {
     static override pluginName = 'UNIVER_RPC_NODE_WORKER_PLUGIN';

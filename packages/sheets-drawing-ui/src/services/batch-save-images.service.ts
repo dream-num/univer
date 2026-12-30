@@ -605,16 +605,11 @@ export class BatchSaveImagesService extends Disposable implements IBatchSaveImag
             }
             fileNameCounts.set(baseName, count + 1);
 
-            try {
-                // Create file and write
-                const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
-                const writable = await fileHandle.createWritable();
-                await writable.write(blob);
-                await writable.close();
-            } catch (error) {
-                console.error(`Failed to save image ${fileName}:`, error);
-                throw error;
-            }
+            // Create file and write
+            const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
+            const writable = await fileHandle.createWritable();
+            await writable.write(blob);
+            await writable.close();
         }
     }
 
@@ -622,22 +617,17 @@ export class BatchSaveImagesService extends Disposable implements IBatchSaveImag
         const extension = getFileExtension(imageInfo.source, imageInfo.imageSourceType);
         const fileName = `${imageInfo.cellAddress}.${extension}`;
 
-        try {
-            const blob = await this._getImageBlob(imageInfo);
+        const blob = await this._getImageBlob(imageInfo);
 
-            const downloadName = await resolveDownloadName(fileName, blob);
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = downloadName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        } catch (error) {
-            console.error(`Failed to download image ${fileName}:`, error);
-            throw error;
-        }
+        const downloadName = await resolveDownloadName(fileName, blob);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = downloadName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     }
 
     private async _getImageBlob(imageInfo: ICellImageInfo): Promise<Blob> {

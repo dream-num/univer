@@ -40,6 +40,7 @@ import {
     TextX,
     ThemeService,
     Tools,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { clsx } from '@univerjs/design';
@@ -1443,7 +1444,7 @@ function ParagraphMenuBase({ popup, tableBlockOnly = false }: { popup: IPopup; t
                                         unitId: popup.unitId,
                                         sourceRange: range,
                                         targetOffset,
-                                    }).catch((error) => logService.error(error));
+                                    }).catch(() => trackRecovery({ operation: 'Document.moveParagraph', outcome: 'failed' }, logService.diagnostics));
                                 }
                             };
                             const handlePointerUp = (upEvent: PointerEvent) => {

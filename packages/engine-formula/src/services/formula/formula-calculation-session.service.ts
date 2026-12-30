@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Disposable, ILogService } from '@univerjs/core';
+import { Disposable, ILogService, trackRecovery } from '@univerjs/core';
 import { BehaviorSubject, filter, firstValueFrom, map, Subject, throwError, timeout } from 'rxjs';
 import type { ISetFormulaCalculationResultMutation } from '../../commands/mutations/set-formula-calculation.mutation';
 import type { IExecutionInProgressParams } from '../runtime.service';
@@ -154,7 +154,7 @@ export class FormulaCalculationSessionService extends Disposable {
         // Cancellation of that mutation must not leave the engine permanently awaiting a result.
         if (state === FormulaExecutedStateType.SUCCESS && this.state.started &&
             !this.state.resultEmitted && !this.state.resultApplied) {
-            this._logService.error('[FormulaCalculationSessionService]', 'Formula calculation result was not published');
+            trackRecovery({ operation: 'Formula.publishResult', outcome: 'failed' }, this._logService.diagnostics);
         }
         const noResultToApply = state === FormulaExecutedStateType.NOT_EXECUTED || state === FormulaExecutedStateType.INITIAL;
         this._emit({
@@ -262,9 +262,9 @@ export class FormulaCalculationSessionService extends Disposable {
                 this._logService.warn('[FormulaCalculationSessionService]', 'Formula calculation request was cancelled');
             }
             this._finishPreparation();
-        }, (error) => {
+        }, () => {
             if (!this._disposed) {
-                this._logService.error('[FormulaCalculationSessionService]', 'Formula preparation failed', error);
+                trackRecovery({ operation: 'Formula.prepare', outcome: 'failed' }, this._logService.diagnostics);
             }
             this._finishPreparation();
         });

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { ICanvasColorService } from '../services/canvas-color.service';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ICanvasColorService } from '../services/canvas-color.service';
 import { Canvas, CanvasRenderMode, HitCanvas, SceneCanvas } from '../canvas';
 
 describe('canvas wrapper', () => {
@@ -93,7 +93,7 @@ describe('canvas wrapper', () => {
     it('falls back when exporting data URLs fails', () => {
         const canvas = new Canvas({ width: 10, height: 10 });
         const nativeCanvas = canvas.getCanvasEle();
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         const toDataURL = vi.fn()
             .mockImplementationOnce(() => {
@@ -112,7 +112,7 @@ describe('canvas wrapper', () => {
                 throw new Error('fallback failed');
             });
         expect(canvas.toDataURL('image/jpeg', 0.8)).toBe('');
-        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Unable to get data URL. fallback failed'));
+        expect(errorSpy).toHaveBeenCalledWith('[Univer] Canvas.toDataURL: fallback');
 
         canvas.dispose();
     });

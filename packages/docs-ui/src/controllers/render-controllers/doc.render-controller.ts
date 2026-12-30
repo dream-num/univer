@@ -53,6 +53,7 @@ import {
     TextXActionType,
     ThemeService,
     Tools,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -861,7 +862,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
             this._fontInitialization = initialization;
             this._latestLayoutRestart?.();
-        }, (error) => this._logService.error('[DocRenderController]: configured document fonts failed to initialize.', error));
+        }, () => trackRecovery({ operation: 'Document.loadFonts', outcome: 'fallback' }, this._logService.diagnostics));
         return true;
     }
 
@@ -1429,12 +1430,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         if (!allowRecovery || this._docLayoutExecutorService.getExecutor() == null) {
             // Without a registered executor there is nothing to recover: an earlier initialization
             // failure already unregistered it, so retrying here only adds a misleading error.
-            this._logService.error(
-                allowRecovery
-                    ? '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
-                    : '[DocRenderController]: Worker layout failed; using main-thread layout.',
-                error
-            );
+            trackRecovery({ operation: 'Layout.worker', outcome: 'fallback' }, this._logService.diagnostics);
             this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
             return;
         }
@@ -1459,11 +1455,11 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 false,
                 preserveCompletedLayout
             );
-        }).catch((recoveryError: unknown) => {
+        }).catch(() => {
             if (this._disposed || layoutRequestId !== this._layoutRequestId) {
                 return;
             }
-            this._logService.error('[DocRenderController]: document layout Worker recovery failed; using main-thread layout.', recoveryError);
+            trackRecovery({ operation: 'Layout.recoverWorker', outcome: 'fallback' }, this._logService.diagnostics);
             this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
         });
     }

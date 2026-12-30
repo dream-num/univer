@@ -15,6 +15,7 @@
  */
 
 import './global.css';
+import './error/diagnostics';
 
 export { Accordion } from './components/accordion/Accordion';
 export type { IAccordionProps } from './components/accordion/Accordion';

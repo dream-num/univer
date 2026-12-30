@@ -18,14 +18,13 @@ import type { ICommandInfo, IDrawingParam, Workbook } from '@univerjs/core';
 import type { IRenderContext, IRenderModule, SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import type { ISheetDrawing } from '@univerjs/sheets-drawing';
-import { Disposable, DrawingTypeEnum, ICommandService, ILogService, Inject } from '@univerjs/core';
+import { Disposable, DrawingTypeEnum, ICommandService, ILogService, Inject, trackRecovery } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { SetWorksheetActiveOperation, SheetSkeletonService } from '@univerjs/sheets';
 import {
     isCellAnchoredSheetDrawing,
     ISheetDrawingService,
     refreshSheetDrawingPlacement,
-    SheetDrawingAnchorType,
 } from '@univerjs/sheets-drawing';
 
 export class SheetDrawingActiveRenderController extends Disposable implements IRenderModule {
@@ -130,7 +129,7 @@ export class SheetDrawingActiveRenderController extends Disposable implements IR
             const sheetSkeletonParam = this._sheetSkeletonService.getSkeletonParam(showUnitId, showSubunitId);
             const subUnitMap = this._drawingManagerService.drawingManagerData[showUnitId] ?? {};
             const drawingData = subUnitMap[showSubunitId]?.data ?? {};
-            const { successDrawings, refreshedDrawings, removeDrawings, failures } = prepareSheetDrawings(
+            const { successDrawings, refreshedDrawings, removeDrawings, hasFailures } = prepareSheetDrawings(
                 Object.values(drawingData) as ISheetDrawing[],
                 sheetSkeletonParam?.skeleton
             );
@@ -141,12 +140,8 @@ export class SheetDrawingActiveRenderController extends Disposable implements IR
             this._sheetDrawingService.addNotification(successDrawings);
             this._drawingManagerService.removeNotification(removeDrawings);
             this._drawingManagerService.addNotification(successDrawings);
-            if (failures.length) {
-                this._logService.error('[SheetDrawingActiveRenderController]', {
-                    unitId: showUnitId,
-                    subUnitId: showSubunitId,
-                    failures,
-                });
+            if (hasFailures) {
+                trackRecovery({ operation: 'Drawing.updateActiveSheet', outcome: 'skipped' }, this._logService.diagnostics);
             }
         });
     }
@@ -156,7 +151,7 @@ function prepareSheetDrawings(drawings: ISheetDrawing[], skeleton?: SpreadsheetS
     const successDrawings: ISheetDrawing[] = [];
     const refreshedDrawings: ISheetDrawing[] = [];
     const removeDrawings: ISheetDrawing[] = [];
-    const failures: Array<Pick<ISheetDrawing, 'drawingId' | 'drawingType' | 'anchorType'> & { error: unknown }> = [];
+    let hasFailures = false;
 
     for (const drawing of drawings) {
         if (
@@ -173,19 +168,14 @@ function prepareSheetDrawings(drawings: ISheetDrawing[], skeleton?: SpreadsheetS
                     removeDrawings.push(drawing);
                     continue;
                 }
-            } catch (error) {
+            } catch {
                 removeDrawings.push(drawing);
-                failures.push({
-                    drawingId: drawing.drawingId,
-                    drawingType: drawing.drawingType,
-                    anchorType: drawing.anchorType ?? SheetDrawingAnchorType.Position,
-                    error,
-                });
+                hasFailures = true;
                 continue;
             }
         }
         successDrawings.push(drawing);
     }
 
-    return { successDrawings, refreshedDrawings, removeDrawings, failures };
+    return { successDrawings, refreshedDrawings, removeDrawings, hasFailures };
 }

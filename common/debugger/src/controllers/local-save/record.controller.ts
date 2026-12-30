@@ -46,9 +46,8 @@ export class RecordController {
                     String(commandInfo.type || CommandType.COMMAND),
                     JSON.stringify(commandInfo.params || ''),
                 ]);
-            } catch (err) {
-                console.error(`${commandInfo.id}  unable to serialize`);
-                console.error(err);
+            } catch {
+                console.warn('Recording skipped an unserializable command.');
             }
         });
         return () => {

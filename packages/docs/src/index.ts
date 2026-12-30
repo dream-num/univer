@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from './commands/commands/core-editing.command';
 export type {
     IDeleteTextCommandParams,
@@ -90,8 +92,9 @@ export type {
     IDocsCustomBlockMutationParams,
     IEmbedDocsCustomBlockData,
 } from './embed-host-anchor';
+export { DocsLayoutWorkerCapabilityError } from './error/diagnostics';
 export { UniverDocsLayoutWorkerPlugin } from './layout-worker';
-export { DocsLayoutWorkerCapabilityError, DocsLayoutWorkerClientService } from './layout-worker/client';
+export { DocsLayoutWorkerClientService } from './layout-worker/client';
 export type { IUniverDocsLayoutWorkerConfig } from './layout-worker/config/config';
 export type {
     IDocsLayoutWorkerCapabilities,

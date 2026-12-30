@@ -31,6 +31,7 @@ import {
     LocaleType,
     Rectangle,
     Tools,
+    trackRecovery,
 } from '@univerjs/core';
 import type { IDocumentSkeletonFontStyle } from './i-document-skeleton-cached';
 import type { IBoundRectNoAngle } from './vector2';
@@ -153,8 +154,8 @@ export const createCanvasElement = (): HTMLCanvasElement => {
     // on some environments canvas.style is readonly
     try {
         (canvas as any).style = canvas.style || {};
-    } catch (e) {
-        console.error(e);
+    } catch {
+        trackRecovery({ operation: 'Canvas.setStyle', outcome: 'fallback' });
     }
     return canvas;
 };

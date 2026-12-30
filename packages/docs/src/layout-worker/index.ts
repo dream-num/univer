@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { DependentOn, IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import { DependentOn, diagnose, IConfigService, Inject, Injector, merge, Plugin, UniverError } from '@univerjs/core';
 import type { IUniverDocsLayoutWorkerConfig } from './config/config';
 import pkg from '../../package.json';
 import { UniverDocsPlugin } from '../plugin';
@@ -25,6 +25,7 @@ import {
     defaultPluginDocsLayoutWorkerConfig,
     DOCS_LAYOUT_WORKER_PLUGIN_CONFIG_KEY,
 } from './config/config';
+import '../error/diagnostics';
 
 @DependentOn(UniverDocsPlugin)
 export class UniverDocsLayoutWorkerPlugin extends Plugin {
@@ -50,11 +51,11 @@ export class UniverDocsLayoutWorkerPlugin extends Plugin {
 
     override onStarting(): void {
         if (typeof this._config.workerFactory !== 'function') {
-            throw new TypeError('[UniverDocsLayoutWorkerPlugin]: workerFactory is required.');
+            diagnose(UniverError.Fail.DocsLayout.WorkerFactoryMissing);
         }
         const requestTimeoutMs = this._config.requestTimeoutMs ?? DEFAULT_DOCS_LAYOUT_WORKER_REQUEST_TIMEOUT_MS;
         if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
-            throw new RangeError('[UniverDocsLayoutWorkerPlugin]: requestTimeoutMs must be a positive finite number.');
+            diagnose(UniverError.Fail.DocsLayout.InvalidRequestTimeout);
         }
 
         const client = new DocsLayoutWorkerClientService(this._config.workerFactory, requestTimeoutMs, this._config.fontFaces, this._config.referenceLayoutId);

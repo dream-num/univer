@@ -15,6 +15,7 @@
  */
 
 import type { Injector } from '../../common/di';
+import { trackRecovery } from '../../error/diagnostics';
 import { IImageIoService, ImageSourceType } from '../../services/image-io/image-io.service';
 import { IURLImageService } from '../../services/image-io/url-image.service';
 import { LRUMap } from '../lru/lru-map';
@@ -47,14 +48,14 @@ export class ImageCacheMap {
                 if (imageSourceType === ImageSourceType.UUID) {
                     try {
                         newImageElement.src = await imageIoService?.getImage(source) || '';
-                    } catch (error) {
-                        console.error(error);
+                    } catch {
+                        trackRecovery({ operation: 'ImageCache.load', outcome: 'skipped' });
                     }
                 } else if (imageSourceType === ImageSourceType.URL) {
                     try {
                         const url = await urlImageService?.getImage(source);
                         newImageElement.src = url || source;
-                    } catch (error) {
+                    } catch {
                         newImageElement.src = source;
                     }
                 } else {

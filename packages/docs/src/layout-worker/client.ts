@@ -15,7 +15,7 @@
  */
 
 import type { IMessageProtocol } from '@univerjs/rpc';
-import { Disposable, Tools } from '@univerjs/core';
+import { diagnose, Disposable, Tools, UniverError } from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render';
 import { ChannelService, toModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
@@ -37,6 +37,7 @@ import type { IDocsLayoutFontFace } from './config/config';
 import type { IDocumentFontContext } from './document-font-metrics';
 import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
 import { DocLayoutExecutorType } from '../common/doc-layout-executor';
+import { DocsLayoutWorkerCapabilityError } from '../error/diagnostics';
 import { DEFAULT_DOCS_LAYOUT_WORKER_REQUEST_TIMEOUT_MS } from './config/config';
 import { collectDocumentFontFamilies, measureDocumentFontFamilies } from './document-font-metrics';
 import { DocsLayoutFontLoader } from './font-loader';
@@ -49,13 +50,6 @@ interface IDocSessionFontFamilies {
     sessionEpoch: number;
     families: Set<string>;
     context: IDocumentFontContext;
-}
-
-export class DocsLayoutWorkerCapabilityError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'DocsLayoutWorkerCapabilityError';
-    }
 }
 
 function createWorkerFailureError(event: ErrorEvent): Error {
@@ -336,10 +330,10 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     private async _verifyCapabilities(): Promise<string | undefined> {
         const capabilities = await this._getRuntime().getCapabilities();
         if (capabilities.protocolVersion !== DOCS_LAYOUT_WORKER_PROTOCOL_VERSION) {
-            throw new DocsLayoutWorkerCapabilityError('Document layout Worker protocol version mismatch.');
+            diagnose(UniverError.Fail.DocsLayout.ProtocolVersionMismatch);
         }
         if (this._expectedReferenceLayoutId && capabilities.referenceLayoutId !== this._expectedReferenceLayoutId) {
-            throw new Error('Document layout Worker reference provider does not match the configured provider.');
+            diagnose(UniverError.Fail.DocsLayout.WorkerProviderMismatch);
         }
         if (!capabilities.offscreenCanvas || !capabilities.structuredClone) {
             throw new DocsLayoutWorkerCapabilityError(

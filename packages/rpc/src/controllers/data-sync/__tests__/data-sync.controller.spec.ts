@@ -30,6 +30,7 @@ import {
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { IChannel, IMessageProtocol } from '../../../services/rpc/rpc.service';
+import { ChannelClientDisposedError } from '../../../error/diagnostics';
 import {
     IRemoteInstanceService,
     IRemoteSyncService,
@@ -39,7 +40,6 @@ import {
     WebWorkerRemoteInstanceService,
 } from '../../../services/remote-instance/remote-instance.service';
 import { ChannelService, IRPCChannelService } from '../../../services/rpc/channel.service';
-import { ChannelClientDisposedError } from '../../../services/rpc/rpc.service';
 import { DataSyncPrimaryController } from '../data-sync-primary.controller';
 import { DataSyncReplicaController } from '../data-sync-replica.controller';
 
@@ -268,7 +268,7 @@ describe('data-sync controllers', () => {
             syncMutation: vi.fn(async () => true),
         };
         const logService = {
-            error: vi.fn(),
+            diagnostics: { onRecovery: vi.fn() },
         } as unknown as ILogService;
 
         const controller = new DataSyncPrimaryController(
@@ -374,7 +374,7 @@ describe('data-sync controllers', () => {
             },
         });
         await flushPromises();
-        expect(logService.error).not.toHaveBeenCalled();
+        expect(logService.diagnostics?.onRecovery).not.toHaveBeenCalled();
 
         const remoteError = new Error('create failed');
         remoteInstanceImpl.createInstance.mockRejectedValueOnce(remoteError);
@@ -385,9 +385,8 @@ describe('data-sync controllers', () => {
             },
         });
         await flushPromises();
-        expect(logService.error).toHaveBeenCalledWith(
-            '[DataSyncPrimaryController]: Failed to create the remote workbook.',
-            remoteError
+        expect(logService.diagnostics?.onRecovery).toHaveBeenCalledWith(
+            { operation: 'DataSync.createWorkbook', outcome: 'failed' }
         );
 
         controller.dispose();
@@ -448,7 +447,7 @@ describe('data-sync controllers', () => {
             syncMutation: vi.fn(async () => true),
         };
         const logService = {
-            error: vi.fn(),
+            diagnostics: { onRecovery: vi.fn() },
         } as unknown as ILogService;
 
         const controller = new DataSyncPrimaryController(
@@ -641,7 +640,7 @@ describe('data-sync controllers', () => {
                 return null;
             }),
         } as unknown as IUniverInstanceService;
-        const logService = { error: vi.fn() } as unknown as ILogService;
+        const logService = { diagnostics: { onRecovery: vi.fn() } } as unknown as ILogService;
 
         const controller = new DataSyncPrimaryController(
             injector,

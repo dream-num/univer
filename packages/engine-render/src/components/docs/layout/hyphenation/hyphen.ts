@@ -15,11 +15,13 @@
  */
 
 import type { IDisposable, Nullable } from '@univerjs/core';
+import { diagnose, UniverError } from '@univerjs/core';
 import type { IHyphenPattern, RawHyphenPattern } from './tools';
 import { Lang } from './lang';
 import { PATTERN_LOADERS } from './pattern-loaders.gen';
 import { EnUs } from './patterns/en-us';
 import { createCharIterator, createStringSlicer, parsePattern, snackToPascal } from './tools';
+import '../../../../error/diagnostics';
 
 // NOTE: tsdown/rolldown doesn't rewrite dynamic import vars like
 // `import(`./patterns/${lang}.ts`)`.
@@ -134,7 +136,7 @@ export class Hyphen implements IDisposable {
         }
 
         if (!this._patterns.has(lang)) {
-            throw new Error(`Language pattern not found for ${lang}, please load pattern before hyphenating`);
+            diagnose(UniverError.Fail.EngineRender.HyphenationPatternMissing, lang);
         }
 
         const { levelsTable, pattern } = this._patterns.get(lang)!;

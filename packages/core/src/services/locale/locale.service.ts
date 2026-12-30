@@ -17,6 +17,7 @@
 import { BehaviorSubject, Subject } from 'rxjs';
 import type { ILanguagePack, ILocales, LanguageValue } from '../../shared/locale';
 import { merge } from '../../common/lodash';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { LocaleType, normalizeLocaleTag } from '../../types/enum/locale-type';
 
@@ -94,7 +95,7 @@ export class LocaleService extends Disposable {
      * t('foo.bar', 'World') => 'Hello World'
      */
     t = <TKey extends string = string>(key: TKey, ...args: string[]): string => {
-        if (!this._locales) throw new Error('[LocaleService]: Locale not initialized');
+        if (!this._locales) diagnose(UniverError.Fail.Locale.NotInitialized);
 
         const keys = key.split('.');
         const resolvedValue = this.resolveKeyPath(this._locales[this._currentLocale], keys);

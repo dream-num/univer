@@ -17,6 +17,7 @@
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, filter, firstValueFrom, map, merge, of, skip } from 'rxjs';
 import type { IDisposable } from '../../common/di';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Disposable, DisposableCollection, toDisposable } from '../../shared/lifecycle';
 import { takeAfter } from '../../shared/rxjs';
 import { ILogService } from '../log/log.service';
@@ -56,8 +57,8 @@ export class LifecycleService extends Disposable {
     }
 
     set stage(stage: LifecycleStages) {
-        if (this._lock) throw new Error('[LifecycleService]: cannot set new stage when related logic is all handled!');
-        if (stage < this.stage) throw new Error('[LifecycleService]: lifecycle stage cannot go backward!');
+        if (this._lock) diagnose(UniverError.Fail.Lifecycle.StageLocked);
+        if (stage < this.stage) diagnose(UniverError.Fail.Lifecycle.StageRegression);
         if (stage === this.stage) return;
 
         this._lock = true;

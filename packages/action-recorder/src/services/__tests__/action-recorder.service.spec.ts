@@ -64,8 +64,6 @@ describe('ActionRecorderService', () => {
         injector.add([ActionRecorderService]);
         const service = injector.get(ActionRecorderService);
         const commandService = injector.get(ICommandService);
-        const logService = injector.get(ILogService);
-        const logError = vi.spyOn(logService, 'error');
 
         expect(() =>
             service.registerRecordedCommand({
@@ -126,7 +124,6 @@ describe('ActionRecorderService', () => {
         expect(link.download).toBe('recorded-commands.json');
         expect(link.href).toBe('blob:recording');
         expect(link.click).toHaveBeenCalledTimes(1);
-        expect(logError).toHaveBeenCalled();
         expect(recordingStates[recordingStates.length - 1]).toBe(false);
 
         service.startRecording();

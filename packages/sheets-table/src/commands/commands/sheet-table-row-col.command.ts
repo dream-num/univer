@@ -31,6 +31,7 @@ import {
     RANGE_TYPE,
     Rectangle,
     sequenceExecute,
+    trackRecovery,
 } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
@@ -94,7 +95,7 @@ function executeTableMutationSequence(
         return true;
     }
 
-    accessor.get(ILogService).error('[SheetsTable] Mutation failed', redos[res.index]?.id, res.error);
+    trackRecovery({ operation: 'SheetTable.expand', outcome: 'failed' }, accessor.get(ILogService).diagnostics);
     return false;
 }
 

@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { trackRecovery } from '../error/diagnostics';
+
 export const topLevelDomainSet = new Set([
     'ac',
     'ad',
@@ -393,8 +395,8 @@ export function resolveWithBasePath(url: string, baseURL: string): string {
         const basePath = base.pathname.endsWith('/') ? base.pathname : `${base.pathname}/`;
         const cleanedUrl = url.startsWith('/') ? url.substring(1) : url;
         return new URL(cleanedUrl, base.origin + basePath).toString();
-    } catch (error) {
-        console.error('Error resolving URL with base URL:', error);
+    } catch {
+        trackRecovery({ operation: 'URL.resolve', outcome: 'fallback' });
         return url;
     }
 }

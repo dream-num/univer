@@ -64,7 +64,6 @@ export class FormulaResultService extends Disposable {
 
         if (!unitData) {
             await this.applyTreeResult(data);
-            console.error('No sheetData from Formula Engine!');
             return;
         }
 

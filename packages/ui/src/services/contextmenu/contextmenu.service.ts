@@ -16,7 +16,8 @@
 
 import type { IDisposable } from '@univerjs/core';
 import type { IMouseEvent } from '@univerjs/engine-render';
-import { createIdentifier, Disposable, toDisposable } from '@univerjs/core';
+import { createIdentifier, diagnose, Disposable, toDisposable, UniverError } from '@univerjs/core';
+import '../../error/diagnostics';
 
 export interface IContextMenuTriggerContext {
     autoFocus?: boolean;
@@ -77,7 +78,7 @@ export class ContextMenuService extends Disposable implements IContextMenuServic
 
     registerContextMenuHandler(handler: IContextMenuHandler): IDisposable {
         if (this._currentHandler) {
-            throw new Error('There is already a context menu handler!');
+            diagnose(UniverError.Fail.UI.DuplicateMenuHandler);
         }
 
         this._currentHandler = handler;

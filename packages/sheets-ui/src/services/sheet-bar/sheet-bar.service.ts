@@ -16,9 +16,10 @@
 
 import type { IDisposable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import type { IScrollState } from './type';
-import { createIdentifier, Disposable, toDisposable } from '@univerjs/core';
+import { createIdentifier, diagnose, Disposable, toDisposable, UniverError } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IScrollState } from './type';
+import '@univerjs/ui';
 
 export interface ISheetBarMenuHandler {
     handleSheetBarMenu(): void;
@@ -101,7 +102,7 @@ export class SheetBarService extends Disposable implements ISheetBarService {
 
     registerSheetBarMenuHandler(handler: ISheetBarMenuHandler): IDisposable {
         if (this._currentHandler) {
-            throw new Error('There is already a context menu handler!');
+            diagnose(UniverError.Fail.UI.DuplicateMenuHandler);
         }
 
         this._currentHandler = handler;

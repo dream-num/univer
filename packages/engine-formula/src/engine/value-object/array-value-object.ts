@@ -15,7 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import { DateSystem, isRealNum } from '@univerjs/core';
+import { DateSystem, isRealNum, trackRecovery } from '@univerjs/core';
 import type { ColumnValueIndex, RowInterval } from '../../basics/inverted-index-cache';
 import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { callbackMapFnType, IArrayValueObject } from './base-value-object';
@@ -632,7 +632,7 @@ export class ArrayValueObject extends BaseValueObject {
 
     set(row: number, column: number, value: Nullable<BaseValueObject>) {
         if (row < 0 || column < 0 || row >= this._rowCount || column >= this._columnCount) {
-            console.error('Exceeding array bounds.');
+            trackRecovery({ operation: 'Formula.writeArray', outcome: 'skipped' });
             return;
         }
 

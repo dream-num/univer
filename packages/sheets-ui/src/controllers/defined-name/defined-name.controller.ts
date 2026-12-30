@@ -27,6 +27,7 @@ import {
     Inject,
     IUniverInstanceService,
     ThemeService,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getRangeWithRefsString, IDefinedNamesService, operatorToken } from '@univerjs/engine-formula';
@@ -69,7 +70,7 @@ export class SheetsDefinedNameController extends Disposable {
         this.disposeWithMe(this._definedNamesService.focusRange$.pipe(
             // A sheet switch is asynchronous. Apply consecutive navigation requests in click order.
             concatMap(({ unitId, formulaOrRefString }) => this._focusRange(unitId, formulaOrRefString)
-                .catch((error: unknown) => this._logService.error(error)))
+                .catch(() => trackRecovery({ operation: 'Sheet.focusDefinedName', outcome: 'failed' }, this._logService.diagnostics)))
         ).subscribe());
     }
 

@@ -14,14 +14,20 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../locale/types';
-import type { IBusinessComponentProps } from './interface';
-import { getCurrencySymbolByLocale, ILocalStorageService, LocaleService, RegionService } from '@univerjs/core';
+import {
+    getCurrencySymbolByLocale,
+    ILocalStorageService,
+    LocaleService,
+    RegionService,
+    trackRecovery,
+} from '@univerjs/core';
 import { borderClassName, clsx, Input } from '@univerjs/design';
 import { CheckMarkIcon } from '@univerjs/icons';
 import { CURRENCYFORMAT, getDateFormatOptions, NUMBERFORMAT } from '@univerjs/sheets-numfmt';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useLayoutEffect, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
+import type { IBusinessComponentProps } from './interface';
 import { UserHabitController } from '../../controllers/user-habit.controller';
 
 const key = 'customFormat';
@@ -43,7 +49,7 @@ export function CustomFormat(props: IBusinessComponentProps) {
             localStorageService.getItem<string[]>(historyPatternKey).then((list = []) => {
                 const _list = [...new Set([pattern, ...(list || [])])].splice(0, 10).filter((e) => !!e);
                 return localStorageService.setItem(historyPatternKey, _list);
-            }).catch(console.error);
+            }).catch(() => trackRecovery({ operation: 'NumberFormat.saveHistory', outcome: 'failed' }));
         });
     }, [localStorageService, onActionChange, pattern, userHabitController]);
     const [options, setOptions] = useState<(string | number)[]>([]);
@@ -63,7 +69,7 @@ export function CustomFormat(props: IBusinessComponentProps) {
             if (!cancelled) {
                 setOptions([...new Set(list)]);
             }
-        }).catch(console.error);
+        }).catch(() => trackRecovery({ operation: 'NumberFormat.saveHistory', outcome: 'failed' }));
 
         return () => {
             cancelled = true;

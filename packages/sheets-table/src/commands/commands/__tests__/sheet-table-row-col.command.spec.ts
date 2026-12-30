@@ -34,11 +34,14 @@ import {
 import {
     AddRangeProtectionMutation,
     EditStateEnum,
+    InsertColByRangeCommand,
+    InsertRowByRangeCommand,
     InsertRowCommand,
     MoveRangeCommand,
     MoveRangeMutation,
     RangeProtectionPermissionEditPoint,
     RefRangeService,
+    RemoveColCommand,
     RemoveRowCommand,
     SetColHiddenMutation,
     SetRangeValuesMutation,
@@ -116,6 +119,85 @@ function setup(range = original, mergeData: IRange[] = []) {
 }
 
 describe('table insertion', () => {
+    it.each([false, true])('tracks an independent worksheet insertion after a Table insertion (wait: %s)', async (wait) => {
+        const { commands, injector, run, table } = setup();
+        const changed = vi.fn();
+        const watcher = injector.get(RefRangeService).watchTableRange(sheet.unitId, sheet.subUnitId, original, changed);
+        onTestFinished(() => watcher.dispose());
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        if (wait) await Promise.resolve();
+        expect(run(InsertRowByRangeCommand.id, {
+            ...sheet,
+            direction: Direction.UP,
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 9 },
+        })).toBe(true);
+        await Promise.resolve();
+        const expanded = { ...original, endRow: 4 };
+        const shifted = { ...expanded, startRow: 2, endRow: 5 };
+        const grown = { ...shifted, endRow: 6 };
+        expect(table.getRange()).toMatchObject(shifted);
+        expect(await commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: grown } })).toBe(true);
+        expect(changed.mock.calls.map(([before, after]) => [before, after])).toEqual([
+            [original, expanded],
+            [expanded, shifted],
+            [shifted, grown],
+        ]);
+    });
+
+    it('counts independent column insertions at the same position once each', async () => {
+        const { injector, run } = setup();
+        const changed = vi.fn();
+        const watcher = injector.get(RefRangeService).watchTableRange(sheet.unitId, sheet.subUnitId, original, changed);
+        onTestFinished(() => watcher.dispose());
+        expect(run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2 })).toBe(true);
+        expect(run(InsertColByRangeCommand.id, {
+            ...sheet,
+            direction: Direction.LEFT,
+            range: { startRow: 0, endRow: 9, startColumn: 2, endColumn: 2 },
+        })).toBe(true);
+        await Promise.resolve();
+        expect(changed.mock.calls.map(([, after, change]) => [after.endColumn, change?.columnIndex])).toEqual([[4, 2], [5, 2]]);
+    });
+
+    it('resumes a bound source after deleting all data rows without capturing header-only references', async () => {
+        const { commands, injector, run, select } = setup();
+        const refs = injector.get(RefRangeService);
+        const header = { ...original, endRow: original.startRow };
+        const changed = vi.fn();
+        const ordinary = vi.fn();
+        const watcher = refs.watchTableRange(sheet.unitId, sheet.subUnitId, original, changed);
+        const other = refs.watchTableRange(sheet.unitId, sheet.subUnitId, header, ordinary);
+        onTestFinished(() => watcher.dispose());
+        onTestFinished(() => other.dispose());
+        select({ ...original, startRow: 2 });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        await Promise.resolve();
+        expect(refs.getTableRange(sheet.unitId, sheet.subUnitId, header)).toBeUndefined();
+        for (const command of [UndoCommand, RedoCommand, UndoCommand]) {
+            expect(await commands.executeCommand(command.id)).toBe(true);
+        }
+        const grown = { ...original, endRow: 4 };
+        expect(await commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: grown } })).toBe(true);
+        expect(changed.mock.calls.map(([, after]) => after)).toEqual([header, original, header, original, grown]);
+        expect(ordinary).not.toHaveBeenCalled();
+    });
+
+    it('publishes the final source once when worksheet removal shifts and shrinks the Table', async () => {
+        const { commands, injector, table } = setup();
+        const changed = vi.fn();
+        const watcher = injector.get(RefRangeService).watchTableRange(sheet.unitId, sheet.subUnitId, original, changed);
+        onTestFinished(() => watcher.dispose());
+        expect(await commands.executeCommand(RemoveColCommand.id, {
+            ...sheet,
+            range: { startRow: 0, endRow: 9, startColumn: 0, endColumn: 1 },
+        })).toBe(true);
+        const next = { ...original, startColumn: 0, endColumn: 1 };
+        expect(table.getRange()).toMatchObject(next);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(original, next, expect.objectContaining({ before: original, after: next, columnIndex: 0 }));
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(changed.mock.lastCall?.[1]).toEqual(original);
+    });
+
     it.each([SheetTableInsertRowAtCommand, InsertRowCommand])('reports one absolute row position per insert, removal and history step for $id', async ({ id }) => {
         const { commands, injector, run, select } = setup();
         const range = { ...original, startRow: 2, startColumn: 2, endColumn: 2 };

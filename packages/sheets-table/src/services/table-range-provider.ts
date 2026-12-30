@@ -25,10 +25,12 @@ function spansWidth(source: IRange, bounds: IRange) {
     return source.startColumn === bounds.startColumn && source.endColumn === bounds.endColumn;
 }
 
-function resolveReference(table: Table, source: IRange, restoreWidth = false): ITableRangeReference | undefined {
+function resolveReference(table: Table, source: IRange, restoreWidth = false, bound = false): (ITableRangeReference & { emptyBody?: boolean }) | undefined {
     const bounds = table.getRange();
     const body = table.getTableFilterRange();
-    if (body.startRow > body.endRow || !Rectangle.contains(bounds, source)
+    // Only a live binding can span an empty body. A new header-only selection stays ordinary.
+    const emptyBody = body.startRow > body.endRow;
+    if ((!bound && emptyBody) || !Rectangle.contains(bounds, source)
         || (source.startRow !== bounds.startRow && source.startRow !== body.startRow)
         || (source.endRow !== bounds.endRow && source.endRow !== body.endRow)) {
         return;
@@ -41,6 +43,7 @@ function resolveReference(table: Table, source: IRange, restoreWidth = false): I
         headerVisible: table.isShowHeader(),
         hasHeader: source.startRow < body.startRow,
         dataEndRow: body.endRow,
+        ...(emptyBody && { emptyBody }),
     };
 }
 
@@ -97,14 +100,12 @@ export function createTableRangeProvider(tables: TableManager): ITableRangeProvi
                 const previousHasHeader = hasHeader;
                 const restoring = !event && table.getId() === detachedFullWidthId;
                 const next = event ? resizeReference(table, before, event) : before;
-                const reference = resolveReference(table, next, restoring);
+                const reference = resolveReference(table, next, restoring, tableId === table.getId());
                 if (!event && !reference) return;
                 tableId = reference ? table.getId() : undefined;
                 hasHeader = reference?.hasHeader;
                 sheetId = table.getSubunitId();
                 range = reference?.range ?? next;
-                // Keep the local anchor in sync without publishing a second worksheet adjustment.
-                if (event?.fromWorksheet) return;
                 callback({
                     before,
                     after: range,
@@ -114,6 +115,8 @@ export function createTableRangeProvider(tables: TableManager): ITableRangeProvi
                     isFullWidth: restoring || spansWidth(before, event?.oldRange ?? table.getRange()),
                     rowIndex: event?.rowIndex,
                     columnIndex: event?.columnIndex,
+                    ...(event?.fromWorksheet && { fromWorksheet: true }),
+                    ...(reference?.emptyBody && { emptyBody: true }),
                 });
             };
 
@@ -145,16 +148,16 @@ export function createTableRangeProvider(tables: TableManager): ITableRangeProvi
             subscriptions.add(tables.tableRangeChanged$.subscribe((event) => {
                 if (event.unitId !== unitId || (event.oldSubUnitId ?? event.subUnitId) !== sheetId) return;
                 // A retained reference can become eligible again when the Table grows back around it.
-                if (!tableId) {
-                    if (!event.fromWorksheet) match(event);
-                    return;
-                }
+                if (!tableId && !event.fromWorksheet) return match(event);
                 if (event.tableId !== tableId) return;
                 const table = tables.getTable(unitId, event.tableId);
                 if (table) bind(table, event);
             }));
             if (!Rectangle.equals(source, range)) callback({ before: source, after: range, subUnitId: sheetId, hasHeader });
-            return subscriptions;
+            return {
+                dispose: () => subscriptions.dispose(),
+                getTableRange: () => tableId ? tables.getTable(unitId, tableId)?.getRange() : undefined,
+            };
         },
     };
 }

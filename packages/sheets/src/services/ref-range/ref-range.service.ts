@@ -15,6 +15,7 @@
  */
 
 import type {
+    ICommandInfo,
     IDisposable,
     IMutationInfo,
     IRange,
@@ -51,6 +52,7 @@ import { MoveRangeMutation } from '../../commands/mutations/move-range.mutation'
 import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
 import { SheetsSelectionsService } from '../selections/selection.service';
 import { SheetInterceptorService } from '../sheet-interceptor/sheet-interceptor.service';
+import { affectsTableReferences, TableRangeWatcher } from './table-range-watcher';
 import { EffectRefRangId } from './type';
 import { adjustRangeOnMutation, getEffectedRangesOnMutation } from './util';
 
@@ -80,6 +82,10 @@ export interface ITableRangeChange {
     rowIndex?: number;
     /** Absolute position of an inserted or removed Table column, if any. */
     columnIndex?: number;
+    /** Worksheet-driven translation of the Table anchor. */
+    fromWorksheet?: boolean;
+    /** A previously bound Table still exists but has no data rows. */
+    emptyBody?: boolean;
 }
 
 export interface ITableRangeProvider {
@@ -91,7 +97,7 @@ export interface ITableRangeProvider {
         callback: (change: ITableRangeChange) => void,
         /** Read the latest worksheet coordinates when matching an unbound reference. */
         getCurrentRange?: () => IRange
-    ): IDisposable;
+    ): IDisposable & { getTableRange?(): IRange | undefined };
 }
 
 type TableRangeCallback = (before: IRange, after: Nullable<IRange>, change?: ITableRangeChange) => void;
@@ -214,6 +220,26 @@ export class RefRangeService extends Disposable {
 
     private _tableRangeProvider?: ITableRangeProvider;
     private readonly _tableRangeBindings = new Set<() => void>();
+    private readonly _tableEdits = new Set<(command: ICommandInfo) => void>();
+    private _tableEditListener?: IDisposable;
+
+    // The Table controller can run either before or after the worksheet observer. Classify
+    // structural edits against the original Table bounds before either observer moves them.
+    private _observeTableEdits(prepare: (command: ICommandInfo) => void) {
+        this._tableEdits.add(prepare);
+        this._tableEditListener ??= this._commandService.beforeCommandExecuted((command) => {
+            if (affectsTableReferences(command)) {
+                this._tableEdits.forEach((prepare) => prepare(command));
+            }
+        });
+        return toDisposable(() => {
+            this._tableEdits.delete(prepare);
+            if (!this._tableEdits.size) {
+                this._tableEditListener?.dispose();
+                this._tableEditListener = undefined;
+            }
+        });
+    }
 
     registerTableRangeProvider(provider: ITableRangeProvider): IDisposable {
         this._tableRangeProvider = provider;
@@ -229,92 +255,21 @@ export class RefRangeService extends Disposable {
         return this._tableRangeProvider?.resolve(unitId, subUnitId, range);
     }
 
-    // A worksheet resize inside a Table can be followed by a Table mutation carrying the
-    // insertion or removal position. Ordinary references and translations stay synchronous.
-    private _isTableResize(unitId: string, sheetId: string, before: IRange, after: IRange): boolean {
-        const resized = after.endRow - after.startRow !== before.endRow - before.startRow
-            || after.endColumn - after.startColumn !== before.endColumn - before.startColumn;
-        return resized && !!this.getTableRange(unitId, sheetId, before);
-    }
-
-    /** Worksheet edits always use watchRange. Table notifications supplement it for opted-in references. */
+    /** The provider owns bound geometry. Worksheet changes remain the fallback for ordinary references. */
     watchTableRange(unitId: string, subUnitId: string, range: IRange, callback: TableRangeCallback): IDisposable {
-        let sheetId = subUnitId;
-        let current = range;
-        let sheetWatch: IDisposable;
-        let tableWatch: IDisposable | undefined;
-        let disposed = false;
-        let pending = false;
-        let pendingResize: IRange | undefined;
-
-        // A single insertion can move cells and resize a Table in either order. Let both
-        // observers apply that edit to the original coordinates before rebinding the other.
-        const bindings = {
-            flushResize: () => {
-                const before = pendingResize;
-                pendingResize = undefined;
-                if (before) callback(before, current);
-            },
-            scheduleSync: () => {
-                if (pending) return;
-                pending = true;
-                queueMicrotask(() => {
-                    pending = false;
-                    if (!disposed) bindings.flushResize();
-                    if (disposed) return;
-                    bindings.bindSheet();
-                    bindings.bindTable();
-                });
-            },
-            bindSheet: () => {
-                sheetWatch?.dispose();
-                sheetWatch = this.watchRange(unitId, sheetId, current, (before, after) => {
-                    bindings.flushResize();
-                    if (disposed) return;
-                    if (!after) {
-                        bindings.dispose();
-                        callback(current, after);
-                        return;
-                    }
-                    if (!Rectangle.equals(before, current)) return;
-                    current = after;
-                    if (tableWatch) bindings.scheduleSync();
-                    if (tableWatch && this._isTableResize(unitId, sheetId, before, after)) pendingResize = before;
-                    else callback(before, after);
-                });
-            },
-            bindTable: () => {
-                tableWatch?.dispose();
-                tableWatch = this._tableRangeProvider?.watch(unitId, sheetId, current, (change) => {
-                    const { before, after, subUnitId: targetSheet, rowIndex, columnIndex } = change;
-                    const sameTarget = sheetId === targetSheet && Rectangle.equals(current, after);
-                    if (pendingResize && Rectangle.equals(pendingResize, before)) {
-                        pendingResize = undefined;
-                    } else {
-                        bindings.flushResize();
-                        if (disposed || (sameTarget && !Rectangle.equals(before, after))) return;
-                    }
-                    if (!sameTarget) {
-                        current = after;
-                        sheetId = targetSheet;
-                        if (rowIndex !== undefined || columnIndex !== undefined) bindings.scheduleSync();
-                        else bindings.bindSheet();
-                    }
-                    callback(before, after, change);
-                }, () => current);
-            },
-            dispose: () => {
-                disposed = true;
-                this._tableRangeBindings.delete(bindings.bindTable);
-                tableWatch?.dispose();
-                sheetWatch.dispose();
-            },
-        };
-
-        bindings.bindSheet();
-        this._tableRangeBindings.add(bindings.bindTable);
-        bindings.bindTable();
-        return this.disposeWithMe(bindings.dispose);
+        const watcher = new TableRangeWatcher(
+            this,
+            unitId,
+            subUnitId,
+            range,
+            callback,
+            () => this._tableRangeProvider,
+            (prepare) => this._observeTableEdits(prepare)
+        );
+        this._tableRangeBindings.add(watcher.bindTable);
+        watcher.disposeWithMe(() => this._tableRangeBindings.delete(watcher.bindTable));
+        watcher.bindTable();
+        return this.disposeWithMe(watcher);
     }
 
     private _refRangeManagerMap = new Map<string, Map<string, Set<RefRangCallback>>>();

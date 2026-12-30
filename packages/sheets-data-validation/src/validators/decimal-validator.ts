@@ -24,7 +24,7 @@ import type {
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
 import { CellValueType, DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
-import { LexerTreeBuilder } from '@univerjs/engine-formula';
+import { LexerTreeBuilder, strip } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
 import { OperatorErrorTitleMap } from '../types';
@@ -64,6 +64,10 @@ export function getNumericValidationValue(cellInfo: IValidatorCellInfo<CellValue
     return getCellValueNumber(cellInfo.value);
 }
 
+function comparisonValue(value: number): number {
+    return Number.isFinite(value) ? strip(value) : value;
+}
+
 export class DecimalValidator extends BaseSheetValidator {
     private readonly _customFormulaService = this.injector.get(DataValidationCustomFormulaService);
     id: string = DataValidationType.DECIMAL;
@@ -99,6 +103,19 @@ export class DecimalValidator extends BaseSheetValidator {
             ...cellInfo,
             value: getNumericValidationValue(cellInfo),
         };
+    }
+
+    protected override _compare(cell: IValidatorCellInfo<number>, formula: IFormulaResult<number>, rule: IDataValidationRule) {
+        if (rule.type !== DataValidationType.TIME && !cell.isInArrayFormulaRange) {
+            return super._compare(cell, formula, rule);
+        }
+
+        // XLSX literals and calculated values can represent the same boundary at different precisions.
+        return super._compare(
+            { ...cell, value: comparisonValue(cell.value) },
+            { ...formula, formula1: comparisonValue(formula.formula1), formula2: comparisonValue(formula.formula2) },
+            rule
+        );
     }
 
     protected _parseNumber(formula: Nullable<string | number | boolean>, _unitId: string) {

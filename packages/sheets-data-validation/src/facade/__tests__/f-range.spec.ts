@@ -95,6 +95,23 @@ describe('Spilled formula results', () => {
         }
     });
 
+    it('compares spill values and both decimal bounds at the same precision', async () => {
+        const { api, active, univer } = createHeadlessDvTestBed();
+        try {
+            const { VALID, INVALID } = DataValidationStatus;
+            active.getRange('A1').setValue('=SEQUENCE(3,1,0,1)/3');
+            await api.getFormula().onCalculationResultApplied(5000);
+
+            const cells = active.getRange('A2:A3');
+            cells.setDataValidation(api.newDataValidation().requireNumberBetween(1 / 3, 2 / 3).setAllowBlank(false).build());
+            expect(await cells.getValidatorStatus()).toEqual([[VALID, VALID]]);
+            cells.setDataValidation(api.newDataValidation().requireNumberLessThan(1 / 3).setAllowBlank(false).build());
+            expect(await cells.getValidatorStatus()).toEqual([[INVALID, INVALID]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it('retains significant spill digits and checks whole numbers before decimal rounding', async () => {
         const { api, active, univer } = createHeadlessDvTestBed();
         try {

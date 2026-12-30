@@ -257,7 +257,6 @@ export abstract class BaseDataValidator {
 
     protected async _validateValue(cellInfo: IValidatorCellInfo, rule: IDataValidationRule): Promise<boolean> {
         const { unitId, subUnitId } = cellInfo;
-        const { operator } = rule;
         const formulaInfo = await this.parseFormula(rule, unitId, subUnitId, cellInfo.row, cellInfo.column);
 
         if (!formulaInfo.isFormulaValid) {
@@ -268,12 +267,15 @@ export abstract class BaseDataValidator {
             return false;
         }
 
-        if (!operator) {
+        if (!rule.operator) {
             return true;
         }
 
-        const transformedCell = this.transform(cellInfo, formulaInfo, rule);
+        return this._compare(this.transform(cellInfo, formulaInfo, rule), formulaInfo, rule);
+    }
 
+    protected _compare(transformedCell: IValidatorCellInfo<number>, formulaInfo: IFormulaResult, rule: IDataValidationRule): Promise<boolean> {
+        const { operator } = rule;
         switch (operator) {
             case DataValidationOperator.BETWEEN:
                 return this.validatorIsBetween(transformedCell, formulaInfo, rule);

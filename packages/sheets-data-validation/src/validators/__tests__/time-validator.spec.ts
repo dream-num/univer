@@ -49,6 +49,20 @@ describe('TimeValidator', () => {
         await expect(bed.validate(0.5, almostNoon)).resolves.toBe(false);
     });
 
+    it('compares both XLSX time bounds at the same precision as the cell serial', async () => {
+        const start = 510 / 1440;
+        const end = 1020 / 1440;
+        const bounds = { formula1: '0.354166666666667', formula2: '0.708333333333333' };
+        await expect(bed.validate(start, bounds)).resolves.toBe(true);
+        await expect(bed.validate(end, bounds)).resolves.toBe(true);
+        await expect(bed.validate(start, { ...bounds, operator: DataValidationOperator.LESS_THAN })).resolves.toBe(false);
+        await expect(bed.validate(end, { formula1: bounds.formula2, operator: DataValidationOperator.GREATER_THAN })).resolves.toBe(false);
+
+        const millisecond = 1 / 86400000;
+        await expect(bed.validate(start - millisecond, bounds)).resolves.toBe(false);
+        await expect(bed.validate(end + millisecond, bounds)).resolves.toBe(false);
+    });
+
     it('accepts numeric formula bounds and rejects missing bounds for a time interval', async () => {
         const service = bed.get(DataValidationCustomFormulaService);
         vi.spyOn(service, 'getCellFormulaValue').mockResolvedValue({ v: 0.25, t: CellValueType.NUMBER });

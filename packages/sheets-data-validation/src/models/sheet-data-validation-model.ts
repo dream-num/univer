@@ -341,8 +341,10 @@ export class SheetDataValidationModel extends Disposable {
         }
         let value = getCellValueOrigin(validationCell);
         if (useSpillValue && validationCell?.t === CellValueType.NUMBER && isRealNum(value)) {
-            // Check integrality before rounding. Other comparisons use Excel's 15 significant digits.
-            value = rule.type === DataValidationType.WHOLE ? Number(value) : strip(Number(value));
+            // Numeric validators need the original value for integrality or comparison with their bounds.
+            const { type } = rule;
+            const numeric = type === DataValidationType.WHOLE || type === DataValidationType.DECIMAL || type === DataValidationType.TIME;
+            value = numeric ? Number(value) : strip(Number(value));
         }
         return {
             value,

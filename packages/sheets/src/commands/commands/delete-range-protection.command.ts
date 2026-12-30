@@ -15,9 +15,10 @@
  */
 
 import type { ICommand } from '@univerjs/core';
+import { CommandType, ICommandService } from '@univerjs/core';
 import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
-import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core';
-import { AddRangeProtectionMutation } from '../mutations/add-range-protection.mutation';
+import type { IDeleteRangeProtectionMutationParams } from '../mutations/delete-range-protection.mutation';
+import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
 import { DeleteRangeProtectionMutation } from '../mutations/delete-range-protection.mutation';
 
 export interface IDeleteRangeProtectionCommandParams {
@@ -25,32 +26,38 @@ export interface IDeleteRangeProtectionCommandParams {
     subUnitId: string;
     rule: IRangeProtectionRule;
 }
-export const DeleteRangeProtectionCommand: ICommand<IDeleteRangeProtectionCommandParams> = {
+
+export type DeleteRangeProtectionParams = IDeleteRangeProtectionCommandParams | IDeleteRangeProtectionMutationParams;
+
+export function getRangeRulesToDelete(model: RangeProtectionRuleModel, params: DeleteRangeProtectionParams) {
+    const { unitId, subUnitId } = params;
+    if ('rule' in params && !params.rule) return;
+    const ids = 'rule' in params ? [params.rule.id] : params.ruleIds;
+    if (!Array.isArray(ids) || !ids.length) return;
+
+    const rules: IRangeProtectionRule[] = [];
+    for (const id of new Set(ids)) {
+        const rule = model.getRule(unitId, subUnitId, id);
+        if (!rule || ('rule' in params && params.rule.permissionId !== rule.permissionId)) return;
+        rules.push(rule);
+    }
+    return rules;
+}
+
+export const DeleteRangeProtectionCommand: ICommand<DeleteRangeProtectionParams> = {
     type: CommandType.COMMAND,
     id: 'sheet.command.delete-range-protection',
-    async handler(accessor, params) {
-        if (!params) {
-            return false;
-        }
-        const commandService = accessor.get(ICommandService);
-        const undoRedoService = accessor.get(IUndoRedoService);
-        const { unitId, subUnitId, rule } = params;
+    handler(accessor, params) {
+        if (!params) return false;
 
-        const redoMutationParam = {
+        const { unitId, subUnitId } = params;
+        const rules = getRangeRulesToDelete(accessor.get(RangeProtectionRuleModel), params);
+        if (!rules) return false;
+
+        return accessor.get(ICommandService).syncExecuteCommand(DeleteRangeProtectionMutation.id, {
             unitId,
             subUnitId,
-            ruleIds: [rule.id],
-        };
-        const result = await commandService.executeCommand(DeleteRangeProtectionMutation.id, redoMutationParam);
-
-        if (result) {
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                redoMutations: [{ id: DeleteRangeProtectionMutation.id, params: redoMutationParam }],
-                undoMutations: [{ id: AddRangeProtectionMutation.id, params: { unitId, subUnitId, rules: [rule] } }],
-            });
-        }
-
-        return true;
+            ruleIds: rules.map((rule) => rule.id),
+        });
     },
 };

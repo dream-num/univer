@@ -14,39 +14,29 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IMutation, IMutationInfo } from '@univerjs/core';
-import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
-
-import type { IAddRangeProtectionMutationParams } from './add-range-protection.mutation';
+import type { IMutation } from '@univerjs/core';
 import { CommandType } from '@univerjs/core';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
-import { AddRangeProtectionMutation } from './add-range-protection.mutation';
+import { clearUnprotectedWorksheetPoints } from './set-worksheet-permission-points.mutation';
 
 export interface IDeleteRangeProtectionMutationParams {
     ruleIds: string[];
     unitId: string;
     subUnitId: string;
 };
-export const FactoryDeleteRangeProtectionMutation = (accessor: IAccessor, param: IDeleteRangeProtectionMutationParams) => {
-    const selectionProtectionRuleModel = accessor.get(RangeProtectionRuleModel);
-    const rules: IRangeProtectionRule[] = [];
-    for (let i = 0; i < param.ruleIds.length; i++) {
-        const rule = selectionProtectionRuleModel.getRule(param.unitId, param.subUnitId, param.ruleIds[i]);
-        if (rule) {
-            rules.push(rule);
-        }
-    }
-    const result: IMutationInfo<Omit<IAddRangeProtectionMutationParams, 'name'>> = { id: AddRangeProtectionMutation.id, params: { subUnitId: param.subUnitId, unitId: param.unitId, rules } };
-    return result;
-};
+
 export const DeleteRangeProtectionMutation: IMutation<IDeleteRangeProtectionMutationParams> = {
     id: 'sheet.mutation.delete-range-protection',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const { unitId, subUnitId, ruleIds } = params;
         const selectionProtectionRuleModel = accessor.get(RangeProtectionRuleModel);
-        for (let i = 0; i < ruleIds.length; i++) {
-            selectionProtectionRuleModel.deleteRule(unitId, subUnitId, ruleIds[i]);
+        const hadRanges = selectionProtectionRuleModel.getSubunitRuleListLength(unitId, subUnitId) > 0;
+        for (const id of ruleIds) {
+            selectionProtectionRuleModel.deleteRule(unitId, subUnitId, id);
+        }
+        if (hadRanges) {
+            clearUnprotectedWorksheetPoints(accessor, unitId, subUnitId);
         }
         return true;
     },

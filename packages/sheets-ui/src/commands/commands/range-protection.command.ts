@@ -16,8 +16,21 @@
 
 import type { ICommand, Workbook } from '@univerjs/core';
 import type { IRangeProtectionRule } from '@univerjs/sheets';
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, Rectangle, Tools, UniverInstanceType } from '@univerjs/core';
-import { AddRangeProtectionMutation, DeleteRangeProtectionMutation, DeleteWorksheetProtectionCommand, RangeProtectionRuleModel, SheetsSelectionsService, WorksheetProtectionRuleModel } from '@univerjs/sheets';
+import {
+    CommandType,
+    ICommandService,
+    IUniverInstanceService,
+    Rectangle,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DeleteRangeProtectionCommand,
+    DeleteWorksheetProtectionCommand,
+    RangeProtectionRuleModel,
+    SheetsSelectionsService,
+    WorksheetProtectionRuleModel,
+} from '@univerjs/sheets';
 import { SheetPermissionOpenPanelOperation } from '../operations/sheet-permission-open-panel.operation';
 
 export interface IAddRangeProtectionParams {
@@ -89,7 +102,6 @@ export const DeleteRangeProtectionFromContextMenuCommand: ICommand = {
     async handler(accessor) {
         const commandService = accessor.get(ICommandService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
-        const undoRedoService = accessor.get(IUndoRedoService);
         const selectionManagerService = accessor.get(SheetsSelectionsService);
         const worksheetRuleModel = accessor.get(WorksheetProtectionRuleModel);
 
@@ -113,24 +125,9 @@ export const DeleteRangeProtectionFromContextMenuCommand: ICommand = {
                 return item.ranges.some((range) => Rectangle.intersects(range, selectRange));
             });
 
-            if (rule) {
-                const redoMutationParam = {
-                    unitId,
-                    subUnitId,
-                    ruleIds: [rule.id],
-                };
-                const result = await commandService.executeCommand(DeleteRangeProtectionMutation.id, redoMutationParam);
-                if (result) {
-                    undoRedoService.pushUndoRedo({
-                        unitID: unitId,
-                        redoMutations: [{ id: DeleteRangeProtectionMutation.id, params: redoMutationParam }],
-                        undoMutations: [{ id: AddRangeProtectionMutation.id, params: { unitId, subUnitId, rules: [rule] } }],
-                    });
-                }
-                return true;
-            } else {
-                return false;
-            }
+            if (!rule) return false;
+
+            return commandService.executeCommand(DeleteRangeProtectionCommand.id, { unitId, subUnitId, rule });
         }
     },
 

@@ -28,6 +28,7 @@ import {
     RANGE_TYPE,
     UniverInstanceType,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { EditorService, IEditorService } from '@univerjs/docs-ui';
 import { DefinedNamesService, FormulaDataModel, IDefinedNamesService } from '@univerjs/engine-formula';
@@ -41,6 +42,8 @@ import {
     SetWorksheetRowHeightMutation,
     SheetInterceptorService,
     SheetsSelectionsService,
+    WorksheetEditPermission,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
 import {
     DragManagerService,
@@ -56,14 +59,17 @@ import {
 } from '@univerjs/sheets-ui';
 import {
     BrowserClipboardService,
+    CopyCommand,
+    CutCommand,
     HTML_CLIPBOARD_MIME_TYPE,
     IClipboardInterfaceService,
     PasteCommand,
     PLAIN_TEXT_CLIPBOARD_MIME_TYPE,
 } from '@univerjs/ui';
 import { Subject } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SetCellEditVisibleOperation } from '../../commands/operations/cell-edit.operation';
+import { clipboardTestBed } from '../../services/clipboard/__tests__/clipboard-test-bed';
 import { createFacadeTestBed } from './create-test-bed';
 import '../f-enum';
 import '../f-event';
@@ -109,7 +115,6 @@ interface ITestDragCell extends ITestHoverCell {
 type ITestUniverAPI = typeof createFacadeTestBed extends (...args: never[]) => infer TResult
     ? TResult extends { univerAPI: infer TApi }
         ? TApi & {
-            _generateClipboardCopyParam: () => ITestClipboardParam | undefined;
             _generateClipboardPasteParam: (params: ITestPasteParam) => ITestClipboardParam | undefined;
             _beforeClipboardPaste: (params: ITestPasteParam) => void;
             _clipboardPaste: (params: ITestPasteParam) => void;
@@ -282,6 +287,45 @@ const TestZoomCommand: ICommand<{ unitId: string; subUnitId: string; zoomRatio: 
 describe('Test FUniver UI mixin', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+
+    it('only generates clipboard events for authorized copy and cut commands', async () => {
+        const { univer, get, sheet } = clipboardTestBed();
+        onTestFinished(() => univer.dispose());
+        const api = FUniver.newAPI(univer.__getInjector());
+        const unitId = sheet.getUnitId();
+        const subUnitId = sheet.getActiveSheet().getSheetId();
+        const range = { startRow: 0, endRow: 0, startColumn: 10, endColumn: 10 };
+        get(SheetsSelectionsService).setSelections(unitId, subUnitId, [{
+            range,
+            primary: { ...range, actualRow: 0, actualColumn: 10, isMerged: false, isMergedMainCell: false },
+            style: null,
+        }]);
+        const before = vi.fn();
+        const after = vi.fn();
+        api.addEvent(api.Event.BeforeClipboardChange, before);
+        api.addEvent(api.Event.ClipboardChanged, after);
+        const commands = get(ICommandService);
+        const permissions = get(IPermissionService);
+        const view = new WorksheetViewPermission(unitId, subUnitId);
+        const edit = new WorksheetEditPermission(unitId, subUnitId);
+        permissions.addPermissionPoint(view);
+        permissions.addPermissionPoint(edit);
+        permissions.updatePermissionPoint(view.id, false);
+        const generate = vi.spyOn(get(ISheetClipboardService), 'generateCopyContent');
+
+        expect(await commands.executeCommand(CopyCommand.id)).toBe(false);
+        expect(await commands.executeCommand(CutCommand.id)).toBe(false);
+        permissions.updatePermissionPoint(view.id, true);
+        permissions.updatePermissionPoint(edit.id, false);
+        expect(await commands.executeCommand(CutCommand.id)).toBe(false);
+        expect(generate).not.toHaveBeenCalled();
+        expect(before).not.toHaveBeenCalled();
+        expect(after).not.toHaveBeenCalled();
+
+        expect(await commands.executeCommand(CopyCommand.id)).toBe(true);
+        expect(before).toHaveBeenCalledWith(expect.objectContaining({ text: '456', html: expect.stringContaining('456') }));
+        expect(after).toHaveBeenCalledWith(expect.objectContaining({ text: '456' }));
     });
 
     it('pastes caller supplied clipboard payload through the sheet paste command', async () => {
@@ -544,10 +588,6 @@ describe('Test FUniver UI mixin', () => {
         const permissionService = testBed.get(IPermissionService);
         testBed.univerAPI.setPermissionDialogVisible(false);
         expect(permissionService.getShowComponents()).toBe(false);
-
-        const copyParams = univerAPI._generateClipboardCopyParam();
-        expect(copyParams?.text).toBe('a');
-        expect(copyParams?.html).toBe('<b>a</b>');
 
         const pasteParams = univerAPI._generateClipboardPasteParam({ htmlContent: '<p>1</p>', textContent: '1' });
         expect(pasteParams?.text).toBe('1');

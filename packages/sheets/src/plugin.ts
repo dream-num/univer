@@ -15,7 +15,6 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import type { IUniverSheetsConfig } from './config/config';
 import {
     AUTO_HEIGHT_FOR_MERGED_CELLS,
     DependentOn,
@@ -32,6 +31,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import type { IUniverSheetsConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginConfig, SHEETS_PLUGIN_CONFIG_KEY } from './config/config';
 import { ActiveWorksheetController } from './controllers/active-worksheet.controller';
@@ -213,5 +213,8 @@ export class UniverSheetsPlugin extends Plugin {
             [RefRangeService],
             [SheetPermissionCheckController],
         ]);
+        if (!this._config.onlyRegisterFormulaRelatedMutations) {
+            this._injector.get(SheetPermissionInitController).initProtection();
+        }
     }
 }

@@ -75,7 +75,10 @@ export {
     serializeListOptions,
 } from './basics/utils';
 export { AddRangeProtectionCommand } from './commands/commands/add-range-protection.command';
-export type { IAddRangeProtectionCommandParams } from './commands/commands/add-range-protection.command';
+export type {
+    IAddRangeProtectionBatchParams,
+    IAddRangeProtectionCommandParams,
+} from './commands/commands/add-range-protection.command';
 export {
     addMergeCellsUtil,
     AddWorksheetMergeAllCommand,
@@ -87,6 +90,7 @@ export {
 } from './commands/commands/add-worksheet-merge.command';
 export type { IAddMergeCommandParams, IMergeCellsUtilOptions } from './commands/commands/add-worksheet-merge.command';
 export { AddWorksheetProtectionCommand } from './commands/commands/add-worksheet-protection.command';
+export type { IAddWorksheetProtectionConfigParams } from './commands/commands/add-worksheet-protection.command';
 export { SetWorksheetRangeThemeStyleCommand } from './commands/commands/add-worksheet-range-theme.command';
 export { AppendRowCommand } from './commands/commands/append-row.command';
 export type { IAppendRowCommandParams } from './commands/commands/append-row.command';
@@ -197,8 +201,10 @@ export { CancelFrozenCommand, SetFrozenCommand } from './commands/commands/set-f
 export { SetGridlinesColorCommand } from './commands/commands/set-gridlines-color.command';
 export type { ISetGridlinesColorCommandParams } from './commands/commands/set-gridlines-color.command';
 export { SetProtectionCommand } from './commands/commands/set-protection.command';
+export type { ISetProtectionParams } from './commands/commands/set-protection.command';
 export { SetRangeCustomMetadataCommand } from './commands/commands/set-range-custom-metadata.command';
 export type { ISetRangeCustomMetadataCommandParams } from './commands/commands/set-range-custom-metadata.command';
+export { SetRangePermissionPointCommand } from './commands/commands/set-range-permission-point.command';
 export { SetRangeValuesCommand } from './commands/commands/set-range-values.command';
 export type { ISetRangeValuesCommandParams } from './commands/commands/set-range-values.command';
 export { SetRowDataCommand } from './commands/commands/set-row-data.command';
@@ -302,10 +308,7 @@ export {
     getSheetCommandTargetWorkbook,
     getSheetMutationTarget,
 } from './commands/commands/utils/target-util';
-export {
-    AddRangeProtectionMutation,
-    FactoryAddRangeProtectionMutation,
-} from './commands/mutations/add-range-protection.mutation';
+export { AddRangeProtectionMutation } from './commands/mutations/add-range-protection.mutation';
 export type { IAddRangeProtectionMutationParams } from './commands/mutations/add-range-protection.mutation';
 export { AddRangeThemeMutation } from './commands/mutations/add-range-theme.mutation';
 export type { IAddRangeThemeMutationParams } from './commands/mutations/add-range-theme.mutation';
@@ -321,10 +324,7 @@ export {
 } from './commands/mutations/add-worksheet-range-theme.mutation';
 export { CopyWorksheetEndMutation } from './commands/mutations/copy-worksheet-end.mutation';
 export type { ICopyWorksheetEndMutationParams } from './commands/mutations/copy-worksheet-end.mutation';
-export {
-    DeleteRangeProtectionMutation,
-    FactoryDeleteRangeProtectionMutation,
-} from './commands/mutations/delete-range-protection.mutation';
+export { DeleteRangeProtectionMutation } from './commands/mutations/delete-range-protection.mutation';
 export type { IDeleteRangeProtectionMutationParams } from './commands/mutations/delete-range-protection.mutation';
 export { DeleteWorksheetProtectionMutation } from './commands/mutations/delete-worksheet-protection.mutation';
 export type { IDeleteWorksheetProtectionParams } from './commands/mutations/delete-worksheet-protection.mutation';
@@ -388,10 +388,7 @@ export { SetFrozenMutation, SetFrozenMutationFactory } from './commands/mutation
 export type { ISetFrozenMutationParams } from './commands/mutations/set-frozen.mutation';
 export { SetGridlinesColorMutation } from './commands/mutations/set-gridlines-color.mutation';
 export type { ISetGridlinesColorMutationParams } from './commands/mutations/set-gridlines-color.mutation';
-export {
-    FactorySetRangeProtectionMutation,
-    SetRangeProtectionMutation,
-} from './commands/mutations/set-range-protection.mutation';
+export { SetRangeProtectionMutation } from './commands/mutations/set-range-protection.mutation';
 export type { ISetRangeProtectionMutationParams } from './commands/mutations/set-range-protection.mutation';
 export { SetRangeThemeMutation } from './commands/mutations/set-range-theme.mutation';
 export type { ISetRangeThemeMutationParams } from './commands/mutations/set-range-theme.mutation';
@@ -541,11 +538,6 @@ export { NumfmtService } from './services/numfmt/numfmt.service';
 export type { INumfmtItem, INumfmtItemWithCache } from './services/numfmt/type';
 export { INumfmtService } from './services/numfmt/type';
 export type { FormatType } from './services/numfmt/type';
-export {
-    defaultWorksheetPermissionPoint,
-    getAllWorksheetPermissionPoint,
-    getAllWorksheetPermissionPointByPointPanel,
-} from './services/permission';
 export * from './services/permission/permission-point';
 export {
     WorkbookCommentPermission,
@@ -612,6 +604,12 @@ export {
     WorksheetProtectionRuleModel,
 } from './services/permission/worksheet-permission';
 export type { IWorksheetProtectionRenderCellData } from './services/permission/worksheet-permission/type';
+export {
+    defaultWorksheetPermissionPoint,
+    getAllWorksheetPermissionPoint,
+    getAllWorksheetPermissionPointByPointPanel,
+    worksheetProtectionActions,
+} from './services/permission/worksheet-permission/utils';
 export { WorksheetPermissionService } from './services/permission/worksheet-permission/worksheet-permission.service';
 export { SheetRangeThemeService } from './services/range-theme.service';
 export { RefRangeService } from './services/ref-range/ref-range.service';

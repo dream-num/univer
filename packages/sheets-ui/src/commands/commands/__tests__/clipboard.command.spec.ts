@@ -15,7 +15,6 @@
  */
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
-import type { IClipboardInterfaceService } from '@univerjs/ui';
 import {
     ICommandService,
     Injector,
@@ -34,14 +33,67 @@ import {
     SetWorksheetRowAutoHeightMutation,
     SheetPermissionCheckController,
     SheetsSelectionsService,
+    WorkbookCopyPermission,
+    WorksheetCopyPermission,
+    WorksheetEditPermission,
     WorksheetSetCellStylePermission,
     WorksheetSetCellValuePermission,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
-import { expect, it, vi } from 'vitest';
+import { IClipboardInterfaceService } from '@univerjs/ui';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import { clipboardTestBed } from '../../../services/clipboard/__tests__/clipboard-test-bed';
-import { PREDEFINED_HOOK_NAME_PASTE } from '../../../services/clipboard/clipboard.service';
-import { SheetOptionalPasteCommand, SheetPasteCommand } from '../clipboard.command';
+import { ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '../../../services/clipboard/clipboard.service';
+import { SheetCopyCommand, SheetCutCommand, SheetOptionalPasteCommand, SheetPasteCommand } from '../clipboard.command';
+
+it('checks sheet visibility for copy and cut without requiring edit for copy', async () => {
+    const { univer, get, sheet } = clipboardTestBed();
+    onTestFinished(() => univer.dispose());
+    const unitId = sheet.getUnitId();
+    const subUnitId = sheet.getActiveSheet().getSheetId();
+    const commands = get(ICommandService);
+    const permissions = get(IPermissionService);
+    const locale = get(LocaleService);
+    locale.load({ [LocaleType.EN_US]: enUS });
+    locale.setLocale(LocaleType.EN_US);
+    locale.setDirection('ltr');
+    const messages: string[] = [];
+    const subscription = get(SheetPermissionCheckController).triggerPermissionUIEvent$.subscribe((message) => messages.push(message));
+    onTestFinished(() => subscription.unsubscribe());
+    const clipboard = get(IClipboardInterfaceService);
+    const cache = get(ISheetClipboardService).copyContentCache();
+    const write = vi.spyOn(clipboard, 'write');
+    get(SheetsSelectionsService).setSelections(unitId, subUnitId, [{
+        range: { startRow: 0, endRow: 0, startColumn: 10, endColumn: 10 },
+        primary: null,
+        style: null,
+    }]);
+    const view = new WorksheetViewPermission(unitId, subUnitId);
+    const edit = new WorksheetEditPermission(unitId, subUnitId);
+    for (const point of [view, edit, new WorkbookCopyPermission(unitId), new WorksheetCopyPermission(unitId, subUnitId)]) {
+        permissions.addPermissionPoint(point);
+    }
+
+    permissions.updatePermissionPoint(view.id, false);
+    const original = cache.getLastCopyId();
+    expect(await commands.executeCommand(SheetCopyCommand.id)).toBe(false);
+    expect(await commands.executeCommand(SheetCutCommand.id)).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(cache.getLastCopyId()).toBe(original);
+    const { copyErr, cutErr } = enUS['sheets-ui'].permission.dialog;
+    expect(messages).toEqual([copyErr, cutErr]);
+
+    permissions.updatePermissionPoint(view.id, true);
+    permissions.updatePermissionPoint(edit.id, false);
+    expect(await commands.executeCommand(SheetCopyCommand.id)).toBe(true);
+    expect(await clipboard.readText()).toBe('456');
+    const copied = cache.getLastCopyId();
+    expect(copied).not.toBe(original);
+    expect(await commands.executeCommand(SheetCutCommand.id)).toBe(false);
+    expect(cache.getLastCopyId()).toBe(copied);
+    expect(write).toHaveBeenCalledOnce();
+});
 
 it.each([false, true])('silently cancels a delayed paste after target disposal (replacement: %s)', async (replace) => {
     let release = () => {};

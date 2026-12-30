@@ -14,10 +14,16 @@
  * limitations under the License.
  */
 
-import type { IMutation } from '@univerjs/core';
-import type { IWorksheetProtectionPointRule } from '../../services/permission/type';
+import type { IAccessor, IMutation } from '@univerjs/core';
 import { CommandType } from '@univerjs/core';
-import { WorksheetProtectionPointModel } from '../../services/permission/worksheet-permission';
+import type { IWorksheetProtectionPointRule } from '../../services/permission/type';
+import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
+import {
+    WorksheetProtectionPointModel,
+} from '../../services/permission/worksheet-permission/worksheet-permission-point.model';
+import {
+    WorksheetProtectionRuleModel,
+} from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 
 export interface ISetWorksheetPermissionPointsMutationParams {
     rule: IWorksheetProtectionPointRule;
@@ -35,3 +41,12 @@ export const SetWorksheetPermissionPointsMutation: IMutation<ISetWorksheetPermis
         return true;
     },
 };
+
+// A worksheet's point settings belong to all its protections, regardless of which one was created first.
+export function clearUnprotectedWorksheetPoints(accessor: IAccessor, unitId: string, subUnitId: string) {
+    if (accessor.get(RangeProtectionRuleModel).getSubunitRuleListLength(unitId, subUnitId)
+        || accessor.get(WorksheetProtectionRuleModel).getRule(unitId, subUnitId)) {
+        return;
+    }
+    accessor.get(WorksheetProtectionPointModel).deleteRule(unitId, subUnitId);
+}

@@ -15,14 +15,18 @@
  */
 
 import type { IRange, Workbook } from '@univerjs/core';
-import type { IRangeProtectionRule } from '@univerjs/sheets';
-import type { LocaleKey } from '../../../locale/types';
-import type { IPermissionPanelRule } from '../../../services/permission/sheet-permission-panel.model';
+import type {
+    IAddRangeProtectionBatchParams,
+    IAddWorksheetProtectionConfigParams,
+    IRangeProtectionRule,
+} from '@univerjs/sheets';
 import {
     IAuthzIoService,
     ICommandService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
+    Rectangle,
     UniverInstanceType,
 } from '@univerjs/core';
 import { ActionRow, Button } from '@univerjs/design';
@@ -35,6 +39,8 @@ import {
     ViewStateEnum,
 } from '@univerjs/sheets';
 import { ISidebarService, useDependency } from '@univerjs/ui';
+import type { LocaleKey } from '../../../locale/types';
+import type { IPermissionPanelRule } from '../../../services/permission/sheet-permission-panel.model';
 import { getUserListEqual } from '../../../common/utils';
 import { UNIVER_SHEET_PERMISSION_PANEL } from '../../../consts/permission';
 import { SheetPermissionPanelModel } from '../../../services/permission/sheet-permission-panel.model';
@@ -60,6 +66,7 @@ export const PermissionDetailFooterPart = (props: IPermissionDetailFooterPartPro
     const authzIoService = useDependency(IAuthzIoService);
     const localeService = useDependency(LocaleService);
     const commandService = useDependency(ICommandService);
+    const undoRedoService = useDependency(IUndoRedoService);
     const sheetPermissionUserManagerService = useDependency(SheetPermissionUserManagerService);
     const univerInstanceService = useDependency(IUniverInstanceService);
 
@@ -123,10 +130,14 @@ export const PermissionDetailFooterPart = (props: IPermissionDetailFooterPartPro
                         const isSameCollaborators = getUserListEqual(collaborators.filter((user) => user.role === UnitRole.Editor), sheetPermissionUserManagerService.oldCollaboratorList.filter((user) => user.role === UnitRole.Editor));
                         const isSameReadStatus = oldRule?.viewState === activeRule.viewState;
                         const isSameEditStatus = oldRule?.editState === activeRule.editState;
-                        const ruleConfigIsOrigin = activeRule.unitType === oldRule?.unitType && activeRule.description === oldRule.description && activeRule.ranges === (oldRule as IRangeProtectionRule).ranges;
+                        const previousRanges = oldRule?.ranges ?? [];
+                        const sameMetadata = activeRule.unitType === oldRule?.unitType && activeRule.description === oldRule.description;
+                        const sameRanges = activeRule.ranges.length === previousRanges.length
+                            && activeRule.ranges.every((area, i) => Rectangle.equals(area, previousRanges[i]));
                         const collaboratorsIsChange = !isSameCollaborators || !isSameReadStatus || !isSameEditStatus;
 
-                        if (ruleConfigIsOrigin && collaboratorsIsChange) {
+                        // Preserve the in-place policy update only for the original range list.
+                        if (sameMetadata && activeRule.ranges === previousRanges && collaboratorsIsChange) {
                             // When only collaborators or read status change or edit status change, the update interface is called. Here is the agreement strategies = [];
                             await authzIoService.update({
                                 objectType: activeRule.unitType,
@@ -140,7 +151,8 @@ export const PermissionDetailFooterPart = (props: IPermissionDetailFooterPartPro
                                     collaborators,
                                 },
                             });
-                        } else {
+                            undoRedoService.clearUndoRedo(unitId);
+                        } else if (!sameMetadata || !sameRanges || collaboratorsIsChange) {
                             // If the description of the permission is modified, it needs to be synchronized to other collaborators, so the create logic needs to be followed.
                             let newPermissionId = activeRule.permissionId;
 
@@ -170,49 +182,27 @@ export const PermissionDetailFooterPart = (props: IPermissionDetailFooterPartPro
                                 }
                             }
 
-                            commandService.executeCommand(SetProtectionCommand.id, {
+                            const saved = await commandService.executeCommand(SetProtectionCommand.id, {
                                 rule: {
                                     ...activeRule,
                                     permissionId: newPermissionId,
                                 },
                                 oldRule,
                             });
+                            if (!saved) return;
                         }
                     } else {
-                        //  Create new rule
-
-                        if (activeRule.unitType === UnitObject.Worksheet) {
-                            const permissionId = await authzIoService.create({
-                                worksheetObject: {
-                                    collaborators,
-                                    unitID: activeRule.unitId,
-                                    name: '',
-                                    strategies: [{ role: UnitRole.Editor, action: UnitAction.Edit }, { role: UnitRole.Reader, action: UnitAction.View }],
-                                    scope: scopeObj,
-                                },
-                                objectType: UnitObject.Worksheet,
-                            });
-                            const { ranges: _range = [], ...sheetRule } = activeRule;
-                            sheetRule.permissionId = permissionId;
-                            commandService.executeCommand(AddWorksheetProtectionCommand.id, {
-                                rule: sheetRule,
-                                unitId: activeRule.unitId,
-                            });
-                        } else if (activeRule.unitType === UnitObject.SelectRange) {
-                            const permissionId = await authzIoService.create({
-                                selectRangeObject: {
-                                    collaborators,
-                                    unitID: activeRule.unitId,
-                                    name: '',
-                                    scope: scopeObj,
-                                },
-                                objectType: UnitObject.SelectRange,
-                            });
-                            commandService.executeCommand(AddRangeProtectionCommand.id, {
-                                rule: activeRule,
-                                permissionId,
-                            });
-                        }
+                        const config = { description: desc, editState, viewState, collaborators };
+                        const created = isSelectWholeSheet
+                            ? await commandService.executeCommand<IAddWorksheetProtectionConfigParams, string | false>(
+                                AddWorksheetProtectionCommand.id,
+                                { unitId, subUnitId, config }
+                            )
+                            : await commandService.executeCommand<IAddRangeProtectionBatchParams, IRangeProtectionRule[] | false>(
+                                AddRangeProtectionCommand.id,
+                                { unitId, subUnitId, rules: [{ ...config, ranges }] }
+                            );
+                        if (!created) return;
                     }
                     const sidebarProps = {
                         header: { title: `${localeService.t<LocaleKey>('sheets-ui.permission.panel.title')}` },

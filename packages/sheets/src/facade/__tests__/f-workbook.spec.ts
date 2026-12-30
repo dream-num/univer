@@ -134,6 +134,23 @@ describe('Test FWorkbook', () => {
         warnSpy.mockRestore();
     });
 
+    it('keeps the active sheet when a duplicate sheet ID prevents insertion', () => {
+        const workbook = univerAPI.getActiveWorkbook()!;
+        const existingId = workbook.getActiveSheet().getSheetId();
+        const active = workbook.insertSheet('Second');
+
+        expect(() => workbook.insertSheet('Duplicate', { index: 0, sheet: { id: existingId } })).toThrow('Failed to insert sheet');
+        expect(workbook.getActiveSheet().getSheetId()).toBe(active.getSheetId());
+        expect(workbook.getSheets()).toHaveLength(2);
+    });
+
+    it('reports a failed insertion when appending a duplicate sheet ID', () => {
+        const workbook = univerAPI.getActiveWorkbook()!;
+        const existingId = workbook.getActiveSheet().getSheetId();
+
+        expect(() => workbook.insertSheet('Duplicate', { sheet: { id: existingId } })).toThrow('Failed to insert sheet');
+    });
+
     it('Workbook insertSheet, deleteSheet, and setActiveSheet', async () => {
         const workbook = univerAPI.getActiveWorkbook();
 

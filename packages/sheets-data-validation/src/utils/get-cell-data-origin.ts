@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { ICellData, Nullable } from '@univerjs/core';
-import { getOriginCellValue } from '@univerjs/core';
+import type { ICellData, ISheetDataValidationRule, Nullable } from '@univerjs/core';
+import { DataValidationType, getOriginCellValue } from '@univerjs/core';
 
 export function getCellValueOrigin(cell: Nullable<ICellData>) {
     return getOriginCellValue(cell);
@@ -23,4 +23,8 @@ export function getCellValueOrigin(cell: Nullable<ICellData>) {
 
 export function getStringCellValue(cell: Nullable<ICellData>) {
     return String(getCellValueOrigin(cell) ?? '');
+}
+
+export function usesSpillValue(rule: ISheetDataValidationRule) {
+    return rule.allowBlank === false || rule.type === DataValidationType.TIME;
 }

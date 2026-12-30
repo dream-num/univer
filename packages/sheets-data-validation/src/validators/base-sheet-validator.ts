@@ -24,7 +24,7 @@ import { OperatorErrorTitleMap, OperatorTextMap, OperatorTitleMap } from '../typ
 
 export abstract class BaseSheetValidator extends BaseDataValidator {
     override async validator(cellInfo: IValidatorCellInfo, rule: IDataValidationRule): Promise<boolean> {
-        if (rule.allowBlank !== false || !this.isEmptyCellValue(cellInfo.value)) {
+        if (!this.isEmptyCellValue(cellInfo.value) || (rule.allowBlank !== false && rule.type !== DataValidationType.TIME)) {
             return super.validator(cellInfo, rule);
         }
 
@@ -44,7 +44,7 @@ export abstract class BaseSheetValidator extends BaseDataValidator {
                 if (cell?.f || cell?.si || cellInfo.isInArrayFormulaRange || (isText && cell?.v === '')) {
                     return false;
                 }
-                return this._validateValue({ ...cellInfo, value: 0 }, rule);
+                return rule.allowBlank !== false || this._validateValue({ ...cellInfo, value: 0 }, rule);
             }
             default:
                 return false;

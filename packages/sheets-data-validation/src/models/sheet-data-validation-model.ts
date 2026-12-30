@@ -14,17 +14,18 @@
  * limitations under the License.
  */
 
-import type { DataValidationType, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
+import type { ISheetDataValidationRule, Worksheet } from '@univerjs/core';
 import type { IRuleChange } from '@univerjs/data-validation';
 import type { IRemoveSheetMutationParams, ISheetLocation } from '@univerjs/sheets';
-import { DataValidationStatus, Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
+import { CellValueType, DataValidationStatus, DataValidationType, Disposable, ICommandService, Inject, isRealNum, IUniverInstanceService } from '@univerjs/core';
 import { DataValidationModel, DataValidatorRegistryService, UpdateRuleType } from '@univerjs/data-validation';
+import { FormulaDataModel, strip } from '@univerjs/engine-formula';
 import { RemoveSheetMutation } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 import { DataValidationCacheService } from '../services/dv-cache.service';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
 import { DataValidationFormulaService } from '../services/dv-formula.service';
-import { getCellValueOrigin } from '../utils/get-cell-data-origin';
+import { getCellValueOrigin, usesSpillValue } from '../utils/get-cell-data-origin';
 import { RuleMatrix } from './rule-matrix';
 
 export interface IValidStatusChange {
@@ -60,6 +61,7 @@ export class SheetDataValidationModel extends Disposable {
         @Inject(DataValidationModel) private readonly _dataValidationModel: DataValidationModel,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DataValidatorRegistryService) private _dataValidatorRegistryService: DataValidatorRegistryService,
+        @Inject(FormulaDataModel) private readonly _formulaDataModel: FormulaDataModel,
         @Inject(DataValidationCacheService) private _dataValidationCacheService: DataValidationCacheService,
         @Inject(DataValidationFormulaService) private _dataValidationFormulaService: DataValidationFormulaService,
         @Inject(DataValidationCustomFormulaService) private _dataValidationCustomFormulaService: DataValidationCustomFormulaService,
@@ -330,11 +332,20 @@ export class SheetDataValidationModel extends Disposable {
 
     private _getValidationData({ worksheet, workbook, unitId, subUnitId, row, col }: ISheetLocation, rule: ISheetDataValidationRule) {
         const cell = worksheet.getCellValueOnly(row, col);
-        // A spill can have a calculated value and type without a raw cell. Resolve it before applying the blank rule.
-        const useSpillValue = rule.allowBlank === false && cell?.isInArrayFormulaRange === true;
-        const validationCell = useSpillValue ? cell : worksheet.getCellRaw(row, col);
+        const useSpillValue = cell?.isInArrayFormulaRange === true && usesSpillValue(rule);
+        let validationCell = worksheet.getCellRaw(row, col);
+        if (useSpillValue) {
+            // Both display formats and the array interceptor can round away significant digits.
+            const spill = this._formulaDataModel.getArrayFormulaCellData()[unitId]?.[subUnitId]?.[row]?.[col];
+            validationCell = spill?.t == null && spill?.v == null ? cell : spill;
+        }
+        let value = getCellValueOrigin(validationCell);
+        if (useSpillValue && validationCell?.t === CellValueType.NUMBER && isRealNum(value)) {
+            // Check integrality before rounding. Other comparisons use Excel's 15 significant digits.
+            value = rule.type === DataValidationType.WHOLE ? Number(value) : strip(Number(value));
+        }
         return {
-            value: getCellValueOrigin(validationCell),
+            value,
             unitId,
             subUnitId,
             row,

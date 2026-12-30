@@ -47,6 +47,42 @@ describe('DataValidationCacheService', () => {
         expect(await cell.getDataValidationErrorAsync()).toEqual([]);
     });
 
+    it('rechecks a spill child when only the anchor receives formula writes', async () => {
+        const { api, active } = bed;
+        const anchor = active.getRange('C1');
+        const child = active.getRange('C2');
+        child.setDataValidation(api.newDataValidation().requireNumberEqualTo(3, true).setAllowBlank(false).build());
+        for (const value of [2, 3, 4, 3]) {
+            anchor.setFormula(`=SEQUENCE(2,1,${value - 1},1)`);
+            await api.getFormula().onCalculationResultApplied(5000);
+            expect(child.getValue()).toBe(value);
+            expect(await child.getValidatorStatus()).toEqual([[
+                value === 3 ? DataValidationStatus.VALID : DataValidationStatus.INVALID,
+            ]]);
+        }
+    });
+
+    it('rechecks cells left blank when an existing spill shrinks or disappears', async () => {
+        const { api, active } = bed;
+        const size = active.getRange('A1');
+        const anchor = active.getRange('C1');
+        const child = active.getRange('C2');
+        size.setValue(2);
+        anchor.setFormula('=SEQUENCE(A1)');
+        await api.getFormula().onCalculationResultApplied(5000);
+        child.setDataValidation(api.newDataValidation().requireNumberEqualTo(0, true).setAllowBlank(false).build());
+        expect(await child.getValidatorStatus()).toEqual([[DataValidationStatus.INVALID]]);
+        size.setValue(1);
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(child.getValue()).toBeNull();
+        expect(await child.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+        size.setValue(2);
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(await child.getValidatorStatus()).toEqual([[DataValidationStatus.INVALID]]);
+        anchor.setValue(1);
+        expect(await child.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+    });
+
     it('clears only affected errors on edit, removal, sheet deletion and workbook disposal', async () => {
         const { api, active, other, workbook, injector, unitId, subUnitId } = bed;
         const service = injector.get(DataValidationCacheService);

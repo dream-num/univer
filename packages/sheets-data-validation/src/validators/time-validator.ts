@@ -20,6 +20,7 @@ import {
     CellValueType,
     DataValidationType,
     getNumfmtLocaleTag,
+    isFormulaString,
     IUniverInstanceService,
     numfmt,
     UniverInstanceType,
@@ -51,6 +52,19 @@ export class TimeValidator extends DecimalValidator {
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         const options = workbook ? { locale: getNumfmtLocaleTag(workbook.getSnapshot().locale) } : undefined;
         return numfmt.parseTime(value, options)?.v ?? Number.NaN;
+    }
+
+    override normalizeFormula(rule: IDataValidationRule, unitId: string, _subUnitId: string) {
+        // XLSX time bounds are serials or formulas. Localized text is only an editor input.
+        const normalize = (bound: string | undefined) => {
+            if (!bound || isFormulaString(bound)) {
+                return bound;
+            }
+            const serial = this._parseNumber(bound, unitId);
+            return Number.isFinite(serial) ? String(serial) : bound;
+        };
+
+        return { formula1: normalize(rule.formula1), formula2: normalize(rule.formula2) };
     }
 
     override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {

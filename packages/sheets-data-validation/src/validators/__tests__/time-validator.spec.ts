@@ -84,6 +84,19 @@ describe('TimeValidator', () => {
         await expect(bed.validate(0.75, invalid)).resolves.toBe(false);
     });
 
+    it('saves both literal bounds as serials and preserves formulas and absent bounds', () => {
+        const validator = bed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.TIME)!;
+        const normalize = (formula1: string, formula2?: string) => validator.normalizeFormula(
+            { ...bed.rule, formula1, formula2 },
+            'test',
+            'sheet1'
+        );
+        expect(normalize('6:00 上午', '6:00 下午')).toEqual({ formula1: '0.25', formula2: '0.75' });
+        expect(normalize('=A1', '18:00')).toEqual({ formula1: '=A1', formula2: '0.75' });
+        expect(normalize('0.5', '=TIME(18,0,0)')).toEqual({ formula1: '0.5', formula2: '=TIME(18,0,0)' });
+        expect(normalize('6:00 PM')).toEqual({ formula1: '0.75', formula2: undefined });
+    });
+
     it('orders logical results above finite times', async () => {
         const afterOneDay = { operator: DataValidationOperator.GREATER_THAN, formula1: '1' };
         for (const value of [true, false]) {
@@ -95,9 +108,11 @@ describe('TimeValidator', () => {
     it('distinguishes a blank from a formula returning empty text when comparing against midnight', async () => {
         const bounds = { operator: DataValidationOperator.EQUAL, formula1: '00:00' };
         await expect(bed.validate(null, bounds)).resolves.toBe(true);
+        await expect(bed.validate(null, { ...bounds, allowBlank: true, formula1: '18:00' })).resolves.toBe(true);
         const worksheet = bed.worksheet;
         worksheet.getCellMatrix().setValue(0, 0, { f: '=""', v: '' });
         await expect(bed.validate('', bounds)).resolves.toBe(false);
+        await expect(bed.validate('', { ...bounds, allowBlank: true })).resolves.toBe(false);
         worksheet.getCellMatrix().setValue(0, 0, { si: 'shared', v: '' });
         await expect(bed.validate('', bounds)).resolves.toBe(false);
     });

@@ -83,7 +83,7 @@ export class ConditionalFormattingRuleModel {
         const oldRule = list.find((item) => item.cfId === oldCfId);
         if (oldRule) {
             const cloneRule = Tools.deepClone(oldRule);
-            Object.assign(oldRule, rule);
+            Object.assign(oldRule, Tools.deepClone(rule));
             this._ruleChange$.next({ rule: oldRule, subUnitId, unitId, type: 'set', oldRule: cloneRule });
         }
     }
@@ -91,11 +91,13 @@ export class ConditionalFormattingRuleModel {
     addRule(unitId: string, subUnitId: string, rule: IConditionFormattingRule) {
         const list = this._ensureList(unitId, subUnitId);
         const item = list.find((item) => item.cfId === rule.cfId);
+        // Duplicate IDs only emit the incoming rule. New rules must not share data with mutation payloads.
+        const addedRule = item ? rule : Tools.deepClone(rule);
         if (!item) {
             // The new conditional formatting has a higher priority
-            list.unshift(rule);
+            list.unshift(addedRule);
         }
-        this._ruleChange$.next({ rule, subUnitId, unitId, type: 'add' });
+        this._ruleChange$.next({ rule: addedRule, subUnitId, unitId, type: 'add' });
     }
 
     /**

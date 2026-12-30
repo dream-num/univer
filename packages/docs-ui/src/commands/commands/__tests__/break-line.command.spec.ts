@@ -25,6 +25,8 @@ import {
     IUniverInstanceService,
     NamedStyleType,
     PresetListType,
+    RedoCommand,
+    UndoCommand,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -104,16 +106,20 @@ function getDocumentData(): IDocumentData {
     return {
         id: 'test-doc',
         body: {
-            dataStream: 'Title\r\n',
+            dataStream: 'Title\rBudget\r\n',
             textRuns: [{
                 st: 0,
                 ed: 5,
                 ts: {},
             }],
-            paragraphs: [{ paragraphId: 'para_docs_ui_fixture_1', startIndex: 5, paragraphStyle: {
-                headingId: 'heading-1',
-                namedStyleType: NamedStyleType.HEADING_1,
-            } }],
+            paragraphs: [
+                {
+                    paragraphId: 'title',
+                    startIndex: 5,
+                    paragraphStyle: { headingId: 'heading-1', namedStyleType: NamedStyleType.HEADING_1, outlineLevel: 0 },
+                },
+                { paragraphId: 'budget', startIndex: 12, paragraphStyle: { outlineLevel: 0 } },
+            ],
         },
         documentStyle: {
             pageSize: {
@@ -160,7 +166,7 @@ function getDocumentDataWithColumnGroup(): IDocumentData {
     };
 }
 
-function getStyledListDocumentData(documentFlavor: DocumentFlavor): IDocumentData {
+function getStyledListDocumentData(documentFlavor: DocumentFlavor, listType: PresetListType): IDocumentData {
     const T = DataStreamTreeTokenType;
 
     return {
@@ -175,9 +181,10 @@ function getStyledListDocumentData(documentFlavor: DocumentFlavor): IDocumentDat
             paragraphs: [{
                 paragraphId: 'styled-list',
                 startIndex: 1,
+                paragraphStyle: { outlineLevel: 9 },
                 bullet: {
                     listId: 'list-1',
-                    listType: PresetListType.BULLET_LIST,
+                    listType,
                     nestingLevel: 0,
                 },
             }],
@@ -351,23 +358,71 @@ describe('break line command', () => {
 
     afterEach(() => univer.dispose());
 
-    it('splits a heading paragraph and resets heading style for the new paragraph', async () => {
-        await commandService.executeCommand(BreakLineCommand.id);
+    it('keeps the heading target on its text and resets the new paragraph across undo and redo', async () => {
+        expect(await commandService.executeCommand(BreakLineCommand.id)).toBe(true);
+        get(DocStateChangeManagerService).flushPendingChanges('test-doc');
 
-        await awaitTime(0);
+        const [heading, next, following] = getParagraphs();
+        expect(getBody()?.dataStream).toBe('Title\r\rBudget\r\n');
+        expect(heading).toMatchObject({
+            paragraphId: 'title',
+            startIndex: 5,
+            paragraphStyle: { headingId: 'heading-1', namedStyleType: NamedStyleType.HEADING_1, outlineLevel: 0 },
+        });
+        expect(next.paragraphId).toBeTruthy();
+        expect(['title', 'budget']).not.toContain(next.paragraphId);
+        expect(next.paragraphStyle?.namedStyleType).toBeUndefined();
+        expect(next.paragraphStyle?.headingId).toBeUndefined();
+        expect(next.paragraphStyle?.outlineLevel).toBeUndefined();
+        expect(following).toMatchObject({ paragraphId: 'budget', startIndex: 13 });
 
-        expect(getParagraphs()).toHaveLength(2);
-        expect(getParagraphs()[0].paragraphStyle?.namedStyleType).toBe(NamedStyleType.HEADING_1);
-        expect(getParagraphs()[1].paragraphStyle?.namedStyleType).toBeUndefined();
-        expect(getParagraphs()[1].paragraphStyle?.headingId).toBeUndefined();
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(getParagraphs()).toEqual(getDocumentData().body?.paragraphs);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(getParagraphs().map((p) => p.paragraphId)).toEqual(['title', next.paragraphId, 'budget']);
+        expect(getParagraphs()[0].paragraphStyle?.headingId).toBe('heading-1');
+    });
+
+    it('keeps the outline entry on its text when appending at the end of the document and replaying the edit', async () => {
+        let serializedMutation = '';
+        const listener = commandService.onMutationExecutedForCollab((command) => {
+            if (command.id === RichTextEditingMutation.id) {
+                serializedMutation = JSON.stringify(command.params);
+            }
+        });
+        try {
+            expect(await commandService.executeCommand(BreakLineCommand.id, {
+                textRange: { startOffset: 12, endOffset: 12, collapsed: true },
+            })).toBe(true);
+        } finally {
+            listener.dispose();
+        }
+
+        expect(getBody()?.dataStream).toBe('Title\rBudget\r\r\n');
+        const [, budget, next] = getParagraphs();
+        expect(budget).toMatchObject({ paragraphId: 'budget', startIndex: 12, paragraphStyle: { outlineLevel: 0 } });
+        expect(next.paragraphId).toBeTruthy();
+        expect(next.paragraphId).not.toBe('budget');
+        expect(next.paragraphStyle?.outlineLevel).toBeUndefined();
+
+        const peer = createCommandTestBed(getDocumentData());
+        try {
+            const commands = peer.get(ICommandService);
+            commands.registerCommand(RichTextEditingMutation);
+            await commands.executeCommand(RichTextEditingMutation.id, JSON.parse(serializedMutation), { fromCollab: true });
+            expect(peer.doc.getBody()?.paragraphs).toEqual(getParagraphs());
+        } finally {
+            peer.univer.dispose();
+        }
     });
 
     it.each([
-        DocumentFlavor.MODERN,
-        DocumentFlavor.TRADITIONAL,
-    ])('keeps the current text style on an empty list paragraph in %s docs', async (documentFlavor) => {
+        [DocumentFlavor.MODERN, PresetListType.BULLET_LIST, PresetListType.BULLET_LIST],
+        [DocumentFlavor.TRADITIONAL, PresetListType.BULLET_LIST, PresetListType.BULLET_LIST],
+        [DocumentFlavor.MODERN, PresetListType.CHECK_LIST_CHECKED, PresetListType.CHECK_LIST],
+    ] as const)('continues the list and text style in %s docs after %s', async (documentFlavor, listType, expectedType) => {
         univer.dispose();
-        const testBed = createCommandTestBed(getStyledListDocumentData(documentFlavor));
+        const testBed = createCommandTestBed(getStyledListDocumentData(documentFlavor, listType));
         univer = testBed.univer;
         get = testBed.get;
         commandService = get(ICommandService);
@@ -391,8 +446,22 @@ describe('break line command', () => {
             emptyParagraph != null && st <= emptyParagraph.startIndex && ed > emptyParagraph.startIndex
         );
 
-        expect(emptyParagraph?.bullet?.listType).toBe(PresetListType.BULLET_LIST);
+        expect(body?.paragraphs?.[0]).toMatchObject({ paragraphId: 'styled-list', bullet: { listType } });
+        expect(emptyParagraph?.bullet?.listType).toBe(expectedType);
+        // OOXML level 9 explicitly excludes the list from the outline.
+        expect(emptyParagraph?.paragraphStyle?.outlineLevel).toBe(9);
         expect(emptyParagraphTextRun?.ts).toEqual({ fs: 24, cl: { rgb: '#00FF00' } });
+    });
+
+    it('keeps the original target on the right when Enter inserts a blank line before a heading', async () => {
+        expect(await commandService.executeCommand(BreakLineCommand.id, {
+            textRange: { startOffset: 0, endOffset: 0, collapsed: true },
+        })).toBe(true);
+
+        const [blank, title] = getParagraphs();
+        expect(blank.paragraphId).not.toBe('title');
+        expect(blank.paragraphStyle?.headingId).not.toBe('heading-1');
+        expect(title).toMatchObject({ startIndex: 6, paragraphId: 'title', paragraphStyle: { headingId: 'heading-1' } });
     });
 
     it('keeps the cursor fixed for explicit gap insertion mode', async () => {

@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: '숫자를 중국어 문자열로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
@@ -706,7 +706,7 @@ const locale: typeof enUS = {
         abstract: '동적 링크 라이브러리 또는 코드 리소스에서 프로시저를 호출합니다. 이 함수에는 두 가지 구문 형식이 있습니다. REGISTER 함수의 인수를 사용하는 이전에 등록된 코드 리소스에서만 구문 1을 사용합니다. 구문 2a 또는 2b를 사용하여 코드 리소스를 동시에 등록하고 호출합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/call-function',
             },
         ],
@@ -722,7 +722,7 @@ const locale: typeof enUS = {
         abstract: '숫자를 유로화로, 유로화에서 유로 회원국 통화로 또는 유로화를 매개 통화로 사용하여 숫자를 현재 유로 회원국 통화에서 다른 유로 회원국 통화로 변환(3각 변환)합니다. 변환할 수 있는 통화는 유로화를 채택한 유럽 연합(EU) 회원국들의 통화입니다. 이 함수는 EU에서 설정한 고정 변환율을 사용합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/euroconvert-function',
             },
         ],
@@ -731,7 +731,7 @@ const locale: typeof enUS = {
             source: { name: '소스', detail: '필수. 원본 통화에 대한 ISO 코드에 해당하는 세 자리 문자열 또는 그 문자열이 들어 있는 셀에 대한 참조입니다. EUROCONVERT 함수에서 사용할 수 있는 통화 코드는 다음과 같습니다.' },
             target: { name: '대상', detail: '필수. 숫자를 변환할 대상 통화의 ISO 코드에 해당하는 세 자리 문자열 또는 셀 참조입니다. ISO 코드에 대해서는 앞에 나오는 원본 통화 관련 표를 참조하세요.' },
             fullPrecision: { name: 'Full_precision', detail: '필수. 결과를 표시하는 방법을 지정하는 논리값(TRUE, FALSE) 또는 TRUE나 FALSE 값을 나타내는 식입니다.' },
-            triangulationPrecision: { name: 'Triangulation_precision', detail: '필수. 두 유로 회원국 통화 간 변환을 할 때 매개 유로 값에 사용될 유효 자릿수를 지정하는 3보다 크거나 같은 정수입니다. 이 인수를 생략하면 Excel에서 매개 유로 값은 반올림되지 않습니다. 유로 회원국 통화를 유로화로 변환할 때 이 인수를 포함하면 유로 회원국 통화로 변환될 수 있는 매개 유로 값이 계산됩니다.' },
+            triangulationPrecision: { name: 'Triangulation_precision', detail: '선택 사항입니다. 두 유로 회원국 통화 간 변환을 할 때 매개 유로 값에 사용될 유효 자릿수를 지정하는 3보다 크거나 같은 정수입니다. 이 인수를 생략하면 Excel에서 매개 유로 값은 반올림되지 않습니다. 유로 회원국 통화를 유로화로 변환할 때 이 인수를 포함하면 유로 회원국 통화로 변환될 수 있는 매개 유로 값이 계산됩니다.' },
         },
     },
     REGISTER_ID: {
@@ -739,7 +739,7 @@ const locale: typeof enUS = {
         abstract: '지정한 DLL(동적 연결 라이브러리) 또는 이전에 등록한 코드 리소스의 레지스터 ID를 반환합니다. DLL이나 코드 리소스가 등록되지 않았으면 DLL이나 코드 리소스를 등록한 후 레지스터 ID를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/register-id-function',
             },
         ],

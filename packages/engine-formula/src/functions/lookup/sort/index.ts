@@ -140,7 +140,15 @@ export class Sort extends BaseFunction {
             row: this.row,
             column: this.column,
         });
-        return byColValue ? result.transpose() : result;
+        return byColValue ? this._transposeResult(array as ArrayValueObject, result) : result;
+    }
+
+    private _transposeResult(source: ArrayValueObject, result: ArrayValueObject) {
+        const cache = source.getCalculationCache();
+        if (cache?.probingArrayReads) {
+            result.withCalculationCache(cache);
+        }
+        return result.transpose();
     }
 
     private _resolveReference(input: FunctionVariantType): BaseValueObject {

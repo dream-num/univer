@@ -111,19 +111,6 @@ export interface IMember {
     userID: string;
 }
 
-interface IRule {
-    /** exclude member */
-    excludeMember: string[];
-    /** only member */
-    onlyMember: string[];
-    tunnel: IRuleTunnel | undefined;
-}
-
-interface IRuleTunnel {
-    name: string;
-    value: string;
-}
-
 export interface ICombService {
     NewChanges(request: INewChangesRequest, metadata?: Metadata): Observable<INewChangesResponse>;
     Broadcast(request: IBroadcastRequest, metadata?: Metadata): Observable<IEmpty>;

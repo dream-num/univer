@@ -18,6 +18,7 @@ import type { ICellData, IRange, IStyleData, Nullable, Univer, Workbook } from '
 import type { IClipboardInterfaceService } from '@univerjs/ui';
 import {
     BooleanNumber,
+    CanceledError,
     CellValueType,
     CommandType,
     CustomCommandExecutionError,
@@ -416,6 +417,32 @@ describe('Test clipboard', () => {
         expect(getValues(30, 0, 31, 0)?.map(([cell]) => cell?.v)).toEqual(['A', 'LATER']);
         expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
         expect(getValues(30, 0, 31, 0)?.map(([cell]) => cell?.v)).toEqual([mode === 'grouped' ? undefined : 'A', undefined]);
+    });
+
+    it('delivers one completed write for plain text and the final TSV rectangle, ignoring a failed write', async () => {
+        const target = { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 30, endRow: 30, startColumn: 0, endColumn: 0 } };
+        const writes: IRange[] = [];
+        const history = get(IUndoRedoService);
+        const hook = sheetClipboardService.addClipboardHook({
+            id: 'observe-content-paste',
+            onAfterPaste(success, paste) {
+                if (!success || !paste) return;
+                expect(history.pitchTopUndoElement()?.id).toBe(paste.pasteId);
+                writes.push(discreteRangeToRange(paste.range));
+            },
+        });
+        onTestFinished(() => hook.dispose());
+        const paste = (text: string) => sheetClipboardService.legacyPaste(undefined, text, undefined, undefined, target);
+        expect(await paste('plain')).toBe(true);
+        expect(await paste('a\tb\nc\td\n')).toBe(true);
+        const cancel = commandService.beforeCommandExecuted(({ id }) => {
+            if (id === SetRangeValuesMutation.id) throw new CanceledError();
+        });
+        onTestFinished(() => cancel.dispose());
+        expect(await paste('denied')).toBe(false);
+        expect(getValues(30, 0, 31, 1)?.map((row) => row.map((cell) => cell?.v))).toEqual([['a', 'b'], ['c', 'd']]);
+        expect(writes).toEqual([target.range, { ...target.range, endRow: 31, endColumn: 1 }]);
+        expect(history.getUndoRedoStatus('test').undos).toBe(2);
     });
 
     it('changes paste type while the original paste is the current history entry', async () => {

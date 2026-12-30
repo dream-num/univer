@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una cadena codificada en URL',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/encodeurl-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna dades específiques del contingut XML utilitzant la XPath especificada',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/filterxml-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna dades d’un servei web',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/webservice-function',
             },
         ],

@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor absolut d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/abs-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arccosinus d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/acos-function',
             },
         ],
@@ -48,7 +48,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el cosinus hiperbòlic invers d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/acosh-function',
             },
         ],
@@ -61,7 +61,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arccotangent d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/acot-function',
             },
         ],
@@ -77,7 +77,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arccotangent hiperbòlica d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/acoth-function',
             },
         ],
@@ -90,15 +90,15 @@ const locale: typeof enUS = {
         abstract: 'Retorna un agregat en una llista o base de dades',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/aggregate-function',
             },
         ],
         functionParameter: {
-            functionNum: { name: 'núm_función', detail: 'Un número de 1 a 19 que especifica la función que se usará.' },
-            options: { name: 'opciones', detail: 'Un valor numérico que determina qué valores del rango de evaluación de la función se omitirán.' },
-            ref1: { name: 'ref1', detail: 'El primer argumento numérico para las funciones que tienen varios argumentos numéricos de los que desea obtener el valor agregado.' },
-            ref2: { name: 'ref2', detail: 'Argumentos numéricos 2 a 252 cuyo valor agregado desea obtener.' },
+            functionNum: { name: 'núm_funció', detail: 'Un nombre de l’1 al 19 que especifica la funció que s’utilitzarà.' },
+            options: { name: 'opcions', detail: 'Un valor numèric que determina quins valors de l’interval d’avaluació de la funció s’ometran.' },
+            ref1: { name: 'ref1', detail: 'El primer argument numèric per a les funcions que tenen diversos arguments numèrics dels quals voleu obtenir el valor agregat.' },
+            ref2: { name: 'ref2', detail: 'Arguments numèrics del 2 al 252 dels quals voleu obtenir el valor agregat.' },
         },
     },
     ARABIC: {
@@ -106,7 +106,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix un nombre romà a aràbic, com a nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/arabic-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arcsinus d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/asin-function',
             },
         ],
@@ -132,7 +132,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el sinus hiperbòlic invers d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/asinh-function',
             },
         ],
@@ -145,7 +145,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arctangent d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/atan-function',
             },
         ],
@@ -158,7 +158,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arctangent de les coordenades x i y',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/atan2-function',
             },
         ],
@@ -172,7 +172,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la tangent hiperbòlica inversa d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/atanh-function',
             },
         ],
@@ -185,7 +185,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix un nombre en una representació de text amb la base donada (arrel)',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/base-function',
             },
         ],
@@ -200,7 +200,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre a l\'enter més proper o al múltiple més proper de la xifra significativa',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ceiling-function',
             },
         ],
@@ -214,7 +214,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap amunt, a l\'enter més proper o al múltiple més proper de la xifra significativa',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ceiling-math-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre a l\'enter més proper o al múltiple més proper de la xifra significativa. Independentment del signe del nombre, el nombre s\'arrodoneix cap amunt.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ceiling-precise-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de combinacions per a un nombre donat d\'objectes',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/combin-function',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de combinacions amb repeticions per a un nombre donat d\'elements',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/combina-function',
             },
         ],
@@ -271,7 +271,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el cosinus d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/cos-function',
             },
         ],
@@ -284,7 +284,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el cosinus hiperbòlic d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/cosh-function',
             },
         ],
@@ -297,7 +297,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la cotangent d\'un angle',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/cot-function',
             },
         ],
@@ -310,7 +310,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la cotangent hiperbòlica d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/coth-function',
             },
         ],
@@ -323,7 +323,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la cosecant d\'un angle',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/csc-function',
             },
         ],
@@ -336,7 +336,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la cosecant hiperbòlica d\'un angle',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/csch-function',
             },
         ],
@@ -349,7 +349,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix una representació de text d\'un nombre en una base donada en un nombre decimal',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/decimal-function',
             },
         ],
@@ -363,7 +363,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix radians a graus',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/degrees-function',
             },
         ],
@@ -376,7 +376,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap amunt a l\'enter parell més proper',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/even-function',
             },
         ],
@@ -389,7 +389,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna e elevat a la potència d\'un nombre donat',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/exp-function',
             },
         ],
@@ -402,7 +402,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el factorial d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/fact-function',
             },
         ],
@@ -415,7 +415,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el doble factorial d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/factdouble-function',
             },
         ],
@@ -428,7 +428,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap avall, cap a zero',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/floor-function',
             },
         ],
@@ -442,7 +442,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap avall, a l\'enter més proper o al múltiple més proper de la xifra significativa',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/floor-math-function',
             },
         ],
@@ -457,7 +457,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap avall a l\'enter més proper o al múltiple més proper de la xifra significativa.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/floor-precise-function',
             },
         ],
@@ -471,7 +471,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el màxim comú divisor',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/gcd-function',
             },
         ],
@@ -485,7 +485,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap avall a l\'enter més proper',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/int-function',
             },
         ],
@@ -498,7 +498,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un nombre que s\'arrodoneix cap amunt a l\'enter més proper o al múltiple més proper de la xifra significativa',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/iso-ceiling-function',
             },
         ],
@@ -512,7 +512,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el mínim comú múltiple',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/lcm-function',
             },
         ],
@@ -526,7 +526,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el logaritme natural d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ln-function',
             },
         ],
@@ -539,7 +539,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el logaritme d\'un nombre en una base especificada',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/log-function',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el logaritme en base 10 d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/log10-function',
             },
         ],
@@ -566,7 +566,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el determinant matricial d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/mdeterm-function',
             },
         ],
@@ -579,7 +579,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la matriu inversa d\'una matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/minverse-function',
             },
         ],
@@ -592,7 +592,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el producte matricial de dues matrius',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/mmult-function',
             },
         ],
@@ -606,7 +606,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el residu de la divisió',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/mod-function',
             },
         ],
@@ -620,7 +620,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un nombre arrodonit al múltiple desitjat',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/mround-function',
             },
         ],
@@ -634,7 +634,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el multinomial d\'un conjunt de nombres',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/multinomial-function',
             },
         ],
@@ -648,7 +648,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la matriu unitària o la dimensió especificada',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/munit-function',
             },
         ],
@@ -661,7 +661,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap amunt a l\'enter senar més proper',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/odd-function',
             },
         ],
@@ -674,7 +674,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor de pi',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/pi-function',
             },
         ],
@@ -686,7 +686,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el resultat d\'un nombre elevat a una potència',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/power-function',
             },
         ],
@@ -700,7 +700,7 @@ const locale: typeof enUS = {
         abstract: 'Multiplica els seus arguments',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/product-function',
             },
         ],
@@ -714,7 +714,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la part entera d\'una divisió',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/quotient-function',
             },
         ],
@@ -728,7 +728,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix graus a radians',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/radians-function',
             },
         ],
@@ -741,7 +741,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un nombre aleatori entre 0 i 1',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/rand-function',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una matriu de nombres aleatoris entre 0 i 1.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/randarray-function',
             },
         ],
@@ -770,7 +770,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un nombre aleatori entre els nombres que especifiqueu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/randbetween-function',
             },
         ],
@@ -784,7 +784,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix un nombre aràbic a romà, com a text',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/roman-function',
             },
         ],
@@ -798,7 +798,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre a un nombre especificat de dígits',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/round-function',
             },
         ],
@@ -812,7 +812,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre amb arrodoniment bancari',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: '',
             },
         ],
@@ -826,7 +826,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap avall, cap a zero',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/rounddown-function',
             },
         ],
@@ -840,7 +840,7 @@ const locale: typeof enUS = {
         abstract: 'Arrodoneix un nombre cap amunt, en direcció contrària a zero',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/roundup-function',
             },
         ],
@@ -854,7 +854,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la secant d\'un angle',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sec-function',
             },
         ],
@@ -867,7 +867,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la secant hiperbòlica d\'un angle',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sech-function',
             },
         ],
@@ -880,7 +880,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la suma d\'una sèrie de potències basada en la fórmula',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/seriessum-function',
             },
         ],
@@ -896,7 +896,7 @@ const locale: typeof enUS = {
         abstract: 'Genera una llista de nombres seqüencials en una matriu, com 1, 2, 3, 4',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sequence-function',
             },
         ],
@@ -912,7 +912,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el signe d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sign-function',
             },
         ],
@@ -925,7 +925,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el sinus de l\'angle donat',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sin-function',
             },
         ],
@@ -938,7 +938,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el sinus hiperbòlic d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sinh-function',
             },
         ],
@@ -951,7 +951,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna una arrel quadrada positiva',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sqrt-function',
             },
         ],
@@ -964,7 +964,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'arrel quadrada de (nombre * pi)',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sqrtpi-function',
             },
         ],
@@ -977,7 +977,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un subtotal en una llista o base de dades',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/subtotal-function',
             },
         ],
@@ -992,7 +992,7 @@ const locale: typeof enUS = {
         abstract: 'Suma els seus arguments',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sum-function',
             },
         ],
@@ -1012,7 +1012,7 @@ const locale: typeof enUS = {
         abstract: 'Suma les cel·les especificades per un criteri donat',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumif-function',
             },
         ],
@@ -1036,7 +1036,7 @@ const locale: typeof enUS = {
         abstract: 'Suma tots els seus arguments que compleixen múltiples criteris.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumifs-function',
             },
         ],
@@ -1053,7 +1053,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la suma dels productes dels components corresponents de la matriu',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumproduct-function',
             },
         ],
@@ -1067,7 +1067,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la suma dels quadrats dels arguments',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumsq-function',
             },
         ],
@@ -1081,7 +1081,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la suma de la diferència de quadrats dels valors corresponents en dues matrius',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumx2my2-function',
             },
         ],
@@ -1095,7 +1095,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la suma de la suma de quadrats dels valors corresponents en dues matrius',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumx2py2-function',
             },
         ],
@@ -1109,7 +1109,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la suma dels quadrats de les diferències dels valors corresponents en dues matrius',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sumxmy2-function',
             },
         ],
@@ -1123,7 +1123,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la tangent d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/tan-function',
             },
         ],
@@ -1136,7 +1136,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la tangent hiperbòlica d\'un nombre',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/tanh-function',
             },
         ],
@@ -1149,7 +1149,7 @@ const locale: typeof enUS = {
         abstract: 'Trunca un nombre a un enter',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/trunc-function',
             },
         ],

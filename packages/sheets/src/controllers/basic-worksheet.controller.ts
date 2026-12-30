@@ -77,6 +77,7 @@ import { CancelFrozenCommand, SetFrozenCommand } from '../commands/commands/set-
 import { SetGridlinesColorCommand } from '../commands/commands/set-gridlines-color.command';
 import { SetProtectionCommand } from '../commands/commands/set-protection.command';
 import { SetRangeCustomMetadataCommand } from '../commands/commands/set-range-custom-metadata.command';
+import { SetRangePermissionPointCommand } from '../commands/commands/set-range-permission-point.command';
 import { SetRangeValuesCommand } from '../commands/commands/set-range-values.command';
 import { SetRowDataCommand } from '../commands/commands/set-row-data.command';
 import {
@@ -360,6 +361,7 @@ export class BasicWorksheetController extends Disposable implements IDisposable 
                 SetWorksheetPermissionPointsMutation,
                 AddRangeProtectionCommand,
                 SetProtectionCommand,
+                SetRangePermissionPointCommand,
                 DeleteRangeProtectionCommand,
                 AddWorksheetProtectionCommand,
                 DeleteWorksheetProtectionCommand,

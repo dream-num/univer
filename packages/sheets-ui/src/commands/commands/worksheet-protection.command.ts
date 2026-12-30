@@ -15,10 +15,8 @@
  */
 
 import type { ICommand, Workbook } from '@univerjs/core';
-
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
-
-import { AddWorksheetProtectionCommand, DeleteWorksheetProtectionCommand, WorksheetProtectionRuleModel } from '@univerjs/sheets';
+import { CommandType, ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { DeleteWorksheetProtectionCommand, WorksheetProtectionRuleModel } from '@univerjs/sheets';
 
 export const DeleteWorksheetProtectionFormSheetBarCommand: ICommand = {
     type: CommandType.COMMAND,
@@ -28,7 +26,6 @@ export const DeleteWorksheetProtectionFormSheetBarCommand: ICommand = {
             return false;
         }
         const commandService = accessor.get(ICommandService);
-        const undoRedoService = accessor.get(IUndoRedoService);
 
         const worksheetProtectionRuleModel = accessor.get(WorksheetProtectionRuleModel);
         const univerInstanceService = accessor.get(IUniverInstanceService);
@@ -45,22 +42,9 @@ export const DeleteWorksheetProtectionFormSheetBarCommand: ICommand = {
 
         const rule = worksheetProtectionRuleModel.getRule(unitId, subUnitId);
 
-        const result = await commandService.executeCommand(DeleteWorksheetProtectionCommand.id, {
-            unitId,
-            subUnitId,
-        });
+        if (!rule) return false;
 
-        if (result) {
-            const redoMutations = [{ id: DeleteWorksheetProtectionCommand.id, params: { unitId, subUnitId } }];
-            const undoMutations = [{ id: AddWorksheetProtectionCommand.id, params: { unitId, rule } }];
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                redoMutations,
-                undoMutations,
-            });
-        }
-
-        return true;
+        return commandService.executeCommand(DeleteWorksheetProtectionCommand.id, { unitId, subUnitId, rule });
     },
 };
 

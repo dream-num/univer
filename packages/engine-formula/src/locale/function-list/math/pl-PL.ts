@@ -22,12 +22,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość bezwzględną liczby.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/abs-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Liczba rzeczywista, której wartość bezwzględną chcesz otrzymać.' },
+            number: { name: 'liczba', detail: 'Liczba rzeczywista, której wartość bezwzględną chcesz otrzymać.' },
         },
     },
     ACOS: {
@@ -40,7 +40,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Cosinus poszukiwanego kąta. Musi należeć do przedziału od -1 do 1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Cosinus poszukiwanego kąta. Musi należeć do przedziału od -1 do 1.' },
         },
     },
     ACOSH: {
@@ -53,7 +53,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista większa niż lub równa 1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista większa niż lub równa 1.' },
         },
     },
     ACOT: {
@@ -66,7 +66,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba to cotangens kąta, który należy wyznaczyć. Musi to być liczba rzeczywista.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba to cotangens kąta, który należy wyznaczyć. Musi to być liczba rzeczywista.' },
         },
     },
     ACOTH: {
@@ -74,12 +74,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca odwrotny kotangens hiperboliczny liczby.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/acoth-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wartość bezwzględna argumentu Number musi być większa niż 1.' },
+            number: { name: 'liczba', detail: 'Wartość bezwzględna argumentu Number musi być większa niż 1.' },
         },
     },
     AGGREGATE: {
@@ -87,15 +87,15 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość zagregowaną z listy lub bazy danych. Funkcja AGREGUJ może stosować różne funkcje agregujące do listy lub bazy danych, oferując przy tym opcję ignorowania ukrytych wierszy i wartości błędów.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/aggregate-function',
             },
         ],
         functionParameter: {
-            functionNum: { name: 'function_num', detail: 'Wymagane. Liczba od 1 do 19, określająca funkcję, która ma zostać użyta.' },
-            options: { name: 'options', detail: 'Wymagane. Wartość liczbowa określająca, które wartości z zakresu obliczeń funkcji mają być ignorowane. Uwaga Funkcja nie ignoruje ukrytych wierszy, zagnieżdżonych sum częściowych ani zagnieżdżonych funkcji agregujących, jeśli argument tablica zawiera obliczenie, na przykład: =AGREGUJ(14;3;A1:A100*(A1:A100>0);1)' },
-            ref1: { name: 'ref1', detail: 'Wymagane. Jest to pierwszy argument liczbowy dla funkcji przyjmujących kilka argumentów liczbowych, z których ma być agregowana wartość.' },
-            ref2: { name: 'ref2', detail: 'Opcjonalne. Są to argumenty liczbowe od 2 do 253, dla których ma być agregowana wartość. W przypadku funkcji pobierających tablicę argument odw1 jest tablicą, formułą tablicową lub odwołaniem do zakresu komórek, dla których ma zostać zagregowana wartość. Odw2 jest drugim argumentem, wymaganym w niektórych funkcjach. Argumentu odw2 wymagają następujące funkcje:' },
+            functionNum: { name: 'nr_funkcji', detail: 'Wymagane. Liczba od 1 do 19, określająca funkcję, która ma zostać użyta.' },
+            options: { name: 'opcje', detail: 'Wymagane. Wartość liczbowa określająca, które wartości z zakresu obliczeń funkcji mają być ignorowane. Uwaga Funkcja nie ignoruje ukrytych wierszy, zagnieżdżonych sum częściowych ani zagnieżdżonych funkcji agregujących, jeśli argument tablica zawiera obliczenie, na przykład: =AGREGUJ(14;3;A1:A100*(A1:A100>0);1)' },
+            ref1: { name: 'odw1', detail: 'Wymagane. Jest to pierwszy argument liczbowy dla funkcji przyjmujących kilka argumentów liczbowych, z których ma być agregowana wartość.' },
+            ref2: { name: 'adres2', detail: 'Opcjonalne. Są to argumenty liczbowe od 2 do 253, dla których ma być agregowana wartość. W przypadku funkcji pobierających tablicę argument odw1 jest tablicą, formułą tablicową lub odwołaniem do zakresu komórek, dla których ma zostać zagregowana wartość. Odw2 jest drugim argumentem, wymaganym w niektórych funkcjach. Argumentu odw2 wymagają następujące funkcje:' },
         },
     },
     ARABIC: {
@@ -108,7 +108,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Ciąg ujęty w cudzysłów, ciąg pusty ("") lub odwołanie do komórki zawierającej tekst.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Ciąg ujęty w cudzysłów, ciąg pusty ("") lub odwołanie do komórki zawierającej tekst.' },
         },
     },
     ASIN: {
@@ -116,12 +116,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca arcus sinus lub odwrotny sinus liczby. Arcus sinus jest wartością kąta, którego sinus to liczba . Zwracany kąt w radianach należy do przedziału od -pi/2 do pi/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/asin-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Sinus żądanego kąta i musi wynosić od -1 do 1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Sinus żądanego kąta i musi wynosić od -1 do 1.' },
         },
     },
     ASINH: {
@@ -134,7 +134,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
         },
     },
     ATAN: {
@@ -142,12 +142,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca arcus tangens lub odwrotny tangens liczby. Arcus tangens jest kątem, którego tangens to liczba . Zwracany kąt w radianach należy do przedziału od -pi/2 do pi/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/atan-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Tangens kąta, który należy wyznaczyć.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Tangens kąta, który należy wyznaczyć.' },
         },
     },
     ATAN2: {
@@ -155,13 +155,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca arcus tangens lub odwrotny tangens określonych współrzędnych x i y. Arcus tangens jest wartością kąta pomiędzy osią x a linią prostą poprowadzoną przez początek układu współrzędnych i punkt o współrzędnych (x_liczba;y_liczba). Kąt w radianach zawiera się w przedziale od -pi do pi, z wyłączeniem wartości -pi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/atan2-function',
             },
         ],
         functionParameter: {
-            xNum: { name: 'x_num', detail: 'Wymagane. Współrzędna x punktu.' },
-            yNum: { name: 'y_num', detail: 'Wymagane. Współrzędna y punktu.' },
+            xNum: { name: 'x_liczba', detail: 'Wymagane. Współrzędna x punktu.' },
+            yNum: { name: 'y_liczba', detail: 'Wymagane. Współrzędna y punktu.' },
         },
     },
     ATANH: {
@@ -169,12 +169,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca arcus tangens hiperboliczny liczby. Liczba musi być w przedziale -1 i 1 (z wyłączeniem wartości -1 i 1). Arcus tangens hiperboliczny jest wartością, której tangens hiperboliczny to liczba , dlatego ATANH(TANH(liczba)) równa się liczba .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/atanh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista z przedziału od 1 do -1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista z przedziału od 1 do -1.' },
         },
     },
     BASE: {
@@ -182,14 +182,14 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje liczbę na formę tekstową o określonej podstawie.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/base-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, która ma zostać przekonwertowana. Musi to być liczba całkowita większa niż lub równa 0 i mniejsza niż 2^53.' },
-            radix: { name: 'radix', detail: 'Wymagane. Podstawa, na którą liczba ma zostać przekonwertowana. Musi to być liczba całkowita większa niż lub równa 2 i mniejsza niż lub równa 36.' },
-            minLength: { name: 'min_length', detail: 'Opcjonalne. Minimalna długość zwracanego ciągu. Musi to być liczba całkowita większa niż lub równa 0.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, która ma zostać przekonwertowana. Musi to być liczba całkowita większa niż lub równa 0 i mniejsza niż 2^53.' },
+            radix: { name: 'podstawa', detail: 'Wymagane. Podstawa, na którą liczba ma zostać przekonwertowana. Musi to być liczba całkowita większa niż lub równa 2 i mniejsza niż lub równa 36.' },
+            minLength: { name: 'długość_min', detail: 'Opcjonalne. Minimalna długość zwracanego ciągu. Musi to być liczba całkowita większa niż lub równa 0.' },
         },
     },
     CEILING: {
@@ -202,8 +202,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
-            significance: { name: 'significance', detail: 'Wymagane. Wielokrotność, do której ma zostać wykonane zaokrąglenie.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
+            significance: { name: 'istotność', detail: 'Wymagane. Wielokrotność, do której ma zostać wykonane zaokrąglenie.' },
         },
     },
     CEILING_MATH: {
@@ -216,8 +216,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wymagane. (musi być w przedziale od -2,229E-308.do 9,99E+307).' },
-            significance: { name: 'significance', detail: 'Opcjonalne. Jest to liczba cyfr znaczących po przecinku dziesiętnym, do którego ma zostać zaokrąglona liczba .' },
+            number: { name: 'liczba', detail: 'Wymagane. (musi być w przedziale od -2,229E-308.do 9,99E+307).' },
+            significance: { name: 'istotność', detail: 'Opcjonalne. Jest to liczba cyfr znaczących po przecinku dziesiętnym, do którego ma zostać zaokrąglona liczba .' },
             mode: { name: 'mode', detail: 'Opcjonalne. Ta opcja określa, czy liczby ujemne są zaokrąglane w kierunku zera, czy od zera.' },
         },
     },
@@ -231,8 +231,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
-            significance: { name: 'significance', detail: 'Opcjonalne. Wielokrotność, do której zaokrąglana jest liczba. Jeśli istotność zostanie pominięta, zostanie użyta wartość domyślna równa 1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
+            significance: { name: 'istotność', detail: 'Opcjonalne. Wielokrotność, do której zaokrąglana jest liczba. Jeśli istotność zostanie pominięta, zostanie użyta wartość domyślna równa 1.' },
         },
     },
     COMBIN: {
@@ -245,8 +245,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba elementów.' },
-            numberChosen: { name: 'number_chosen', detail: 'Wymagane. Liczba elementów w każdej z kombinacji.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba elementów.' },
+            numberChosen: { name: 'liczba_wybrana', detail: 'Wymagane. Liczba elementów w każdej z kombinacji.' },
         },
     },
     COMBINA: {
@@ -254,13 +254,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca liczbę kombinacji (wraz z powtórzeniami) dla danej liczby elementów.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/combina-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Musi to być liczba większa niż lub równa 0 i większa niż lub równa wartości argumentu liczba_wybrana. Liczby niecałkowite są obcinane do liczb całkowitych.' },
-            numberChosen: { name: 'number_chosen', detail: 'Wymagane. Musi być większy lub równy 0. Liczby niecałkowite są obcinane do liczb całkowitych.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Musi to być liczba większa niż lub równa 0 i większa niż lub równa wartości argumentu liczba_wybrana. Liczby niecałkowite są obcinane do liczb całkowitych.' },
+            numberChosen: { name: 'liczba_wybrana', detail: 'Wymagane. Musi być większy lub równy 0. Liczby niecałkowite są obcinane do liczb całkowitych.' },
         },
     },
     COS: {
@@ -273,7 +273,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Kąt w radianach, dla którego należy obliczyć cosinus.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Kąt w radianach, dla którego należy obliczyć cosinus.' },
         },
     },
     COSH: {
@@ -286,7 +286,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista, której cosinus hiperboliczny ma zostać obliczony.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista, której cosinus hiperboliczny ma zostać obliczony.' },
         },
     },
     COT: {
@@ -294,12 +294,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca cotangens kąta określonego w radianach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/cot-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Kąt w radianach, dla którego należy obliczyć cotangens.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Kąt w radianach, dla którego należy obliczyć cotangens.' },
         },
     },
     COTH: {
@@ -307,12 +307,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca cotangens hiperboliczny kąta hiperbolicznego.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/coth-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista, dla której ma zostać obliczony cotangens hiperboliczny.' },
         },
     },
     CSC: {
@@ -320,12 +320,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca cosecans kąta określonego w radianach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/csc-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Kąt w radianach, dla którego ma zostać obliczony cosecans.' },
         },
     },
     CSCH: {
@@ -333,12 +333,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca cosecans hiperboliczny kąta określonego w radianach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/csch-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Kąt w radianach, dla którego ma zostać obliczony cosecans hiperboliczny.' },
         },
     },
     DECIMAL: {
@@ -346,13 +346,13 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje postać tekstową liczby o określonej podstawie na liczbę dziesiętną.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/decimal-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany.' },
-            radix: { name: 'radix', detail: 'Wymagane. Argument podstawa musi być liczbą całkowitą.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Długość ciągu tekstowego musi być mniejsza lub równa 255 znakom.' },
+            radix: { name: 'podstawa', detail: 'Wymagane. Argument podstawa musi być liczbą całkowitą.' },
         },
     },
     DEGREES: {
@@ -365,7 +365,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            angle: { name: 'angle', detail: 'Wymagane. Kąt określony w radianach, który ma zostać przekonwertowany.' },
+            angle: { name: 'kąt', detail: 'Wymagane. Kąt określony w radianach, który ma zostać przekonwertowany.' },
         },
     },
     EVEN: {
@@ -378,7 +378,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
         },
     },
     EXP: {
@@ -391,7 +391,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wykładnik potęgi o podstawie e.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wykładnik potęgi o podstawie e.' },
         },
     },
     FACT: {
@@ -404,7 +404,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Nieujemna liczba, której silnia ma zostać obliczona. Jeśli argument „liczba” nie jest liczbą całkowitą, jego wartość zostanie obcięta do liczby całkowitej.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Nieujemna liczba, której silnia ma zostać obliczona. Jeśli argument „liczba” nie jest liczbą całkowitą, jego wartość zostanie obcięta do liczby całkowitej.' },
         },
     },
     FACTDOUBLE: {
@@ -412,12 +412,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca dwukrotną wartość silni liczby.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/factdouble-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, której dwukrotna wartość silni ma zostać obliczona. Jeśli argument „liczba” nie jest liczbą całkowitą, jego wartość zostanie obcięta do liczby całkowitej.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, której dwukrotna wartość silni ma zostać obliczona. Jeśli argument „liczba” nie jest liczbą całkowitą, jego wartość zostanie obcięta do liczby całkowitej.' },
         },
     },
     FLOOR: {
@@ -430,8 +430,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość liczbowa do zaokrąglenia.' },
-            significance: { name: 'significance', detail: 'Wymagane. Wielokrotność, do której ma zostać wykonane zaokrąglenie.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość liczbowa do zaokrąglenia.' },
+            significance: { name: 'istotność', detail: 'Wymagane. Wielokrotność, do której ma zostać wykonane zaokrąglenie.' },
         },
     },
     FLOOR_MATH: {
@@ -439,13 +439,13 @@ const locale: typeof enUS = {
         abstract: 'Zaokrągla liczbę w dół do najbliższej liczby całkowitej lub najbliższej wielokrotności istotności.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/floor-math-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba do zaokrąglenia w dół.' },
-            significance: { name: 'significance', detail: 'Opcjonalne. Wielokrotność, do której ma zostać wykonane zaokrąglenie.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba do zaokrąglenia w dół.' },
+            significance: { name: 'istotność', detail: 'Opcjonalne. Wielokrotność, do której ma zostać wykonane zaokrąglenie.' },
             mode: { name: 'mode', detail: 'Opcjonalne. Kierunek zaokrąglania liczb ujemnych (do zera lub od zera).' },
         },
     },
@@ -454,13 +454,13 @@ const locale: typeof enUS = {
         abstract: 'Zaokrągla liczbę w dół do najbliższej wartości całkowitej lub wielokrotności podanej istotności. Zaokrąglenie następuje w dół niezależnie od znaku liczby. Jeśli liczba lub istotność wynosi zero, jest zwracana wartość zero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/floor-precise-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
-            significance: { name: 'significance', detail: 'Opcjonalne. Wielokrotność, do której zaokrąglana jest liczba. Jeśli istotność zostanie pominięta, zostanie użyta wartość domyślna równa 1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
+            significance: { name: 'istotność', detail: 'Opcjonalne. Wielokrotność, do której zaokrąglana jest liczba. Jeśli istotność zostanie pominięta, zostanie użyta wartość domyślna równa 1.' },
         },
     },
     GCD: {
@@ -468,13 +468,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość największego wspólnego dzielnika dwu lub więcej liczb całkowitych. Największy wspólny dzielnik jest największą liczbą całkowitą, dzielącą bez reszty zarówno argument liczba1, jak i argument liczba2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/gcd-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Ciąg od 1 do 255 wartości. Jeśli którakolwiek z wartości nie jest liczbą całkowitą, zostanie obcięta do liczby całkowitej.' },
-            number2: { name: 'number2', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Ciąg od 1 do 255 wartości. Jeśli którakolwiek z wartości nie jest liczbą całkowitą, zostanie obcięta do liczby całkowitej.' },
+            number1: { name: 'liczba1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Ciąg od 1 do 255 wartości. Jeśli którakolwiek z wartości nie jest liczbą całkowitą, zostanie obcięta do liczby całkowitej.' },
+            number2: { name: 'liczba2', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Ciąg od 1 do 255 wartości. Jeśli którakolwiek z wartości nie jest liczbą całkowitą, zostanie obcięta do liczby całkowitej.' },
         },
     },
     INT: {
@@ -482,12 +482,12 @@ const locale: typeof enUS = {
         abstract: 'Zaokrągla liczbę w dół do najbliższej liczby całkowitej.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/int-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba rzeczywista, którą należy zaokrąglić w dół do liczby całkowitej.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba rzeczywista, którą należy zaokrąglić w dół do liczby całkowitej.' },
         },
     },
     ISO_CEILING: {
@@ -495,13 +495,13 @@ const locale: typeof enUS = {
         abstract: 'Zaokrągla liczbę w górę do najbliższej wartości całkowitej lub wielokrotności podanej istotności. Zaokrąglenie następuje w górę niezależnie od znaku liczby. Jeśli liczba lub istotność wynosi zero, jest zwracana wartość zero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/iso-ceiling-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
-            significance: { name: 'significance', detail: 'Opcjonalne. Wielokrotność, do której zaokrąglana jest liczba. Jeśli istotność zostanie pominięta, zostanie użyta wartość domyślna równa 1.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
+            significance: { name: 'istotność', detail: 'Opcjonalne. Wielokrotność, do której zaokrąglana jest liczba. Jeśli istotność zostanie pominięta, zostanie użyta wartość domyślna równa 1.' },
         },
     },
     LCM: {
@@ -509,13 +509,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość najmniejszej wspólnej wielokrotności liczb całkowitych. Najmniejszą wspólną wielokrotnością jest najmniejsza dodatnia liczba całkowita będąca wielokrotnością wszystkich całkowitych argumentów liczba1, liczba2 i tak dalej. Funkcję NAJMN.WSP.WIEL należy stosować przy dodawaniu ułamków o różnych mianownikach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/lcm-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy wyznaczyć najmniejszą wspólną wielokrotność. Jeśli wartość nie jest liczbą całkowitą, zostanie obcięta.' },
-            number2: { name: 'number2', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy wyznaczyć najmniejszą wspólną wielokrotność. Jeśli wartość nie jest liczbą całkowitą, zostanie obcięta.' },
+            number1: { name: 'liczba1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy wyznaczyć najmniejszą wspólną wielokrotność. Jeśli wartość nie jest liczbą całkowitą, zostanie obcięta.' },
+            number2: { name: 'liczba2', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy wyznaczyć najmniejszą wspólną wielokrotność. Jeśli wartość nie jest liczbą całkowitą, zostanie obcięta.' },
         },
     },
     LN: {
@@ -528,7 +528,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba rzeczywista dodatnia, której logarytm naturalny należy obliczyć.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba rzeczywista dodatnia, której logarytm naturalny należy obliczyć.' },
         },
     },
     LOG: {
@@ -541,8 +541,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba rzeczywista dodatnia, której logarytm należy obliczyć.' },
-            base: { name: 'base', detail: 'Opcjonalne. Postawa logarytmu. Jeśli argument „podstawa” jest pominięty, przyjmowana jest wartość 10.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba rzeczywista dodatnia, której logarytm należy obliczyć.' },
+            base: { name: 'podstawa', detail: 'Opcjonalne. Postawa logarytmu. Jeśli argument „podstawa” jest pominięty, przyjmowana jest wartość 10.' },
         },
     },
     LOG10: {
@@ -555,7 +555,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba rzeczywista dodatnia, dla której należy wyznaczyć logarytm przy podstawie 10.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba rzeczywista dodatnia, dla której należy wyznaczyć logarytm przy podstawie 10.' },
         },
     },
     MDETERM: {
@@ -563,12 +563,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość wyznacznika macierzy tablicy.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/mdeterm-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica liczb zawierająca jednakową liczbę wierszy i kolumn.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica liczb zawierająca jednakową liczbę wierszy i kolumn.' },
         },
     },
     MINVERSE: {
@@ -581,7 +581,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica liczb zawierająca jednakową liczbę wierszy i kolumn.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica liczb zawierająca jednakową liczbę wierszy i kolumn.' },
         },
     },
     MMULT: {
@@ -594,8 +594,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Tablice, które chcesz pomnożyć.' },
-            array2: { name: 'array2', detail: 'Tablice, które chcesz pomnożyć.' },
+            array1: { name: 'tablica1', detail: 'Tablice, które chcesz pomnożyć.' },
+            array2: { name: 'tablica2', detail: 'Tablice, które chcesz pomnożyć.' },
         },
     },
     MOD: {
@@ -608,8 +608,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, dla której należy wyznaczyć resztę.' },
-            divisor: { name: 'divisor', detail: 'Wymagane. Liczba, przez którą należy podzielić liczbę.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, dla której należy wyznaczyć resztę.' },
+            divisor: { name: 'dzielnik', detail: 'Wymagane. Liczba, przez którą należy podzielić liczbę.' },
         },
     },
     MROUND: {
@@ -617,13 +617,13 @@ const locale: typeof enUS = {
         abstract: 'Funkcja ZAOKR.DO.WIELOKR zwraca liczbę zaokrągloną do odpowiedniej wielokrotności.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/mround-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
-            multiple: { name: 'multiple', detail: 'Wymagane. Wielokrotność, do której należy zaokrąglić liczbę.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość do zaokrąglenia.' },
+            multiple: { name: 'wielokrotność', detail: 'Wymagane. Wielokrotność, do której należy zaokrąglić liczbę.' },
         },
     },
     MULTINOMIAL: {
@@ -636,8 +636,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy obliczyć wielomian.' },
-            number2: { name: 'number2', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy obliczyć wielomian.' },
+            number1: { name: 'liczba1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy obliczyć wielomian.' },
+            number2: { name: 'liczba2', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 wartości, dla których należy obliczyć wielomian.' },
         },
     },
     MUNIT: {
@@ -645,12 +645,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja MACIERZ.JEDNOSTKOWA zwraca macierz jednostkową dla określonego wymiaru.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/munit-function',
             },
         ],
         functionParameter: {
-            dimension: { name: 'dimension', detail: 'Liczba całkowita określająca wymiar macierzy jednostkowej, która ma zostać zwrócona. Funkcja zwraca tablicę. Wymiar musi być większy od zera.' },
+            dimension: { name: 'wymiar', detail: 'Liczba całkowita określająca wymiar macierzy jednostkowej, która ma zostać zwrócona. Funkcja zwraca tablicę. Wymiar musi być większy od zera.' },
         },
     },
     ODD: {
@@ -658,12 +658,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość liczby zaokrągloną w górę do najbliższej nieparzystej liczby całkowitej.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/odd-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wymagane. Wartość do zaokrąglenia.' },
+            number: { name: 'liczba', detail: 'Wymagane. Wartość do zaokrąglenia.' },
         },
     },
     PI: {
@@ -688,8 +688,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Podstawa potęgi. Może to być dowolna liczba rzeczywista.' },
-            power: { name: 'power', detail: 'Wymagane. Wykładnik potęgi, do której jest podnoszona podstawa.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Podstawa potęgi. Może to być dowolna liczba rzeczywista.' },
+            power: { name: 'potęga', detail: 'Wymagane. Wykładnik potęgi, do której jest podnoszona podstawa.' },
         },
     },
     PRODUCT: {
@@ -702,8 +702,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwsza liczba lub zakres, który chcesz pomnożyć.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Można podać do 255 argumentów.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwsza liczba lub zakres, który chcesz pomnożyć.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Można podać do 255 argumentów.' },
         },
     },
     QUOTIENT: {
@@ -716,8 +716,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numerator: { name: 'numerator', detail: 'Wymagane. Dzielna.' },
-            denominator: { name: 'denominator', detail: 'Wymagane. Dzielnik.' },
+            numerator: { name: 'dzielna', detail: 'Wymagane. Dzielna.' },
+            denominator: { name: 'dzielnik', detail: 'Wymagane. Dzielnik.' },
         },
     },
     RADIANS: {
@@ -730,7 +730,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            angle: { name: 'angle', detail: 'Wymagane. Kąt, który ma zostać przekonwertowany, określony w stopniach.' },
+            angle: { name: 'kąt', detail: 'Wymagane. Kąt, który ma zostać przekonwertowany, określony w stopniach.' },
         },
     },
     RAND: {
@@ -755,10 +755,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rows: { name: 'rows', detail: 'Liczba wierszy do zwrócenia' },
-            columns: { name: 'columns', detail: 'Liczba kolumn do zwrócenia' },
-            min: { name: 'min', detail: 'Wartość minimalna oczekiwanej liczby' },
-            max: { name: 'max', detail: 'Wartość maksymalna oczekiwanej liczby' },
+            rows: { name: 'wiersze', detail: 'Liczba wierszy do zwrócenia' },
+            columns: { name: 'kolumny', detail: 'Liczba kolumn do zwrócenia' },
+            min: { name: 'minimum', detail: 'Wartość minimalna oczekiwanej liczby' },
+            max: { name: 'maksimum', detail: 'Wartość maksymalna oczekiwanej liczby' },
             wholeNumber: { name: 'whole_number', detail: 'Zwraca liczbę całkowitą lub wartość dziesiętną PRAWDA dla liczby całkowitej. FAŁSZ dla liczby dziesiętnej' },
         },
     },
@@ -772,8 +772,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            bottom: { name: 'bottom', detail: 'Wymagane. Najmniejsza liczba całkowita, jaką może zwrócić funkcja LOS.ZAKR.' },
-            top: { name: 'top', detail: 'Wymagane. Największa liczba całkowita, jaką może zwrócić funkcja LOS.ZAKR.' },
+            bottom: { name: 'dół', detail: 'Wymagane. Najmniejsza liczba całkowita, jaką może zwrócić funkcja LOS.ZAKR.' },
+            top: { name: 'góra', detail: 'Wymagane. Największa liczba całkowita, jaką może zwrócić funkcja LOS.ZAKR.' },
         },
     },
     ROMAN: {
@@ -786,22 +786,22 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba zapisana w systemie cyfr arabskich, która ma zostać przekonwertowana.' },
-            form: { name: 'form', detail: 'Opcjonalne. Liczba określająca rodzaj cyfr rzymskich, które zostaną użyte. Istnieją różne typy cyfr rzymskich, od klasycznych do uproszczonych, które stają się bardziej zwarte wraz ze wzrostem wartości formy. Zobacz przykłady form następujących po ciągu RZYMSKIE(499;0) poniżej.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba zapisana w systemie cyfr arabskich, która ma zostać przekonwertowana.' },
+            form: { name: 'forma', detail: 'Opcjonalne. Liczba określająca rodzaj cyfr rzymskich, które zostaną użyte. Istnieją różne typy cyfr rzymskich, od klasycznych do uproszczonych, które stają się bardziej zwarte wraz ze wzrostem wartości formy. Zobacz przykłady form następujących po ciągu RZYMSKIE(499;0) poniżej.' },
         },
     },
     ROUND: {
-        description: 'Funkcja ZAOKR zaokrągla liczbę do określonej liczby cyfr. Aby na przykład zaokrąglić liczbę 23,7825 znajdującą się w komórce A1 do dwóch miejsc dziesiętnych, można użyć następującej formuły:',
-        abstract: 'Funkcja ZAOKR zaokrągla liczbę do określonej liczby cyfr. Aby na przykład zaokrąglić liczbę 23,7825 znajdującą się w komórce A1 do dwóch miejsc dziesiętnych, można użyć następującej formuły:',
+        description: 'Funkcja ZAOKR zaokrągla liczbę do określonej liczby cyfr.',
+        abstract: 'Funkcja ZAOKR zaokrągla liczbę do określonej liczby cyfr.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/round-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wymagane. Liczba, która ma zostać zaokrąglona.' },
-            numDigits: { name: 'num_digits', detail: 'Wymagane. Liczba cyfr, do której liczba ma zostać zaokrąglony argument number.' },
+            number: { name: 'liczba', detail: 'Wymagane. Liczba, która ma zostać zaokrąglona.' },
+            numDigits: { name: 'liczba_cyfr', detail: 'Wymagane. Liczba cyfr, do której liczba ma zostać zaokrąglony argument number.' },
         },
     },
     ROUNDBANK: {
@@ -809,13 +809,13 @@ const locale: typeof enUS = {
         abstract: 'Zaokrągla liczbę metodą zaokrąglania bankierskiego.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: '',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Liczba, którą chcesz zaokrąglić metodą zaokrąglania bankierskiego.' },
-            numDigits: { name: 'num_digits', detail: 'Liczba cyfr, do których chcesz zaokrąglić metodą zaokrąglania bankierskiego.' },
+            number: { name: 'liczba', detail: 'Liczba, którą chcesz zaokrąglić metodą zaokrąglania bankierskiego.' },
+            numDigits: { name: 'liczba_cyfr', detail: 'Liczba cyfr, do których chcesz zaokrąglić metodą zaokrąglania bankierskiego.' },
         },
     },
     ROUNDDOWN: {
@@ -828,8 +828,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista, która ma zostać zaokrąglona w dół.' },
-            numDigits: { name: 'num_digits', detail: 'Wymagane. Liczba cyfr, do których liczba ma zostać zaokrąglona.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista, która ma zostać zaokrąglona w dół.' },
+            numDigits: { name: 'liczba_cyfr', detail: 'Wymagane. Liczba cyfr, do których liczba ma zostać zaokrąglona.' },
         },
     },
     ROUNDUP: {
@@ -837,13 +837,13 @@ const locale: typeof enUS = {
         abstract: 'Zaokrągla liczbę w górę, dalej od zera.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/roundup-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista, która ma zostać zaokrąglona w górę.' },
-            numDigits: { name: 'num_digits', detail: 'Wymagane. Liczba cyfr, do których liczba ma zostać zaokrąglona.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista, która ma zostać zaokrąglona w górę.' },
+            numDigits: { name: 'liczba_cyfr', detail: 'Wymagane. Liczba cyfr, do których liczba ma zostać zaokrąglona.' },
         },
     },
     SEC: {
@@ -851,12 +851,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca sekans kąta.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sec-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Kąt w radianach, którego sekans chcesz obliczyć.' },
+            number: { name: 'liczba', detail: 'Kąt w radianach, którego sekans chcesz obliczyć.' },
         },
     },
     SECH: {
@@ -869,7 +869,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Kąt w radianach, którego sekans hiperboliczny chcesz obliczyć.' },
+            number: { name: 'liczba', detail: 'Kąt w radianach, którego sekans hiperboliczny chcesz obliczyć.' },
         },
     },
     SERIESSUM: {
@@ -885,7 +885,7 @@ const locale: typeof enUS = {
             x: { name: 'x', detail: 'Argument wymagany. Wartość początkowa dla szeregów potęgowych.' },
             n: { name: 'n', detail: 'Argument wymagany. Początkowa potęga, do której zostanie podniesiona wartość x.' },
             m: { name: 'm', detail: 'Argument wymagany. Krok, o który wzrasta n w każdym kolejnym składniku szeregu.' },
-            coefficients: { name: 'coefficients', detail: 'Wymagane. Zbiory współczynników, przez które jest mnożona każda kolejna potęga x. Liczba wartości we współczynnikach określa liczbę składników w szeregach potęgowych. Jeśli na przykład we współczynnikach występują trzy wartości, to w szeregach potęgowych będą trzy składniki.' },
+            coefficients: { name: 'współczynniki', detail: 'Wymagane. Zbiory współczynników, przez które jest mnożona każda kolejna potęga x. Liczba wartości we współczynnikach określa liczbę składników w szeregach potęgowych. Jeśli na przykład we współczynnikach występują trzy wartości, to w szeregach potęgowych będą trzy składniki.' },
         },
     },
     SEQUENCE: {
@@ -898,10 +898,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rows: { name: 'rows', detail: 'Liczba wierszy do zwrócenia' },
-            columns: { name: 'columns', detail: 'Liczba kolumn do zwrócenia' },
-            start: { name: 'start', detail: 'Pierwsza liczba w sekwencji' },
-            step: { name: 'step', detail: 'Wartość rosnąca wraz z każdą kolejną wartością w tablicy' },
+            rows: { name: 'wiersze', detail: 'Liczba wierszy do zwrócenia' },
+            columns: { name: 'kolumny', detail: 'Liczba kolumn do zwrócenia' },
+            start: { name: 'początek', detail: 'Pierwsza liczba w sekwencji' },
+            step: { name: 'próg', detail: 'Wartość rosnąca wraz z każdą kolejną wartością w tablicy' },
         },
     },
     SIGN: {
@@ -909,12 +909,12 @@ const locale: typeof enUS = {
         abstract: 'Określa znak liczby. Funkcja zwraca wartość 1, jeśli liczba jest dodatnia, oraz wartość 0, jeśli liczba jest ujemna.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sign-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
         },
     },
     SIN: {
@@ -927,7 +927,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Kąt w radianach, dla którego ma zostać obliczony sinus.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Kąt w radianach, dla którego ma zostać obliczony sinus.' },
         },
     },
     SINH: {
@@ -935,12 +935,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca sinus hiperboliczny liczby.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sinh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
         },
     },
     SQRT: {
@@ -948,12 +948,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca dodatni pierwiastek kwadratowy liczby.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sqrt-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, dla której zostanie obliczony pierwiastek kwadratowy.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, dla której zostanie obliczony pierwiastek kwadratowy.' },
         },
     },
     SQRTPI: {
@@ -961,12 +961,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca pierwiastek kwadratowy z (liczba * pi).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sqrtpi-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, przez którą jest mnożona liczba pi.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, przez którą jest mnożona liczba pi.' },
         },
     },
     SUBTOTAL: {
@@ -974,14 +974,14 @@ const locale: typeof enUS = {
         abstract: 'Zwraca sumę częściową na liście lub w bazie danych. Na ogół listę z sumami częściowymi można łatwiej utworzyć, używając polecenia Suma częściowa dostępnego w grupie Konspekt na karcie Dane w aplikacji komputerowej programu Excel. Po utworzeniu listy z sumami częściowymi można ją modyfikować, edytując funkcję SUMY.CZĘŚCIOWE.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/subtotal-function',
             },
         ],
         functionParameter: {
-            functionNum: { name: 'function_num', detail: 'Wymagane. Liczba 1–11 lub 101–111 określająca funkcję dla sumy częściowej. Od 1 do 11 zawiera ukryte ręcznie wiersze, natomiast wiersze 101-111 nie są z nich wykluczone; odfiltrowane komórki są zawsze wykluczone.' },
-            ref1: { name: 'ref1', detail: 'Wymagane. Pierwszy nazwany zakres lub odwołanie, dla którego ma zostać obliczona suma częściowa.' },
-            ref2: { name: 'ref2', detail: 'Opcjonalne. Od 2 do 254 nazwanych zakresów lub odwołań, dla których ma zostać obliczona suma częściowa.' },
+            functionNum: { name: 'funkcja_nr', detail: 'Wymagane. Liczba 1–11 lub 101–111 określająca funkcję dla sumy częściowej. Od 1 do 11 zawiera ukryte ręcznie wiersze, natomiast wiersze 101-111 nie są z nich wykluczone; odfiltrowane komórki są zawsze wykluczone.' },
+            ref1: { name: 'adres1', detail: 'Wymagane. Pierwszy nazwany zakres lub odwołanie, dla którego ma zostać obliczona suma częściowa.' },
+            ref2: { name: 'adres2', detail: 'Opcjonalne. Od 2 do 254 nazwanych zakresów lub odwołań, dla których ma zostać obliczona suma częściowa.' },
         },
     },
     SUM: {
@@ -989,13 +989,13 @@ const locale: typeof enUS = {
         abstract: 'Funkcja SUMA dodaje wartości. Możesz dodawać pojedyncze wartości, odwołania do komórek lub zakresów lub połączenie tych wszystkich trzech typów wyrażeń.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sum-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'Number 1', detail: 'Pierwsza liczba, którą chcesz dodać. Liczba może być taka jak 4, odwołanie do komórki, na przykład B6, lub zakres komórek, taki jak B2:B8.' },
-            number2: { name: 'Number 2', detail: 'Druga liczba, którą chcesz dodać. W ten sposób możesz określić do 255 liczb.' },
+            number1: { name: 'liczba1', detail: 'Pierwsza liczba, którą chcesz dodać. Liczba może być taka jak 4, odwołanie do komórki, na przykład B6, lub zakres komórek, taki jak B2:B8.' },
+            number2: { name: 'liczba2', detail: 'Druga liczba, którą chcesz dodać. W ten sposób możesz określić do 255 liczb.' },
         },
     },
     SUMIF: {
@@ -1003,14 +1003,14 @@ const locale: typeof enUS = {
         abstract: 'Funkcja SUMA.JEŻELI służy do sumowania wartości z zakresu spełniającego określone kryteria. Załóżmy na przykład, że mają zostać zsumowane liczby z danej kolumny, które są większe od 5. Możesz użyć następującej formuły: =SUMA.JEŻELI(B2:B25;">5")',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sumif-function',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Wymagane. Jest to zakres komórek, do których zostaną zastosowane kryteria. Komórki w każdym zakresie muszą być liczbami lub nazwami, tablicami albo odwołaniami zawierającymi liczby. Wartości puste i wartości tekstowe są ignorowane. Wybrany zakres może zawierać daty w standardowym formacie programu Excel (przykłady poniżej).' },
-            criteria: { name: 'criteria', detail: 'Wymagane. Są to kryteria w postaci liczby, wyrażenia, odwołania do komórki, tekstu lub funkcji określającej, które komórki będą dodawane. Można dołączyć symbole wieloznaczne — znak zapytania (?), aby dopasować dowolny pojedynczy znak, gwiazdkę (*), aby dopasować ją do dowolnej sekwencji znaków. Jeśli chcesz znaleźć rzeczywisty znak zapytania lub gwiazdkę, wpisz tyldę ( ~ ) poprzedzającą znak. Kryteria można wyrazić na przykład jako 32, ">32", B5, "3?", "jabłko*", "*~?" lub DZIŚ(). Ważne Wszelkie kryteria tekstowe oraz zawierające symbole matematyczne lub logiczne należy ująć w podwójny cudzysłów ( " ). Kryteria liczbowe nie wymagają cudzysłowów.' },
-            sumRange: { name: 'sum_range', detail: 'Opcjonalne. Rzeczywiste komórki do dodania, jeśli chcesz dodać komórki inne niż te określone w arguencie zakres . Jeśli argument sum_range zostanie pominięty, program Excel doda komórki określone w arguencie zakres (te same komórki, do których zastosowano kryteria). Sum_range powinny mieć taki sam rozmiar i kształt jak zakres . Jeśli tak nie jest, może to oznaczać spadek wydajności, a formuła zsumuje zakres komórek, który zaczyna się od pierwszej komórki w sum_range ale ma takie same wymiary jak zakres . Na przykład: zakres suma_zakres Rzeczywiste sumowane komórki A1:A5 B1:B5 B1:B5 A1:A5 B1:K5 B1:B5' },
+            range: { name: 'zakres', detail: 'Wymagane. Jest to zakres komórek, do których zostaną zastosowane kryteria. Komórki w każdym zakresie muszą być liczbami lub nazwami, tablicami albo odwołaniami zawierającymi liczby. Wartości puste i wartości tekstowe są ignorowane. Wybrany zakres może zawierać daty w standardowym formacie programu Excel (przykłady poniżej).' },
+            criteria: { name: 'kryteria', detail: 'Wymagane. Są to kryteria w postaci liczby, wyrażenia, odwołania do komórki, tekstu lub funkcji określającej, które komórki będą dodawane. Można dołączyć symbole wieloznaczne — znak zapytania (?), aby dopasować dowolny pojedynczy znak, gwiazdkę (*), aby dopasować ją do dowolnej sekwencji znaków. Jeśli chcesz znaleźć rzeczywisty znak zapytania lub gwiazdkę, wpisz tyldę ( ~ ) poprzedzającą znak. Kryteria można wyrazić na przykład jako 32, ">32", B5, "3?", "jabłko*", "*~?" lub DZIŚ(). Ważne Wszelkie kryteria tekstowe oraz zawierające symbole matematyczne lub logiczne należy ująć w podwójny cudzysłów ( " ). Kryteria liczbowe nie wymagają cudzysłowów.' },
+            sumRange: { name: 'suma_zakres', detail: 'Opcjonalne. Rzeczywiste komórki do dodania, jeśli chcesz dodać komórki inne niż te określone w arguencie zakres . Jeśli argument sum_range zostanie pominięty, program Excel doda komórki określone w arguencie zakres (te same komórki, do których zastosowano kryteria). Sum_range powinny mieć taki sam rozmiar i kształt jak zakres . Jeśli tak nie jest, może to oznaczać spadek wydajności, a formuła zsumuje zakres komórek, który zaczyna się od pierwszej komórki w sum_range ale ma takie same wymiary jak zakres . Na przykład: zakres suma_zakres Rzeczywiste sumowane komórki A1:A5 B1:B5 B1:B5 A1:A5 B1:K5 B1:B5' },
         },
     },
     SUMIFS: {
@@ -1018,16 +1018,16 @@ const locale: typeof enUS = {
         abstract: 'Funkcja SUMA.WARUNKÓW, jedna z funkcji matematycznych i trygonometrycznych , dodaje wszystkie argumenty, które spełniają wiele kryteriów. Funkcji SUMA.WARUNKÓW można użyć na przykład do zsumowania sprzedawców w kraju, których (1) adres zamieszkania obejmuje ten sam kod pocztowy oraz (2) których zyski przekraczają określoną wartość w dolarach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sumifs-function',
             },
         ],
         functionParameter: {
-            sumRange: { name: 'sum_range', detail: 'Zakres komórek do zsumowania.' },
-            criteriaRange1: { name: 'criteria_range1', detail: 'Zakres, który jest sprawdzany przy użyciu argumentu kryteria1 . Criteria_range1 i kryteria1 tworzą parę wyszukiwania, w której zakres jest wyszukiwany w poszukiwaniu określonych kryteriów. Po znalezieniu elementów w zakresie zostaną dodane odpowiadające im wartości w Sum_range .' },
-            criteria1: { name: 'criteria1', detail: 'Kryteria określające, które komórki w Criteria_range1 zostaną dodane. Kryteria można wprowadzić na przykład jako 32 , ">32" , B4 , "jabłka" lub "32".' },
-            criteriaRange2: { name: 'criteriaRange2', detail: 'Dodatkowe zakresy i skojarzone z nimi kryteria. Maksymalnie można wprowadzić 127 par zakres/kryteria.' },
-            criteria2: { name: 'criteria2', detail: 'Dodatkowe zakresy i skojarzone z nimi kryteria. Maksymalnie można wprowadzić 127 par zakres/kryteria.' },
+            sumRange: { name: 'suma_zakres', detail: 'Zakres komórek do zsumowania.' },
+            criteriaRange1: { name: 'kryteria_zakres1', detail: 'Zakres, który jest sprawdzany przy użyciu argumentu kryteria1 . Criteria_range1 i kryteria1 tworzą parę wyszukiwania, w której zakres jest wyszukiwany w poszukiwaniu określonych kryteriów. Po znalezieniu elementów w zakresie zostaną dodane odpowiadające im wartości w Sum_range .' },
+            criteria1: { name: 'kryteria1', detail: 'Kryteria określające, które komórki w Criteria_range1 zostaną dodane. Kryteria można wprowadzić na przykład jako 32 , ">32" , B4 , "jabłka" lub "32".' },
+            criteriaRange2: { name: 'kryteria_zakres2', detail: 'Dodatkowe zakresy i skojarzone z nimi kryteria. Maksymalnie można wprowadzić 127 par zakres/kryteria.' },
+            criteria2: { name: 'kryteria2', detail: 'Dodatkowe zakresy i skojarzone z nimi kryteria. Maksymalnie można wprowadzić 127 par zakres/kryteria.' },
         },
     },
     SUMPRODUCT: {
@@ -1040,8 +1040,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Pierwszy argument tablicy, której elementy zostaną pomnożone, a następnie zsumowane.' },
-            array2: { name: 'array', detail: 'Od 2 do 255 tablic, których elementy zostaną pomnożone, a następnie zsumowane.' },
+            array1: { name: 'tablica', detail: 'Pierwszy argument tablicy, której elementy zostaną pomnożone, a następnie zsumowane.' },
+            array2: { name: 'tablica', detail: 'Od 2 do 255 tablic, których elementy zostaną pomnożone, a następnie zsumowane.' },
         },
     },
     SUMSQ: {
@@ -1054,8 +1054,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Argument liczba1 jest wymagany. Kolejne liczby są opcjonalne. Może istnieć nawet 255 argumentów, dla których należy obliczyć sumę kwadratów.' },
-            number2: { name: 'number2', detail: 'Argument liczba1 jest wymagany. Kolejne liczby są opcjonalne. Może istnieć nawet 255 argumentów, dla których należy obliczyć sumę kwadratów.' },
+            number1: { name: 'liczba1', detail: 'Argument liczba1 jest wymagany. Kolejne liczby są opcjonalne. Może istnieć nawet 255 argumentów, dla których należy obliczyć sumę kwadratów.' },
+            number2: { name: 'liczba2', detail: 'Argument liczba1 jest wymagany. Kolejne liczby są opcjonalne. Może istnieć nawet 255 argumentów, dla których należy obliczyć sumę kwadratów.' },
         },
     },
     SUMX2MY2: {
@@ -1068,8 +1068,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Wymagane. Pierwsza tablica lub pierwszy zakres wartości.' },
-            arrayY: { name: 'array_y', detail: 'Wymagane. Druga tablica lub drugi zakres wartości.' },
+            arrayX: { name: 'tablica_x', detail: 'Wymagane. Pierwsza tablica lub pierwszy zakres wartości.' },
+            arrayY: { name: 'tablica_y', detail: 'Wymagane. Druga tablica lub drugi zakres wartości.' },
         },
     },
     SUMX2PY2: {
@@ -1082,8 +1082,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Wymagane. Pierwsza tablica lub pierwszy zakres wartości.' },
-            arrayY: { name: 'array_y', detail: 'Wymagane. Druga tablica lub drugi zakres wartości.' },
+            arrayX: { name: 'tablica_x', detail: 'Wymagane. Pierwsza tablica lub pierwszy zakres wartości.' },
+            arrayY: { name: 'tablica_y', detail: 'Wymagane. Druga tablica lub drugi zakres wartości.' },
         },
     },
     SUMXMY2: {
@@ -1091,13 +1091,13 @@ const locale: typeof enUS = {
         abstract: 'Funkcja SUMXMY2 zwraca sumę kwadratów różnic odpowiadających sobie wartości w dwóch tablicach.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/sumxmy2-function',
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Pierwsza tablica lub pierwszy zakres wartości. Argument wymagany.' },
-            arrayY: { name: 'array_y', detail: 'Druga tablica lub drugi zakres wartości. Argument wymagany.' },
+            arrayX: { name: 'tablica_x', detail: 'Pierwsza tablica lub pierwszy zakres wartości. Argument wymagany.' },
+            arrayY: { name: 'tablica_y', detail: 'Druga tablica lub drugi zakres wartości. Argument wymagany.' },
         },
     },
     TAN: {
@@ -1105,12 +1105,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca tangens podanego kąta.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/tan-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Kąt w radianach, dla którego należy obliczyć tangens.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Kąt w radianach, dla którego należy obliczyć tangens.' },
         },
     },
     TANH: {
@@ -1118,12 +1118,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca tangens hiperboliczny liczby.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/tanh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dowolna liczba rzeczywista.' },
         },
     },
     TRUNC: {
@@ -1136,8 +1136,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, którą należy obciąć.' },
-            numDigits: { name: 'num_digits', detail: 'Opcjonalne. Liczba określająca dokładność obcinania. Argument liczba_cyfr przyjmuje domyślnie wartość 0 (zero).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, którą należy obciąć.' },
+            numDigits: { name: 'liczba_cyfr', detail: 'Opcjonalne. Liczba określająca dokładność obcinania. Argument liczba_cyfr przyjmuje domyślnie wartość 0 (zero).' },
         },
     },
 };

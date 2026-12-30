@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Prima condizione da verificare, che può restituire VERO o FALSO.' },
-            logical2: { name: 'logical2', detail: 'Condizioni aggiuntive da verificare, che possono restituire VERO o FALSO, fino a un massimo di 255.' },
+            logical1: { name: 'logico1', detail: 'Prima condizione da verificare, che può restituire VERO o FALSO.' },
+            logical2: { name: 'logico2', detail: 'Condizioni aggiuntive da verificare, che possono restituire VERO o FALSO, fino a un massimo di 255.' },
         },
     },
     BYCOL: {
@@ -41,7 +41,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice da separare per colonna.' },
+            array: { name: 'matrice', detail: 'Matrice da separare per colonna.' },
             lambda: { name: 'lambda', detail: 'Funzione LAMBDA che accetta una colonna come unico parametro e calcola un risultato. Il parametro è una colonna della matrice.' },
         },
     },
@@ -55,7 +55,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice da separare per riga.' },
+            array: { name: 'matrice', detail: 'Matrice da separare per riga.' },
             lambda: { name: 'lambda', detail: 'Funzione LAMBDA che accetta una riga come unico parametro e calcola un risultato. Il parametro è una riga della matrice.' },
         },
     },
@@ -76,14 +76,14 @@ const locale: typeof enUS = {
         abstract: 'Ad esempio, =SE(C2="Sì";1;2) significa: SE(C2 = Sì, allora restituisci 1, altrimenti restituisci 2).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/if-function',
             },
         ],
         functionParameter: {
-            logicalTest: { name: 'logical_test', detail: 'Condizione da testare.' },
-            valueIfTrue: { name: 'value_if_true', detail: 'Valore che si desidera venga restituito se il risultato di logical_test è VERO.' },
-            valueIfFalse: { name: 'value_if_false', detail: 'Valore che si desidera venga restituito se il risultato di logical_test è FALSO.' },
+            logicalTest: { name: 'test', detail: 'Condizione da testare.' },
+            valueIfTrue: { name: 'se_vero', detail: 'Valore che si desidera venga restituito se il risultato di logical_test è VERO.' },
+            valueIfFalse: { name: 'se_falso', detail: 'Valore che si desidera venga restituito se il risultato di logical_test è FALSO.' },
         },
     },
     IFERROR: {
@@ -96,8 +96,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Argomento in cui viene verificata la presenza di un errore.' },
-            valueIfError: { name: 'value_if_error', detail: 'Obbligatorio. Valore da restituire se la formula fornisce come risultato un errore. Vengono valutati i tipi di errore seguenti: #N/D, #VALORE!, #RIF!, #DIV/0!, #NUM!, #NOME? o #NULLO!.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Argomento in cui viene verificata la presenza di un errore.' },
+            valueIfError: { name: 'valore_se_errore', detail: 'Obbligatorio. Valore da restituire se la formula fornisce come risultato un errore. Vengono valutati i tipi di errore seguenti: #N/D, #VALORE!, #RIF!, #DIV/0!, #NUM!, #NOME? o #NULLO!.' },
         },
     },
     IFNA: {
@@ -110,8 +110,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argomento in cui viene verificata la presenza del valore di errore #N/D.' },
-            valueIfNa: { name: 'value_if_na', detail: 'Valore da restituire se la formula fornisce come risultato un valore di errore #N/D.' },
+            value: { name: 'valore', detail: 'Argomento in cui viene verificata la presenza del valore di errore #N/D.' },
+            valueIfNa: { name: 'valore_se_nd', detail: 'Valore da restituire se la formula fornisce come risultato un valore di errore #N/D.' },
         },
     },
     IFS: {
@@ -124,10 +124,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logicalTest1: { name: 'logical_test1', detail: 'Condizione che restituisce VERO o FALSO.' },
-            valueIfTrue1: { name: 'value_if_true1', detail: 'Risultato da restituire se logical_test1 restituisce VERO. Può essere vuoto.' },
-            logicalTest2: { name: 'logical_test2', detail: 'Condizione che restituisce VERO o FALSO.' },
-            valueIfTrue2: { name: 'value_if_true2', detail: 'Risultato da restituire se logical_testN restituisce VERO. Ogni value_if_trueN corrisponde a una condizione logical_testN e può essere vuoto.' },
+            logicalTest1: { name: 'test1', detail: 'Condizione che restituisce VERO o FALSO.' },
+            valueIfTrue1: { name: 'se_vero1', detail: 'Risultato da restituire se logical_test1 restituisce VERO. Può essere vuoto.' },
+            logicalTest2: { name: 'test2', detail: 'Condizione che restituisce VERO o FALSO.' },
+            valueIfTrue2: { name: 'se_vero2', detail: 'Risultato da restituire se logical_testN restituisce VERO. Ogni value_if_trueN corrisponde a una condizione logical_testN e può essere vuoto.' },
         },
     },
     LAMBDA: {
@@ -141,7 +141,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             parameter: { name: 'parameter', detail: 'Un valore da passare alla funzione, ad esempio un riferimento di cella, una stringa o un numero. È possibile immettere fino a 253 parametri. Questo argomento è facoltativo.' },
-            calculation: { name: 'calculation', detail: 'La formula da eseguire e restituire come risultato della funzione. Deve essere l\'ultimo argomento e deve restituire un risultato. Questo argomento è obbligatorio.' },
+            calculation: { name: 'calcolo', detail: 'La formula da eseguire e restituire come risultato della funzione. Deve essere l\'ultimo argomento e deve restituire un risultato. Questo argomento è obbligatorio.' },
         },
     },
     LET: {
@@ -154,10 +154,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            name1: { name: 'name1', detail: 'Primo nome da assegnare. Deve iniziare con una lettera e non può essere il risultato di una formula né entrare in conflitto con la sintassi degli intervalli.' },
-            nameValue1: { name: 'name_value1', detail: 'Valore assegnato a name1.' },
-            calculationOrName2: { name: 'calculation_or_name2', detail: 'Calcolo che usa tutti i nomi della funzione LET e deve essere l\'ultimo argomento, oppure un secondo nome da assegnare a name_value2.' },
-            nameValue2: { name: 'name_value2', detail: 'Valore assegnato a calculation_or_name2.' },
+            name1: { name: 'nome1', detail: 'Primo nome da assegnare. Deve iniziare con una lettera e non può essere il risultato di una formula né entrare in conflitto con la sintassi degli intervalli.' },
+            nameValue1: { name: 'nome_valore1', detail: 'Valore assegnato a name1.' },
+            calculationOrName2: { name: 'calcolo_o_nome2', detail: 'Calcolo che usa tutti i nomi della funzione LET e deve essere l\'ultimo argomento, oppure un secondo nome da assegnare a name_value2.' },
+            nameValue2: { name: 'nome_valore2', detail: 'Valore assegnato a calculation_or_name2.' },
             calculationOrName3: { name: 'calculation_or_name3', detail: 'Calcolo che usa tutti i nomi della funzione LET e deve essere l\'ultimo argomento, oppure un terzo nome da assegnare a name_value3.' },
         },
     },
@@ -171,8 +171,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'rows', detail: 'Numero di righe della matrice. Deve essere maggiore di zero.' },
-            number2: { name: 'cols', detail: 'Numero di colonne della matrice. Deve essere maggiore di zero.' },
+            number1: { name: 'righe', detail: 'Numero di righe della matrice. Deve essere maggiore di zero.' },
+            number2: { name: 'colonne', detail: 'Numero di colonne della matrice. Deve essere maggiore di zero.' },
             value3: { name: 'lambda', detail: 'Funzione LAMBDA chiamata per creare la matrice. Accetta due parametri: row, indice della riga, e col, indice della colonna.' },
         },
     },
@@ -186,8 +186,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Prima matrice da mappare.' },
-            array2: { name: 'array2', detail: 'Seconda matrice da mappare.' },
+            array1: { name: 'matrice1', detail: 'Prima matrice da mappare.' },
+            array2: { name: 'matrice2', detail: 'Seconda matrice da mappare.' },
             lambda: { name: 'lambda', detail: 'Funzione LAMBDA che deve essere l\'ultimo argomento e avere un parametro per ogni matrice fornita.' },
         },
     },
@@ -201,7 +201,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical: { name: 'logical', detail: 'Condizione di cui si desidera invertire la logica, che può restituire VERO o FALSO.' },
+            logical: { name: 'logico', detail: 'Condizione di cui si desidera invertire la logica, che può restituire VERO o FALSO.' },
         },
     },
     OR: {
@@ -214,8 +214,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Prima condizione da verificare, che può restituire VERO o FALSO.' },
-            logical2: { name: 'logical2', detail: 'Condizioni aggiuntive da verificare, che possono restituire VERO o FALSO, fino a un massimo di 255.' },
+            logical1: { name: 'logico1', detail: 'Prima condizione da verificare, che può restituire VERO o FALSO.' },
+            logical2: { name: 'logico2', detail: 'Condizioni aggiuntive da verificare, che possono restituire VERO o FALSO, fino a un massimo di 255.' },
         },
     },
     REDUCE: {
@@ -228,8 +228,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            initialValue: { name: 'initial_value', detail: 'Imposta il valore iniziale dell\'accumulatore.' },
-            array: { name: 'array', detail: 'Matrice da ridurre.' },
+            initialValue: { name: 'valore_iniziale', detail: 'Imposta il valore iniziale dell\'accumulatore.' },
+            array: { name: 'matrice', detail: 'Matrice da ridurre.' },
             lambda: { name: 'lambda', detail: 'Funzione LAMBDA chiamata per ridurre la matrice. Accetta il valore accumulato, il valore corrente della matrice e il calcolo applicato a ogni elemento.' },
         },
     },
@@ -238,13 +238,13 @@ const locale: typeof enUS = {
         abstract: 'Analizza una matrice applicando un\'espressione LAMBDA a ogni valore e restituisce una matrice con ogni valore intermedio.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/scan-function',
             },
         ],
         functionParameter: {
-            initialValue: { name: 'initial_value', detail: 'Imposta il valore iniziale dell\'accumulatore.' },
-            array: { name: 'array', detail: 'Matrice da analizzare.' },
+            initialValue: { name: 'valore_iniziale', detail: 'Imposta il valore iniziale dell\'accumulatore.' },
+            array: { name: 'matrice', detail: 'Matrice da analizzare.' },
             lambda: { name: 'lambda', detail: 'Espressione LAMBDA chiamata per ridurre la matrice. La funzione LAMBDA accetta tre parametri: Accumulatore Il valore è stato sommato e restituito come risultato finale. Valore Valore corrente della matrice. Corpo Calcolo applicato a ogni elemento della matrice.' },
         },
     },
@@ -258,16 +258,16 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            expression: { name: 'expression', detail: 'Valore, ad esempio numero, data o testo, da confrontare con value1 fino a value126.' },
-            value1: { name: 'value1', detail: 'Valore da confrontare con expression.' },
-            result1: { name: 'result1', detail: 'Valore da restituire quando l\'argomento valueN corrispondente coincide con expression. Deve essere fornito per ogni valueN.' },
+            expression: { name: 'espressione', detail: 'Valore, ad esempio numero, data o testo, da confrontare con value1 fino a value126.' },
+            value1: { name: 'val1', detail: 'Valore da confrontare con expression.' },
+            result1: { name: 'risultato1', detail: 'Valore da restituire quando l\'argomento valueN corrispondente coincide con expression. Deve essere fornito per ogni valueN.' },
             defaultOrValue2: { name: 'default_or_value2', detail: 'Valore da restituire se non viene trovata alcuna corrispondenza nelle espressioni valueN. Deve essere l\'ultimo argomento della funzione.' },
-            result2: { name: 'result2', detail: 'Valore da restituire quando l\'argomento valueN corrispondente coincide con expression. Deve essere fornito per ogni valueN.' },
+            result2: { name: 'risultato2', detail: 'Valore da restituire quando l\'argomento valueN corrispondente coincide con expression. Deve essere fornito per ogni valueN.' },
         },
     },
     TRUE: {
-        description: 'Restituisce il valore logico VERO. È possibile usare questa funzione quando si vuole restituire il valore VERO in base a una condizione. Ad esempio:',
-        abstract: 'Restituisce il valore logico VERO. È possibile usare questa funzione quando si vuole restituire il valore VERO in base a una condizione. Ad esempio:',
+        description: 'Restituisce il valore logico VERO.',
+        abstract: 'Restituisce il valore logico VERO.',
         links: [
             {
                 title: 'Istruzioni',
@@ -287,8 +287,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Prima condizione da verificare, che può restituire VERO o FALSO.' },
-            logical2: { name: 'logical2', detail: 'Condizioni aggiuntive da verificare, che possono restituire VERO o FALSO, fino a un massimo di 255.' },
+            logical1: { name: 'logico1', detail: 'Prima condizione da verificare, che può restituire VERO o FALSO.' },
+            logical2: { name: 'logico2', detail: 'Condizioni aggiuntive da verificare, che possono restituire VERO o FALSO, fino a un massimo di 255.' },
         },
     },
 };

@@ -797,6 +797,8 @@ export class SelectionShapeExtension {
         });
         // Controls the border of the expanding selection area
         const originRange = this._control.model.getRange();
+        // A double click must not reuse the last drag preview.
+        const previousTarget = this._targetSelection;
         this._scenePointerMoveSub = scene.onPointerMove$.subscribeEvent((moveEvt: IPointerEvent | IMouseEvent) => {
             this._autoFillForPointermove(moveEvt, evt, originRange, viewportMain);
         });
@@ -807,7 +809,7 @@ export class SelectionShapeExtension {
             this._clearObserverEvent();
             scene.enableObjectsEvent();
             this._scrollTimer?.dispose();
-            this._control.refreshSelectionFilled(this._targetSelection);
+            if (this._targetSelection !== previousTarget) this._control.refreshSelectionFilled(this._targetSelection);
             this._isInMergeState = false;
             this._controlHandler((o, index) => {
                 o.setProps({

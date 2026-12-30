@@ -15,9 +15,9 @@
  */
 
 import type { Ctor } from '@univerjs/core';
-import type { BaseSheetDataValidatorView } from '../views/validator-views/sheet-validator-view';
 import { Inject, Injector, RxDisposable } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
+import type { BaseSheetDataValidatorView } from '../views/validator-views/sheet-validator-view';
 import { CheckboxValidatorView } from '../views/validator-views/checkbox-validator-view';
 import { CustomFormulaValidatorView } from '../views/validator-views/custom-validator-view';
 import { DateValidatorView } from '../views/validator-views/date-validator-view';

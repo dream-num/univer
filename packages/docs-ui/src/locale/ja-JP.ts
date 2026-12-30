@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: '箇条書き',
             orderList: '番号付きリスト',
             checkList: 'チェックリスト',
-            insertBellow: '下に挿入',
+            insertBelow: '下に挿入',
         },
         paragraphMenu: {
             alignAndIndent: '配置とインデント',

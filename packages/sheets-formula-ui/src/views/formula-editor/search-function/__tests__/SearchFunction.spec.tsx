@@ -14,28 +14,46 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo, IDisposable } from '@univerjs/core';
+import type { IWorkbookData, Workbook } from '@univerjs/core';
 import type { Editor } from '@univerjs/docs-ui';
 import type { IFunctionInfo } from '@univerjs/engine-formula';
-import type { IShortcutItem } from '@univerjs/ui';
 import type { Root } from 'react-dom/client';
 import {
     CommandType,
-    ConfigService,
     ICommandService,
-    IConfigService,
-    Injector,
-    IUniverInstanceService,
-    LocaleService,
+    LifecycleService,
+    LifecycleStages,
+    LocaleType,
+    Univer,
+    UniverInstanceType,
 } from '@univerjs/core';
+import { ConfigProvider } from '@univerjs/design';
 import { IEditorService } from '@univerjs/docs-ui';
-import { FunctionType, IDescriptionService, sequenceNodeType } from '@univerjs/engine-formula';
+import {
+    FunctionType,
+    IDefinedNamesService,
+    IDescriptionService,
+    sequenceNodeType,
+    SetDefinedNameMutation,
+} from '@univerjs/engine-formula';
 import { DeviceInputEventType } from '@univerjs/engine-render';
-import { IShortcutService, ISidebarService, KeyCode, RediContext } from '@univerjs/ui';
+import { CalculationMode, UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
+import {
+    IPlatformService,
+    IShortcutService,
+    ISidebarService,
+    IUIRuntimeScopeService,
+    KeyCode,
+    PlatformService,
+    RediContext,
+    ShortcutService,
+    UIRuntimeScopeService,
+} from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { MobileSearchFunction } from '../../../mobile/formula-editor/search-function/MobileSearchFunction';
 import { SearchFunction } from '../SearchFunction';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,104 +74,8 @@ const subtotalInfo: IFunctionInfo = {
     functionParameter: [],
 };
 
-class TestDescriptionService {
-    getSearchListByNameFirstLetter(searchText: string) {
-        return [sumInfo, subtotalInfo]
-            .filter((info) => info.functionName.startsWith(searchText.toUpperCase()))
-            .map((info) => ({
-                name: info.functionName,
-                desc: info.description,
-                functionType: info.functionType,
-            }));
-    }
-}
-
-class TestCommandService {
-    readonly registered: ICommandInfo[] = [];
-
-    async executeCommand(id?: string, params?: unknown): Promise<boolean> {
-        const command = this.registered.find((item) => item.id === id);
-        const handler = (command as { handler?: (_accessor: unknown, params?: unknown) => boolean | Promise<boolean> | void } | undefined)?.handler;
-        if (!handler) {
-            return true;
-        }
-
-        const result = await handler(undefined, params);
-        return result !== false;
-    }
-
-    registerCommand(command: ICommandInfo): IDisposable {
-        this.registered.push(command);
-        return { dispose: () => {} };
-    }
-
-    registerMultipleCommand(): IDisposable {
-        return { dispose: () => {} };
-    }
-
-    beforeCommandExecuted() {
-        return { dispose: () => {} };
-    }
-
-    onCommandExecuted() {
-        return { dispose: () => {} };
-    }
-
-    syncExecuteCommand(): boolean {
-        return true;
-    }
-
-    setCommandExecutedListener(): void {}
-
-    getCommands(): Map<string, ICommandInfo> {
-        return new Map(this.registered.map((command) => [command.id, command]));
-    }
-
-    getCommand(): ICommandInfo {
-        return { id: 'test.command', type: CommandType.OPERATION };
-    }
-}
-
-class TestShortcutService {
-    readonly shortcutChanged$ = new Subject<void>();
-    readonly shortcuts: IShortcutItem[] = [];
-
-    forceEscape(): IDisposable {
-        return { dispose: () => {} };
-    }
-
-    forceDisable(): IDisposable {
-        return { dispose: () => {} };
-    }
-
-    dispatch(): IShortcutItem<object> | undefined {
-        return undefined;
-    }
-
-    registerShortcut(shortcut: IShortcutItem): IDisposable {
-        this.shortcuts.push(shortcut);
-        return { dispose: () => {} };
-    }
-
-    getShortcutDisplay(): string | null {
-        return null;
-    }
-
-    getShortcutDisplayOfCommand(): string | null {
-        return null;
-    }
-
-    getAllShortcuts(): IShortcutItem[] {
-        return this.shortcuts;
-    }
-}
-
 class TestSidebarService {
     readonly scrollEvent$ = new Subject<Event>();
-}
-
-class TestUniverInstanceService {
-    readonly unitAdded$ = new Subject();
 }
 
 class TestEditorService {
@@ -203,20 +125,32 @@ function createEditor(): Editor {
 }
 
 function createSearchFunctionTestBed() {
-    const injector = new Injector();
-    injector.add([IConfigService, { useClass: ConfigService }]);
-    injector.add([LocaleService, { useClass: LocaleService }]);
-    injector.add([IDescriptionService, { useClass: TestDescriptionService as never }]);
-    injector.add([ICommandService, { useClass: TestCommandService as never }]);
-    injector.add([IShortcutService, { useClass: TestShortcutService as never }]);
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} } });
+    onTestFinished(() => univer.dispose());
+    const injector = univer.__getInjector();
+    univer.registerPlugin(UniverSheetsFormulaPlugin, {
+        initialFormulaComputing: CalculationMode.NO_CALCULATION,
+    });
+    injector.add([IPlatformService, { useClass: PlatformService }]);
+    injector.add([IUIRuntimeScopeService, { useClass: UIRuntimeScopeService }]);
+    injector.add([IShortcutService, { useClass: ShortcutService }]);
     injector.add([ISidebarService, { useClass: TestSidebarService as never }]);
-    injector.add([IUniverInstanceService, { useClass: TestUniverInstanceService as never }]);
     injector.add([IEditorService, { useClass: TestEditorService as never }]);
 
+    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+        id: 'search-unit',
+        sheetOrder: ['sheet1'],
+        sheets: { sheet1: { id: 'sheet1', name: 'Sheet1', cellData: {} } },
+    });
+    injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+    // Keep the SU keyboard fixture independent of the order of built-in functions.
+    const descriptions = injector.get(IDescriptionService);
+    descriptions.unregisterDescriptions(descriptions.getSearchListByNameFirstLetter('SU').map((item) => item.name));
+    descriptions.registerDescriptions([sumInfo, subtotalInfo]);
     const editor = createEditor();
     SearchFunctionState.editor = editor;
 
-    return { injector, editor, commandService: injector.get(ICommandService) as unknown as TestCommandService };
+    return { injector, editor, workbook, commandService: injector.get(ICommandService) };
 }
 
 async function waitForSearchList(editor: Editor): Promise<void> {
@@ -226,7 +160,7 @@ async function waitForSearchList(editor: Editor): Promise<void> {
     });
 }
 
-async function runFormulaSearchKeyboardCommand(commandService: TestCommandService, editor: Editor, keyCode: KeyCode): Promise<void> {
+async function runFormulaSearchKeyboardCommand(commandService: ICommandService, editor: Editor, keyCode: KeyCode): Promise<void> {
     await act(async () => {
         await commandService.executeCommand(`sheet.formula-embedding-editor.search_function.${editor.getEditorId()}`, {
             eventType: DeviceInputEventType.Keyboard,
@@ -278,6 +212,115 @@ describe('SearchFunction', () => {
         }
     });
 
+    it.each([
+        { Search: SearchFunction, key: KeyCode.TAB },
+        { Search: MobileSearchFunction, key: KeyCode.ENTER },
+    ])('refreshes an open list and accepts only a remaining visible name with key $key', async ({ Search, key }) => {
+        const { injector, editor, workbook, commandService } = createSearchFunctionTestBed();
+        const unitId = workbook.getUnitId();
+        const names = injector.get(IDefinedNamesService);
+        const first = { id: 'first', name: 'DemoFirst', formulaOrRefString: 'Sheet1!$A$1' };
+        const second = { id: 'second', name: 'DemoSecond', formulaOrRefString: 'Sheet1!$B$1' };
+        names.registerDefinedNames(unitId, { first, second });
+        let submitted = false;
+        if (Search === MobileSearchFunction) {
+            // The mobile workbench provides a mount container without the desktop popup root.
+            popupRoot.removeAttribute('id');
+            // The mobile formula bar registers its Enter action before the popup opens.
+            const submitId = 'test.mobile-formula-submit';
+            commandService.registerCommand({
+                id: submitId,
+                type: CommandType.OPERATION,
+                handler: () => {
+                    submitted = true;
+                    return true;
+                },
+            });
+            injector.get(IShortcutService).registerShortcut({ id: submitId, binding: KeyCode.ENTER, priority: 1000 });
+        }
+        act(() => {
+            root.render(
+                <RediContext.Provider value={{ injector }}>
+                    <ConfigProvider mountContainer={popupRoot}>
+                        <Search
+                            isFocus
+                            editor={editor}
+                            sequenceNodes={[{ nodeType: sequenceNodeType.FUNCTION, token: 'Demo', startIndex: 0, endIndex: 3 }]}
+                            onSelect={(result) => SearchFunctionState.selected.push(result)}
+                        />
+                    </ConfigProvider>
+                </RediContext.Provider>
+            );
+        });
+        await waitForSearchList(editor);
+        expect(popupRoot.textContent).toContain(second.name);
+        await runFormulaSearchKeyboardCommand(commandService, editor, KeyCode.ARROW_DOWN);
+        await act(async () => {
+            names.registerDefinedName('another-unit', { ...second, hidden: true });
+        });
+        expect(popupRoot.querySelectorAll('li')[1].textContent).toContain(second.name);
+
+        await act(async () => {
+            await commandService.executeCommand(SetDefinedNameMutation.id, { ...second, unitId, hidden: true });
+        });
+        expect(popupRoot.textContent).not.toContain(second.name);
+        expect(popupRoot.textContent).toContain(first.name);
+        const pressKey = () => act(async () => {
+            container.dispatchEvent(new KeyboardEvent('keydown', { keyCode: key, bubbles: true, cancelable: true }));
+        });
+        await pressKey();
+        expect(submitted).toBe(false);
+        expect(SearchFunctionState.selected).toEqual([{ text: first.name, offset: 'Demo'.length - first.name.length }]);
+        if (Search === MobileSearchFunction) {
+            await pressKey();
+            expect(submitted).toBe(true);
+        }
+    });
+
+    it('releases shortcuts when the last name is hidden and respects Escape on subsequent changes', async () => {
+        const { injector, editor, workbook, commandService } = createSearchFunctionTestBed();
+        const names = injector.get(IDefinedNamesService);
+        const item = { id: 'demo', name: 'DemoVisible', formulaOrRefString: 'Sheet1!$A$1' };
+        const unitId = workbook.getUnitId();
+        names.registerDefinedName(unitId, item);
+        act(() => {
+            root.render(
+                <RediContext.Provider value={{ injector }}>
+                    <SearchFunction
+                        isFocus
+                        editor={editor}
+                        sequenceNodes={[{ nodeType: sequenceNodeType.FUNCTION, token: 'Demo', startIndex: 0, endIndex: 3 }]}
+                        onSelect={(result) => SearchFunctionState.selected.push(result)}
+                    />
+                </RediContext.Provider>
+            );
+        });
+        await waitForSearchList(editor);
+        const operationId = `sheet.formula-embedding-editor.search_function.${editor.getEditorId()}`;
+        expect(popupRoot.textContent).toContain(item.name);
+        await act(async () => {
+            names.registerDefinedName(unitId, { ...item, hidden: true });
+            // Tab can arrive before React has committed the updated popup.
+            await commandService.executeCommand(operationId, {
+                eventType: DeviceInputEventType.Keyboard,
+                keyCode: KeyCode.TAB,
+            });
+        });
+        expect(SearchFunctionState.selected).toEqual([]);
+        expect(popupRoot.querySelector('li')).toBeNull();
+        expect(commandService.hasCommand(operationId)).toBe(false);
+        await act(async () => {
+            names.registerDefinedName(unitId, item);
+        });
+        expect(popupRoot.textContent).toContain(item.name);
+        await runFormulaSearchKeyboardCommand(commandService, editor, KeyCode.ESC);
+        await act(async () => {
+            names.registerDefinedName(unitId, { ...item, name: 'DemoRenamed' });
+        });
+        expect(popupRoot.querySelector('li')).toBeNull();
+        expect(SearchFunctionState.selected).toEqual([]);
+    });
+
     it('replaces the typed function token and refocuses the editor when a search result is selected', async () => {
         const { injector, editor } = createSearchFunctionTestBed();
 
@@ -308,7 +351,7 @@ describe('SearchFunction', () => {
 
         expect(SearchFunctionState.selected).toEqual([{ text: 'SUM(', offset: -2 }]);
         expect(SearchFunctionState.focused).toBe(1);
-        expect(document.body.textContent).not.toContain('Adds selected values.');
+        expect(document.body.textContent).not.toContain(sumInfo.abstract);
     });
 
     it('accepts the highlighted formula suggestion from the registered keyboard command', async () => {
@@ -334,7 +377,7 @@ describe('SearchFunction', () => {
         await runFormulaSearchKeyboardCommand(commandService, editor, KeyCode.ENTER);
 
         expect(SearchFunctionState.selected).toEqual([{ text: 'SUM(', offset: -2 }]);
-        expect(document.body.textContent).not.toContain('Adds selected values.');
+        expect(document.body.textContent).not.toContain(sumInfo.abstract);
     });
 
     it('accepts the next formula suggestion after keyboard navigation moves the highlight', async () => {
@@ -362,7 +405,7 @@ describe('SearchFunction', () => {
         await runFormulaSearchKeyboardCommand(commandService, editor, KeyCode.ENTER);
 
         expect(SearchFunctionState.selected).toEqual([{ text: 'SUBTOTAL(', offset: -7 }]);
-        expect(document.body.textContent).not.toContain('Returns a subtotal in a list.');
+        expect(document.body.textContent).not.toContain(subtotalInfo.abstract);
     });
 
     it('accepts the highlighted formula suggestion when tab completes the function token', async () => {
@@ -388,7 +431,7 @@ describe('SearchFunction', () => {
         await runFormulaSearchKeyboardCommand(commandService, editor, KeyCode.TAB);
 
         expect(SearchFunctionState.selected).toEqual([{ text: 'SUM(', offset: -2 }]);
-        expect(document.body.textContent).not.toContain('Adds selected values.');
+        expect(document.body.textContent).not.toContain(sumInfo.abstract);
     });
 
     it.each([KeyCode.TAB, KeyCode.ENTER])('keeps the hovered suggestion selected after leaving the panel for key %s', async (keyCode) => {

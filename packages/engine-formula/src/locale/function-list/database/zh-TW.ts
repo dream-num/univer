@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '計算出清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件的平均數值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/daverage-function',
             },
         ],
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: '計算清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件之含有數值的儲存格。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dcount-function',
             },
         ],
@@ -52,7 +52,7 @@ const locale: typeof enUS = {
         abstract: '計算清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件的非空白儲存格。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dcounta-function',
             },
         ],
@@ -67,7 +67,7 @@ const locale: typeof enUS = {
         abstract: '擷取清單或資料庫中欄內符合指定條件的單一值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dget-function',
             },
         ],
@@ -82,7 +82,7 @@ const locale: typeof enUS = {
         abstract: '傳回清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件的最大值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dmax-function',
             },
         ],
@@ -97,7 +97,7 @@ const locale: typeof enUS = {
         abstract: '傳回清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件的最小值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dmin-function',
             },
         ],
@@ -112,7 +112,7 @@ const locale: typeof enUS = {
         abstract: '將清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件的值相乘。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dproduct-function',
             },
         ],
@@ -127,7 +127,7 @@ const locale: typeof enUS = {
         abstract: '使用清單或資料庫的記錄欄位 (欄) 中符合指定條件的數字，根據樣本估算母體的標準差。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dstdev-function',
             },
         ],
@@ -142,7 +142,7 @@ const locale: typeof enUS = {
         abstract: '使用清單或資料庫的記錄欄位 (欄) 中符合指定條件的數字，根據整個母體來計算母體的標準差。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dstdevp-function',
             },
         ],
@@ -157,7 +157,7 @@ const locale: typeof enUS = {
         abstract: '將清單或資料庫的記錄欄位 (欄) 中，符合您所指定條件的數字加總。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dsum-function',
             },
         ],
@@ -172,7 +172,7 @@ const locale: typeof enUS = {
         abstract: '使用清單或資料庫的記錄欄位 (欄) 中符合指定條件的數字，根據樣本估算母體的變異數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dvar-function',
             },
         ],
@@ -187,7 +187,7 @@ const locale: typeof enUS = {
         abstract: '使用清單或資料庫的記錄欄位 (欄) 中符合指定條件的數字，根據整個母體計算母體的變異數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dvarp-function',
             },
         ],

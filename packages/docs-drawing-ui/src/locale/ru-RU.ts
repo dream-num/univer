@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'По вертикали',
             absolutePosition: 'Абсолютное положение (px)',
             toTheRightOf: 'справа от',
-            bellow: 'снизу',
+            below: 'снизу',
             options: 'Параметры',
             moveObjectWithText: 'Перемещать объект с текстом',
             column: 'Колонка',

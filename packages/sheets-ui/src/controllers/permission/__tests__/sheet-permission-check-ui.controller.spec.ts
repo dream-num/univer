@@ -31,12 +31,45 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, DocStateChangeManagerService, DocStateEmitService, InsertTextCommand } from '@univerjs/docs';
+import { FUniver } from '@univerjs/core/facade';
+import {
+    DocSelectionManagerService,
+    DocStateChangeManagerService,
+    DocStateEmitService,
+    InsertTextCommand,
+} from '@univerjs/docs';
 import { EditorService, IEditorService, IMEInputCommand } from '@univerjs/docs-ui';
-import { CanvasColorService, ICanvasColorService, IRenderManagerService, RenderManagerService, SHEET_VIEWPORT_KEY, Spreadsheet, Viewport } from '@univerjs/engine-render';
-import { UnitObject } from '@univerjs/protocol';
-import { EditStateEnum, RangeProtectionPermissionEditPoint, RangeProtectionRuleModel, SheetPermissionCheckController, SheetsSelectionsService, UniverSheetsPlugin, ViewStateEnum, WorkbookDeleteSheetPermission, WorkbookEditablePermission, WorkbookHideSheetPermission, WorkbookRenameSheetPermission, WorksheetEditPermission, WorksheetSetColumnStylePermission } from '@univerjs/sheets';
-import { IDialogService, IPlatformService, IShortcutService, IUIRuntimeScopeService, KeyCode, PlatformService, ShortcutService, UIRuntimeScopeService } from '@univerjs/ui';
+import {
+    CanvasColorService,
+    ICanvasColorService,
+    IRenderManagerService,
+    RenderManagerService,
+    SHEET_VIEWPORT_KEY,
+    Spreadsheet,
+    Viewport,
+} from '@univerjs/engine-render';
+import {
+    RangeProtectionRuleModel,
+    SheetPermissionCheckController,
+    SheetsSelectionsService,
+    UniverSheetsPlugin,
+    WorkbookDeleteSheetPermission,
+    WorkbookEditablePermission,
+    WorkbookHideSheetPermission,
+    WorkbookRenameSheetPermission,
+    WorksheetEditPermission,
+    WorksheetSetColumnStylePermission,
+} from '@univerjs/sheets';
+import {
+    IDialogService,
+    IPlatformService,
+    IShortcutService,
+    IUIRuntimeScopeService,
+    KeyCode,
+    PlatformService,
+    ShortcutService,
+    UIRuntimeScopeService,
+} from '@univerjs/ui';
 import { EMPTY } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SheetCopyCommand, SheetCutCommand, SheetPasteCommand } from '../../../commands/commands/clipboard.command';
@@ -68,6 +101,7 @@ import { EditingRenderController } from '../../editor/editing.render-controller'
 import { EditorBridgeRenderController } from '../../render-controllers/editor-bridge.render-controller';
 import { SheetsScrollRenderController } from '../../render-controllers/scroll.render-controller';
 import { SheetPermissionCheckUIController } from '../sheet-permission-check-ui.controller';
+import '@univerjs/sheets/facade';
 
 function createControllerTestBed() {
     let beforeCommandExecuted: ((commandInfo: ICommandInfo) => void) | undefined;
@@ -398,22 +432,10 @@ describe('editing after navigating multiple ranges', () => {
         expect(worksheet.getCellRaw(oldRow, oldRow)?.v).toBe('old active cell');
         expect(open).not.toHaveBeenCalled();
 
-        const permissions = injector.get(IPermissionService);
-        const editPoint = new RangeProtectionPermissionEditPoint('multi-edit', 'sheet1', 'protected-active');
-        editPoint.value = false;
-        permissions.addPermissionPoint(editPoint);
-        const rules = injector.get(RangeProtectionRuleModel);
-        const rule = {
-            id: 'protected-active',
-            permissionId: 'protected-active',
-            unitId: 'multi-edit',
-            subUnitId: 'sheet1',
-            unitType: UnitObject.SelectRange,
-            editState: EditStateEnum.OnlyMe,
-            viewState: ViewStateEnum.OthersCanView,
-            ranges: [{ startRow: 3, endRow: 4, startColumn: 3, endColumn: 4 }],
-        };
-        rules.addRule('multi-edit', 'sheet1', rule);
+        const api = FUniver.newAPI(injector);
+        const sheet = api.getActiveWorkbook()!.getActiveSheet();
+        const rule = await sheet.getRange('D4:E5').getRangePermission().protect();
+        await rule.setPoint(api.Enum.RangePermissionPoint.Edit, false);
         expect(commands.syncExecuteCommand(SetCellEditVisibleOperation.id, { visible: true, unitId: 'multi-edit' })).toBe(true);
         bridge.changeEditorDirty(true);
         await editing.submitCellData(injector.createInstance(DocumentDataModel, { id: 'allowed-input', body: { dataStream: 'allowed value\r\n' }, documentStyle: {} }));
@@ -421,7 +443,7 @@ describe('editing after navigating multiple ranges', () => {
         expect(worksheet.getCellRaw(oldRow, oldRow)?.v).toBe('old active cell');
         expect(open).not.toHaveBeenCalled();
 
-        rules.setRule('multi-edit', 'sheet1', rule.id, { ...rule, ranges: [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }] });
+        expect(await rule.updateRanges([sheet.getRange('A1:B2')])).toBe(true);
         expect(commands.syncExecuteCommand(SetCellEditVisibleOperation.id, { visible: true, unitId: 'multi-edit' })).toBe(false);
         await editing.submitCellData(injector.createInstance(DocumentDataModel, { id: 'blocked-input', body: { dataStream: 'blocked value\r\n' }, documentStyle: {} }));
         expect(worksheet.getCellRaw(targetRow, targetRow)?.v).toBe('allowed value');

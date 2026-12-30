@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Левый',
                 right: 'Правый',
                 firstLine: 'Первая строка',
-                hanging: 'Висит',
+                hanging: 'Выступ',
                 spacing: 'Расстояние',
                 before: 'До',
                 after: 'После',
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Неупорядоченный список',
             orderList: 'Упорядоченный список',
             checkList: 'Список задач',
-            insertBellow: 'Вставить ниже',
+            insertBelow: 'Вставить ниже',
         },
         paragraphMenu: {
             alignAndIndent: 'Выравнивание и отступ',

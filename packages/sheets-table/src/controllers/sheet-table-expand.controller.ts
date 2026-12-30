@@ -14,16 +14,24 @@
  * limitations under the License.
  */
 
+import type { IAutoFillLocation } from '@univerjs/sheets';
 import {
+    CustomCommandExecutionError,
     Disposable,
     ICommandService,
     ILogService,
     Inject,
+    Injector,
     IUndoRedoService,
     IUniverInstanceService,
+    Rectangle,
 } from '@univerjs/core';
-import { SheetInterceptorService } from '@univerjs/sheets';
+import { AUTO_FILL_APPLY_TYPE, IAutoFillService, SheetInterceptorService } from '@univerjs/sheets';
 import { catchError, EMPTY, filter, from, merge, mergeMap, takeUntil, tap } from 'rxjs';
+import {
+    ExpandSheetTableOnPasteCommand,
+    prepareTableFill,
+} from '../commands/commands/expand-sheet-table-on-paste.command';
 import { ExpandSheetTableCommand, getAdjacentTable } from '../commands/commands/expand-sheet-table.command';
 import { TableManager } from '../models/table-manager';
 
@@ -34,9 +42,12 @@ export class SheetTableExpandController extends Disposable {
         @IUniverInstanceService instances: IUniverInstanceService,
         @IUndoRedoService history: IUndoRedoService,
         @ICommandService commands: ICommandService,
-        @ILogService log: ILogService
+        @Inject(Injector) injector: Injector,
+        @Inject(ILogService) private readonly _logService: ILogService
     ) {
         super();
+        this.disposeWithMe(commands.registerCommand(ExpandSheetTableOnPasteCommand));
+        if (injector.has(IAutoFillService)) this._registerFill(injector, tables);
         this.disposeWithMe(interceptors.cellEditValidation$.pipe(
             mergeMap((edit) => {
                 const table = getAdjacentTable(tables, edit);
@@ -74,11 +85,36 @@ export class SheetTableExpandController extends Disposable {
                     })),
                     // A failed expansion must neither reject the input nor terminate future edit handling.
                     catchError((error) => {
-                        log.error(ExpandSheetTableCommand.id, error);
+                        this._logService.error(ExpandSheetTableCommand.id, error);
                         return EMPTY;
                     })
                 );
             })
         ).subscribe());
+    }
+
+    private _registerFill(injector: Injector, tables: TableManager) {
+        // The default hook prepares the final values before append hooks contribute their mutations.
+        const plans = new WeakMap<IAutoFillLocation, ReturnType<typeof prepareTableFill>>();
+        this.disposeWithMe(injector.get(IAutoFillService).addHook({
+            id: ExpandSheetTableCommand.id,
+            getDoubleClickEndRow: (unitId, subUnitId, source) => {
+                for (const table of tables.getTablesBySubunitId(unitId, subUnitId)) {
+                    const data = table.getTableFilterRange();
+                    if (Rectangle.contains(data, source)) return data.endRow;
+                }
+            },
+            onBeforeSubmit: (location, direction, applyType, cells) => {
+                if (applyType === AUTO_FILL_APPLY_TYPE.ONLY_FORMAT) return;
+                try {
+                    plans.set(location, prepareTableFill(injector, location, direction, cells));
+                } catch (error) {
+                    // The requested fill already passed validation. A rejected inherited formula cancels only expansion.
+                    if (error instanceof CustomCommandExecutionError) return;
+                    this._logService.error(error);
+                }
+            },
+            onFillData: (location) => plans.get(location) ?? { redos: [], undos: [] },
+        }));
     }
 }

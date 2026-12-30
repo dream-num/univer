@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'Vertikal',
             absolutePosition: 'Posisi absolut(px)',
             toTheRightOf: 'di sebelah kanan',
-            bellow: 'di bawah',
+            below: 'di bawah',
             options: 'Opsi',
             moveObjectWithText: 'Pindahkan objek dengan teks',
             column: 'Kolom',

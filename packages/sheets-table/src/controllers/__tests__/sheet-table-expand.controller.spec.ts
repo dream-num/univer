@@ -15,6 +15,7 @@
  */
 
 import type { ICellData, IMutationInfo, IWorkbookData, Workbook } from '@univerjs/core';
+import type { IRangeInheritanceContext, ISheetLocationBase } from '@univerjs/sheets';
 import {
     CanceledError,
     CellValueType,
@@ -33,17 +34,26 @@ import {
 import { FUniver } from '@univerjs/core/facade';
 import { FormulaDataModel } from '@univerjs/engine-formula';
 import {
+    AUTO_FILL_APPLY_TYPE,
+    AutoFillCommand,
+    AutoFillController,
+    IAutoFillService,
     IExclusiveRangeService,
+    RefillCommand,
     SetNumfmtMutation,
     SetRangeValuesCommand,
     SetRangeValuesMutation,
+    SetRangeValuesUndoMutationFactory,
     SheetInterceptorService,
     VALIDATE_CELL,
     WorksheetEditPermission,
     WorksheetSetCellStylePermission,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ISetSheetTableMutationParams } from '../../commands/mutations/set-sheet-table.mutation';
 import type { ITableOptions } from '../../types/type';
+import { ExpandSheetTableOnPasteCommand } from '../../commands/commands/expand-sheet-table-on-paste.command';
 import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
 import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../commands/mutations/set-sheet-table.mutation';
@@ -135,10 +145,376 @@ function setup(options: ITableOptions = {}, header = ['Product', 'Cost', 'Qty'],
     }
     const undo = () => expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
     const redo = () => expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
-    return { injector, instancesService, sheet, workbook, commands, history, service, manager, table, seed, write, edit, undo, redo };
+    function paste(row: number, col: number, cells: ICellData[][]) {
+        const rows = cells.map((_, i) => row + i);
+        const cols = cells[0].map((_, i) => col + i);
+        const pasteId = generateRandomId();
+        const params = {
+            ...target,
+            cellValue: Object.fromEntries(cells.map((line, i) => [rows[i], Object.fromEntries(line.map((cell, j) => [cols[j], cell]))])),
+        };
+        const before = injector.invoke(SetRangeValuesUndoMutationFactory, params);
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, params)).toBe(true);
+        history.pushUndoRedo({
+            id: pasteId,
+            unitID: target.unitId,
+            redoMutations: [{ id: SetRangeValuesMutation.id, params }],
+            undoMutations: [{ id: SetRangeValuesMutation.id, params: before }],
+        });
+        return commands.syncExecuteCommand(ExpandSheetTableOnPasteCommand.id, { ...target, range: { rows, cols }, pasteId });
+    }
+    return { injector, instancesService, sheet, workbook, commands, history, service, manager, table, seed, write, edit, undo, redo, paste };
 }
 
 afterEach(() => instances.splice(0).forEach((univer) => univer.dispose()));
+
+describe('Table expansion after range writes', () => {
+    const block = [[{ v: 1 }, { v: 2 }, { v: 3 }], [{ v: 4 }, { v: 5 }, { v: 6 }]];
+
+    it('releases paste expansion on disposal and expands once after reactivation', () => {
+        const { injector, commands, paste, table, sheet, undo } = setup();
+        injector.get(SheetTableExpandController).dispose();
+        expect(commands.hasCommand(ExpandSheetTableOnPasteCommand.id)).toBe(false);
+
+        const scope = injector.createChild([[SheetTableExpandController]]);
+        try {
+            scope.get(SheetTableExpandController);
+            paste(3, 3, block);
+            expect(table.getRange()).toEqual({ ...original, endRow: 4, endColumn: 5 });
+            undo();
+            expect(table.getRange()).toEqual(original);
+            expect(sheet.getCellRaw(4, 5)?.v).toBe(6);
+        } finally {
+            scope.dispose();
+        }
+    });
+
+    it.each([
+        [false, false, 4, 5],
+        [true, false, 3, 5],
+        [false, true, 4, 3],
+        [true, true, 3, 3],
+    ] as const)('checks the two strips independently (blocked below %s, right %s)', (below, right, endRow, endColumn) => {
+        const { paste, seed, sheet, table, undo, redo, history } = setup();
+        seed(4, 3, { v: 'old D5' });
+        seed(3, 4, { v: 'old E4' });
+        seed(8, 2, { v: 'marker' });
+        if (below) seed(4, 1, { v: 0 });
+        if (right) seed(2, 4, { v: false });
+        paste(3, 3, block);
+        const expanded = { ...original, endRow, endColumn };
+        expect(table.getRange()).toEqual(expanded);
+        expect(sheet.getCellRaw(8, 2)?.v).toBe('marker');
+        const columns = table.getTableColumnByIndex(3)?.id;
+        if (!below || !right) {
+            expect(history.getUndoRedoStatus('book').undos).toBe(2);
+            if (!right) expect(sheet.getCellRaw(1, 5)?.v).toBe('列2');
+            undo();
+            expect(table.getRange()).toEqual(original);
+            expect(sheet.getCellRaw(1, 4)?.v ?? null).toBeNull();
+        }
+        expect(sheet.getCellRaw(4, 3)?.v).toBe(4);
+        expect(sheet.getCellRaw(3, 4)?.v).toBe(2);
+        expect(sheet.getCellRaw(4, 5)?.v).toBe(6);
+        undo();
+        expect(sheet.getCellRaw(4, 3)?.v).toBe('old D5');
+        expect(sheet.getCellRaw(3, 4)?.v).toBe('old E4');
+        redo();
+        if (!below || !right) redo();
+        expect(table.getRange()).toEqual(expanded);
+        expect(table.getTableColumnByIndex(3)?.id).toBe(columns);
+    });
+
+    it('inherits from the original data once per column and respects explicit blanks', () => {
+        const { paste, seed, table, sheet, undo } = setup();
+        seed(2, 3, { f: '=B3*2' });
+        seed(3, 3, { f: '=B4*2' });
+        for (const row of [2, 3]) seed(row, 2, { s: { n: { pattern: '0.00' } } });
+        paste(4, 1, [[{ v: 0 }], [{ v: null }], [{ v: false }]]);
+        expect(table.getRange().endRow).toBe(6);
+        for (const row of [4, 5, 6]) {
+            expect(sheet.getCellRaw(row, 3)?.f).toBe(`=B${row + 1}*2`);
+            expect(sheet.getComposedCellStyleByCellData(row, 2, sheet.getCellRaw(row, 2)).n?.pattern).toBe('0.00');
+        }
+        undo();
+        expect(sheet.getCellRaw(6, 3)?.f ?? null).toBeNull();
+        undo();
+        paste(4, 2, [[{ v: 1 }, { v: null }], [{ v: 2 }, { v: 17 }]]);
+        expect(table.getRange().endRow).toBe(5);
+        expect(sheet.getCellRaw(4, 3)?.f ?? null).toBeNull();
+        expect(sheet.getCellRaw(5, 3)?.v).toBe(17);
+    });
+
+    it('inherits a formula when a paste only patches the style in the calculated column', () => {
+        const { paste, seed, sheet } = setup();
+        seed(2, 3, { f: '=B3*2' });
+        seed(3, 3, { f: '=B4*2' });
+        expect(paste(4, 2, [[{ v: 7 }, { s: { n: { pattern: '0.00' } } }]])).toBe(true);
+        const cell = sheet.getCellRaw(4, 3);
+        expect(cell?.f).toBe('=B5*2');
+        expect(sheet.getComposedCellStyleByCellData(4, 3, cell).n?.pattern).toBe('0.00');
+    });
+
+    it('resolves adjacent explicit headers in order and restores the pasted spelling before undoing the paste', () => {
+        const { paste, sheet, table, undo } = setup();
+        paste(1, 4, [[{ v: 'cost' }, { v: 'Cost' }]]);
+        expect(table.getRange().endColumn).toBe(5);
+        expect([3, 4].map((index) => table.getColumnNameByIndex(index))).toEqual(['cost2', 'Cost3']);
+        undo();
+        expect(sheet.getCellRaw(1, 4)?.v).toBe('cost');
+        expect(sheet.getCellRaw(1, 5)?.v).toBe('Cost');
+        undo();
+        expect(sheet.getCellRaw(1, 4)?.v ?? null).toBeNull();
+    });
+
+    it.each([[4, 0], [4, 2], [4, 4], [3, 4], [5, 1], [1, 3], [2, 0]])('leaves an ineligible paste at %i,%i alone', (r, c) => {
+        const { paste, table, history, sheet } = setup();
+        paste(r, c, block);
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(r, c)?.v).toBe(1);
+        expect(history.getUndoRedoStatus('book').undos).toBe(1);
+    });
+
+    it('does not use content in the corner alone, untouched cells or a clear as a trigger', () => {
+        const { paste, table, seed } = setup();
+        paste(3, 3, [[{ v: 3 }, { v: null }], [{ v: null }, { v: 1 }]]);
+        paste(4, 1, [[{ v: null }]]);
+        seed(5, 2, { f: '=""' });
+        paste(4, 1, [[{ v: 1 }], [{ v: 1 }]]);
+        expect(table.getRange()).toEqual(original);
+    });
+
+    it('keeps the paste history and does not record a failed expansion', () => {
+        const { paste, seed, sheet, commands, table, history, undo } = setup();
+        seed(4, 3, { v: 'original' });
+        const cancel = commands.beforeCommandExecuted(({ id }) => {
+            if (id === SetRangeValuesMutation.id && table.getRange().endColumn === 5) throw new CanceledError();
+        });
+        paste(3, 3, block);
+        cancel.dispose();
+        expect(sheet.getCellRaw(1, 5)?.v ?? null).toBeNull();
+        expect(sheet.getCellRaw(4, 3)?.v).toBe(4);
+        expect(history.getUndoRedoStatus('book').undos).toBe(1);
+        undo();
+        expect(sheet.getCellRaw(4, 3)?.v).toBe('original');
+    });
+
+    it.each(['paste', 'fill'])('pairs each %s row with its own extension and edit ID', async (kind) => {
+        const { service, table, sheet, paste, commands, history, undo, redo } = setup();
+        service.interceptCommand({
+            getMutations: ({ params, rangeInheritance }) => {
+                if (!rangeInheritance) return { redos: [], undos: [] };
+                const { row } = params as ISheetLocationBase;
+                const write = (v: number | null) => ({
+                    id: SetRangeValuesMutation.id,
+                    params: { ...target, cellValue: { [row]: { 3: { v } } } },
+                });
+                return { redos: [write(row)], undos: [write(null)] };
+            },
+        });
+        if (kind === 'paste') {
+            expect(paste(4, 2, [[{ v: 35 }], [{ v: 35 }]])).toBe(true);
+        } else {
+            const sourceRange = { startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 };
+            expect(await commands.executeCommand(AutoFillCommand.id, {
+                ...target,
+                sourceRange,
+                targetRange: { ...sourceRange, endRow: 5 },
+                applyType: AUTO_FILL_APPLY_TYPE.COPY,
+            })).toBe(true);
+        }
+
+        const steps = history.pitchTopUndoElement()!.redoMutations;
+        const owners = new Set<string>();
+        for (const row of [4, 5]) {
+            const index = steps.findIndex(({ id, params }) => id === SetSheetTableMutation.id
+                && (params as ISetSheetTableMutationParams).config.rowColOperation?.index === row);
+            const { expansion, tableId } = steps[index].params as ISetSheetTableMutationParams;
+            owners.add(expansion!.editId);
+            expect(steps[index + 1]).toMatchObject({
+                id: SetRangeValuesMutation.id,
+                params: { tableRow: { tableId, editId: expansion!.editId }, cellValue: { [row]: { 3: { v: row } } } },
+            });
+        }
+        expect(owners.size).toBe(2);
+        undo();
+        expect(table.getRange()).toEqual(original);
+        for (const row of [4, 5]) expect(sheet.getCellRaw(row, 3)?.v ?? null).toBeNull();
+        redo();
+        expect(table.getRange().endRow).toBe(5);
+        for (const row of [4, 5]) expect(sheet.getCellRaw(row, 3)?.v).toBe(row);
+    });
+
+    it('replaces a multi-cell fill and its expansion without undoing the previous edit twice', async () => {
+        const { injector, table, sheet, commands, history, seed, write, undo, redo } = setup();
+        injector.get(AutoFillController);
+        write(8, 8, { v: 'earlier' });
+        seed(4, 2, { v: 'before' });
+        const sourceRange = { startRow: 2, endRow: 3, startColumn: 1, endColumn: 2 };
+        const targetRange = { ...sourceRange, endRow: 6 };
+        expect(await commands.executeCommand(AutoFillCommand.id, { ...target, sourceRange, targetRange, applyType: AUTO_FILL_APPLY_TYPE.COPY })).toBe(true);
+        expect(table.getRange().endRow).toBe(6);
+        expect(sheet.getCellRaw(6, 1)?.v).toBe('Pen');
+        expect(await commands.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.ONLY_FORMAT })).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        expect(await commands.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.NO_FORMAT })).toBe(true);
+        expect(history.getUndoRedoStatus('book').undos).toBe(2);
+        expect(table.getRange().endRow).toBe(6);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe(35);
+        undo();
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe('before');
+        expect(sheet.getCellRaw(8, 8)?.v).toBe('earlier');
+        expect(await commands.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.COPY })).toBe(false);
+        undo();
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(8, 8)?.v).toBeUndefined();
+        redo();
+        redo();
+        expect(table.getRange().endRow).toBe(6);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe(35);
+    });
+
+    it('keeps a permitted fill when only the inherited formula references a restricted sheet', async () => {
+        const { injector, table, sheet, history, seed, undo } = setup();
+        const worksheet = FUniver.newAPI(injector).getActiveWorkbook()!.getActiveSheet();
+        seed(2, 3, { f: '=Other!B3*2' });
+        seed(3, 3, { f: '=Other!B4*2' });
+        injector.get(IPermissionService).updatePermissionPoint(new WorksheetViewPermission('book', 'other').id, false);
+
+        expect(await worksheet.getRange('D4').autoFill(worksheet.getRange('D4:D6'), AUTO_FILL_APPLY_TYPE.COPY)).toBe(false);
+        expect(history.getUndoRedoStatus('book').undos).toBe(0);
+        expect(await worksheet.getRange('C4').autoFill(worksheet.getRange('C4:C6'), AUTO_FILL_APPLY_TYPE.COPY)).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        for (const row of [4, 5]) {
+            expect(sheet.getCellRaw(row, 2)?.v).toBe(35);
+            expect(sheet.getCellRaw(row, 3)?.f ?? null).toBeNull();
+        }
+        undo();
+        expect(sheet.getCellRaw(4, 2)?.v ?? null).toBeNull();
+        expect(table.getRange()).toEqual(original);
+    });
+
+    it('replaces the expanded fill history when inherited formula access is lost before refill', async () => {
+        const { injector, table, sheet, commands, history, seed, undo, redo } = setup();
+        seed(2, 3, { f: '=Other!B3*2' });
+        seed(3, 3, { f: '=Other!B4*2' });
+        seed(4, 2, { v: 'before' });
+        const sourceRange = { startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 };
+        const targetRange = { ...sourceRange, endRow: 5 };
+        expect(await commands.executeCommand(AutoFillCommand.id, { ...target, sourceRange, targetRange, applyType: AUTO_FILL_APPLY_TYPE.COPY })).toBe(true);
+        expect(table.getRange().endRow).toBe(5);
+        expect(sheet.getCellRaw(5, 3)?.f).toBe('=Other!B6*2');
+
+        injector.get(IPermissionService).updatePermissionPoint(new WorksheetViewPermission('book', 'other').id, false);
+        expect(await commands.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.NO_FORMAT })).toBe(true);
+        expect(history.getUndoRedoStatus('book').undos).toBe(1);
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe(36);
+        expect(sheet.getCellRaw(5, 3)?.f ?? null).toBeNull();
+        undo();
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe('before');
+        redo();
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(4, 2)?.v).toBe(36);
+        expect(sheet.getCellRaw(5, 3)?.f ?? null).toBeNull();
+    });
+
+    it('skips recording a fill when a later header is rejected', async () => {
+        const { injector, table, commands, history, sheet, seed } = setup();
+        injector.get(AutoFillController);
+        seed(2, 4, { v: 'old' });
+        const sourceRange = { startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 };
+        const targetRange = { ...sourceRange, endColumn: 5 };
+        const cancel = commands.beforeCommandExecuted(({ id }) => {
+            if (id === SetRangeValuesMutation.id && table.getRange().endColumn === 5) throw new CanceledError();
+        });
+        expect(await commands.executeCommand(AutoFillCommand.id, { ...target, sourceRange, targetRange, applyType: AUTO_FILL_APPLY_TYPE.COPY })).toBe(false);
+        cancel.dispose();
+        expect(history.getUndoRedoStatus('book').undos).toBe(0);
+        expect(sheet.getCellRaw(1, 5)?.v ?? null).toBeNull();
+    });
+
+    it('skips expansion for a blocked strip, an empty source, and a format-only refill', async () => {
+        const { injector, table, commands, sheet, seed, undo, redo, history } = setup();
+        injector.get(AutoFillController);
+        let inheritance: IRangeInheritanceContext | undefined;
+        injector.get(IAutoFillService).addHook({
+            id: 'read-inheritance',
+            onFillData: (location) => {
+                inheritance = location.rangeInheritance;
+                return { redos: [], undos: [] };
+            },
+        });
+        const sourceRange = { startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 };
+        const targetRange = { ...sourceRange, endRow: 6 };
+        const fill = () => commands.executeCommand(AutoFillCommand.id, { ...target, sourceRange, targetRange, applyType: AUTO_FILL_APPLY_TYPE.COPY });
+        seed(5, 1, { v: 'keep' });
+        expect(await fill()).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        expect(inheritance).toBeUndefined();
+        expect(sheet.getCellRaw(5, 1)?.v).toBe('keep');
+        expect(sheet.getCellRaw(6, 2)?.v).toBe(35);
+        undo();
+        seed(5, 1, { v: null });
+        seed(3, 2, { v: null });
+        expect(await fill()).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        undo();
+        seed(3, 2, { v: 0 });
+        expect(await fill()).toBe(true);
+        expect(table.getRange().endRow).toBe(6);
+        expect(inheritance).toEqual({
+            ...target,
+            sourceRange: { ...original, startRow: 2 },
+            targetRange: { ...original, startRow: 4, endRow: 6 },
+        });
+        undo();
+        expect(table.getRange()).toEqual(original);
+        redo();
+        expect(table.getRange().endRow).toBe(6);
+        expect(await commands.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.ONLY_FORMAT })).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        expect(inheritance).toBeUndefined();
+        expect(sheet.getCellRaw(6, 2)?.v ?? null).toBeNull();
+        expect(history.getUndoRedoStatus('book').undos).toBe(1);
+        undo();
+        redo();
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(6, 2)?.v ?? null).toBeNull();
+    });
+
+    it('extends a right fill, keeps outside sources out and bounds double click at the data end', async () => {
+        const { injector, table, commands, sheet, seed, undo } = setup();
+        injector.get(AutoFillController);
+        const sourceRange = { startRow: 2, endRow: 3, startColumn: 2, endColumn: 2 };
+        const targetRange = { ...sourceRange, endColumn: 6 };
+        const fill = injector.get(IAutoFillService);
+        const end = fill.getAllHooks().find((hook) => hook.getDoubleClickEndRow)?.getDoubleClickEndRow;
+        expect(end?.(target.unitId, target.subUnitId, sourceRange)).toBe(3);
+        expect(await commands.executeCommand(AutoFillCommand.id, { ...target, sourceRange, targetRange, applyType: AUTO_FILL_APPLY_TYPE.COPY })).toBe(true);
+        expect(table.getRange().endColumn).toBe(6);
+        expect(sheet.getCellRaw(2, 6)?.v).toBe(35);
+        expect(await commands.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.NO_FORMAT })).toBe(true);
+        expect(table.getRange().endColumn).toBe(6);
+        undo();
+        expect(table.getRange()).toEqual(original);
+        expect(sheet.getCellRaw(2, 6)?.v ?? null).toBeNull();
+        expect(sheet.getCellRaw(1, 6)?.v ?? null).toBeNull();
+        seed(4, 2, { v: 7 });
+        const outside = { ...sourceRange, startRow: 4, endRow: 4 };
+        expect(end?.(target.unitId, target.subUnitId, outside)).toBeUndefined();
+        expect(await commands.executeCommand(AutoFillCommand.id, {
+            ...target,
+            sourceRange: outside,
+            targetRange: { ...outside, endRow: 6 },
+            applyType: AUTO_FILL_APPLY_TYPE.COPY,
+        })).toBe(true);
+        expect(sheet.getCellRaw(6, 2)?.v).toBe(7);
+        expect(table.getRange()).toEqual(original);
+    });
+});
 
 describe('Table expansion after editor validation', () => {
     it('preserves the extension undo order without assuming one undo per redo', async () => {

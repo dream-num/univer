@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: '項目符號清單',
             orderList: '編號清單',
             checkList: '工作清單',
-            insertBellow: '在下方插入',
+            insertBelow: '在下方插入',
         },
         paragraphMenu: {
             alignAndIndent: '對齊與縮排',

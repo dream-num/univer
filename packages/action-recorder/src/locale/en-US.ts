@@ -28,9 +28,9 @@ const locale = {
         menu: {
             title: 'Record actions',
             record: 'Record actions...',
-            'replay-local': 'Replace local record...',
-            'replay-local-name': 'Replace local record by subunit...',
-            'replay-local-active': 'Replace local record by current subunit...',
+            'replay-local': 'Replay local record...',
+            'replay-local-name': 'Replay local record by subunit...',
+            'replay-local-active': 'Replay local record by current subunit...',
         },
     },
 };

@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     CELL: {
-        description: 'A função CÉL retorna informações sobre a formatação, o local ou o conteúdo de uma célula. Por exemplo, se você deseja verificar se uma célula contém um valor numérico em vez de texto antes de realizar um cálculo nela, use a seguinte fórmula:',
-        abstract: 'A função CÉL retorna informações sobre a formatação, o local ou o conteúdo de uma célula. Por exemplo, se você deseja verificar se uma célula contém um valor numérico em vez de texto antes de realizar um cálculo nela, use a seguinte fórmula:',
+        description: 'A função CÉL retorna informações sobre a formatação, o local ou o conteúdo de uma célula.',
+        abstract: 'A função CÉL retorna informações sobre a formatação, o local ou o conteúdo de uma célula.',
         links: [
             {
                 title: 'Instruções',
@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            infoType: { name: 'info_type', detail: 'Um valor de texto que especifica que tipo de informações de célula você deseja retornar. A lista a seguir mostra os valores possíveis do argumento tipo_info e os resultados correspondentes.' },
-            reference: { name: 'reference', detail: 'A célula sobre a qual você deseja informações. Se omitido, as informações especificadas no argumento info_type serão retornadas para a célula selecionada no momento do cálculo. Se o argumento de referência for um intervalo de células, a função CÉL retornará as informações para a célula ativa no intervalo selecionado. Importante: Embora tecnicamente a referência seja opcional, é recomendável incluí-la em sua fórmula, a menos que você entenda o efeito que sua ausência tem sobre o resultado da fórmula e queira que esse efeito seja aplicado. Omitir o argumento de referência não produz informações confiáveis sobre uma célula específica, pelos seguintes motivos: No modo de cálculo automático, quando uma célula é modificada por um usuário, o cálculo pode ser disparado antes ou depois do progresso da seleção, dependendo da plataforma que você estiver usando para o Excel. Por exemplo, o Excel para Windows atualmente dispara o cálculo antes das alterações de seleção, mas Excel para a Web o dispara posteriormente. Quando Co-Authoring com outro usuário que faz uma edição, esta função relatará sua célula ativa em vez da do editor. Qualquer recálculo, por exemplo, pressionando F9, fará com que a função retorne um novo resultado, mesmo que nenhuma edição de célula tenha ocorrido.' },
+            infoType: { name: 'tipo_info', detail: 'Um valor de texto que especifica que tipo de informações de célula você deseja retornar. A lista a seguir mostra os valores possíveis do argumento tipo_info e os resultados correspondentes.' },
+            reference: { name: 'ref', detail: 'A célula sobre a qual você deseja informações. Se omitido, as informações especificadas no argumento info_type serão retornadas para a célula selecionada no momento do cálculo. Se o argumento de referência for um intervalo de células, a função CÉL retornará as informações para a célula ativa no intervalo selecionado. Importante: Embora tecnicamente a referência seja opcional, é recomendável incluí-la em sua fórmula, a menos que você entenda o efeito que sua ausência tem sobre o resultado da fórmula e queira que esse efeito seja aplicado. Omitir o argumento de referência não produz informações confiáveis sobre uma célula específica, pelos seguintes motivos: No modo de cálculo automático, quando uma célula é modificada por um usuário, o cálculo pode ser disparado antes ou depois do progresso da seleção, dependendo da plataforma que você estiver usando para o Excel. Por exemplo, o Excel para Windows atualmente dispara o cálculo antes das alterações de seleção, mas Excel para a Web o dispara posteriormente. Quando Co-Authoring com outro usuário que faz uma edição, esta função relatará sua célula ativa em vez da do editor. Qualquer recálculo, por exemplo, pressionando F9, fará com que a função retorne um novo resultado, mesmo que nenhuma edição de célula tenha ocorrido.' },
         },
     },
     ERROR_TYPE: {
@@ -41,7 +41,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            errorVal: { name: 'error_val', detail: 'Necessário. O valor de erro cujo número de identificação você deseja localizar. Apesar de val_erro poder ser o valor de erro real, ele será normalmente uma referência a uma célula que contenha uma fórmula que se deseje testar.' },
+            errorVal: { name: 'val_erro', detail: 'Necessário. O valor de erro cujo número de identificação você deseja localizar. Apesar de val_erro poder ser o valor de erro real, ele será normalmente uma referência a uma célula que contenha uma fórmula que se deseje testar.' },
         },
     },
     INFO: {
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            typeText: { name: 'Type_text', detail: 'Necessário. O texto que especifica o tipo de informação a ser retornado.' },
+            typeText: { name: 'tipo_texto', detail: 'Necessário. O texto que especifica o tipo de informação a ser retornado.' },
         },
     },
     ISBETWEEN: {
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Verifica se um número fornecido está entre outros dois números, de forma inclusiva ou exclusiva.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/10538337?hl=pt-BR',
             },
         ],
@@ -84,7 +84,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISDATE: {
@@ -92,12 +92,12 @@ const locale: typeof enUS = {
         abstract: 'A função ISDATE informa se um valor é uma data.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/9061381?hl=pt-BR',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'O valor a ser verificado como data.' },
+            value: { name: 'valor', detail: 'O valor a ser verificado como data.' },
         },
     },
     ISEMAIL: {
@@ -105,17 +105,17 @@ const locale: typeof enUS = {
         abstract: 'A função ISEMAIL verifica se um valor é um endereço de e-mail válido. Ela verifica se o valor segue um formato de e-mail geralmente aceito, mas não confirma se o endereço existe.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/3256503?hl=pt-BR',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'O valor a ser verificado como endereço de e-mail.' },
+            value: { name: 'valor', detail: 'O valor a ser verificado como endereço de e-mail.' },
         },
     },
     ISERR: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for qualquer valor de erro, exceto #N/D.',
+        abstract: 'Retorna VERDADEIRO se o valor for qualquer valor de erro, exceto #N/D.',
         links: [
             {
                 title: 'Instruções',
@@ -123,12 +123,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISERROR: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for qualquer valor de erro.',
+        abstract: 'Retorna VERDADEIRO se o valor for qualquer valor de erro.',
         links: [
             {
                 title: 'Instruções',
@@ -136,7 +136,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISEVEN: {
@@ -149,7 +149,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor a ser testado. Se núm não for um inteiro, será truncado.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor a ser testado. Se núm não for um inteiro, será truncado.' },
         },
     },
     ISFORMULA: {
@@ -162,12 +162,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Necessário. Referência é uma referência à célula que você deseja testar. Referência pode ser uma referência de célula, uma fórmula ou um nome que faça referência a uma célula.' },
+            reference: { name: 'ref', detail: 'Necessário. Referência é uma referência à célula que você deseja testar. Referência pode ser uma referência de célula, uma fórmula ou um nome que faça referência a uma célula.' },
         },
     },
     ISLOGICAL: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for um valor lógico.',
+        abstract: 'Retorna VERDADEIRO se o valor for um valor lógico.',
         links: [
             {
                 title: 'Instruções',
@@ -175,12 +175,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISNA: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for o valor de erro #N/D.',
+        abstract: 'Retorna VERDADEIRO se o valor for o valor de erro #N/D.',
         links: [
             {
                 title: 'Instruções',
@@ -188,12 +188,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISNONTEXT: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor não for texto.',
+        abstract: 'Retorna VERDADEIRO se o valor não for texto.',
         links: [
             {
                 title: 'Instruções',
@@ -201,12 +201,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISNUMBER: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for um número.',
+        abstract: 'Retorna VERDADEIRO se o valor for um número.',
         links: [
             {
                 title: 'Instruções',
@@ -214,7 +214,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISODD: {
@@ -227,7 +227,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor a ser testado. Se núm não for um inteiro, será truncado.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor a ser testado. Se núm não for um inteiro, será truncado.' },
         },
     },
     ISOMITTED: {
@@ -244,8 +244,8 @@ const locale: typeof enUS = {
         },
     },
     ISREF: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for uma referência.',
+        abstract: 'Retorna VERDADEIRO se o valor for uma referência.',
         links: [
             {
                 title: 'Instruções',
@@ -253,12 +253,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISTEXT: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for texto.',
+        abstract: 'Retorna VERDADEIRO se o valor for texto.',
         links: [
             {
                 title: 'Instruções',
@@ -266,7 +266,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
+            value: { name: 'valor', detail: 'Obrigatório. O valor que você deseja testar. O argumento de valor pode ser um espaço em branco (célula vazia), um erro, um valor lógico, um texto, um número ou um valor de referência ou ainda um nome que faz referência a qualquer um desses elementos.' },
         },
     },
     ISURL: {
@@ -274,12 +274,12 @@ const locale: typeof enUS = {
         abstract: 'Verifica se um valor é uma URL válida.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.google.com/docs/answer/3256501?hl=pt-BR',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'O valor a ser verificado como URL.' },
+            value: { name: 'valor', detail: 'O valor a ser verificado como URL.' },
         },
     },
     N: {
@@ -292,7 +292,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Necessário. O valor que você deseja converter. N converte os valores listados na tabela abaixo.' },
+            value: { name: 'valor', detail: 'Necessário. O valor que você deseja converter. N converte os valores listados na tabela abaixo.' },
         },
     },
     NA: {
@@ -317,7 +317,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argumento opcional. Use isso para especificar o nome de uma planilha ou uma referência para a qual você deseja obter o número da planilha. Caso contrário, a função retornará o número da planilha que contém a função SHEET.' },
+            value: { name: 'valor', detail: 'Argumento opcional. Use isso para especificar o nome de uma planilha ou uma referência para a qual você deseja obter o número da planilha. Caso contrário, a função retornará o número da planilha que contém a função SHEET.' },
         },
     },
     SHEETS: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna o número de PLANS em uma referência.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/sheets-function',
             },
         ],
@@ -337,12 +337,12 @@ const locale: typeof enUS = {
         abstract: 'Retorna o tipo de valor. Use TIPO quando o comportamento de outra função depender do tipo de valor de uma determinada célula.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/type-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Necessário. Pode ser qualquer valor do Microsoft Excel, como um número, texto, valor lógico e assim por diante.' },
+            value: { name: 'valor', detail: 'Necessário. Pode ser qualquer valor do Microsoft Excel, como um número, texto, valor lógico e assim por diante.' },
         },
     },
 };

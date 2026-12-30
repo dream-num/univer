@@ -246,7 +246,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة إهلاك الأصول لفترة معينة باستخدام طريقة الرصيد المتناقص المزدوج أو طريقة أخرى تحددها.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/ddb-function',
             },
         ],
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة معدل الخصم لورقة المالية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/disc-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: 'استخدم DOLLARFR لتحويل أرقام عشرية إلى أرقام دولار عشرية، مثل أسعار الأوراق المالية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/dollarfr-function',
             },
         ],
@@ -483,7 +483,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة عدد فترات الاستثمار استناداً إلى دفعات ثابتة دورية ومعدل فائدة ثابت.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/nper-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب هذه الدالة القيمة الحالية الصافية للاستثمار باستخدام معدل الخصم وسلسلة من الدفعات المستقبلية (قيم سالبة) والإيرادات (قيم موجبة).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/npv-function',
             },
         ],
@@ -515,7 +515,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة السعر لكل قيمة اسمية قدرها 100 ر.س. لورقة مالية في الجزء الأول من فترة كلية (قصيرة أو طويلة).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/oddfprice-function',
             },
         ],
@@ -536,7 +536,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة عائد ورقة مالية في الجزء الأول من فترة كلية (قصيرة أو طويلة).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/oddfyield-function',
             },
         ],
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع السعر لكل قيمة اسمية قدرها 100 دولار لسند ذي فترة أخيرة غير منتظمة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/oddlprice-function',
             },
         ],
@@ -666,7 +666,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة السعر لكل قيمة اسمية قدرها 100 ر.س. لورقة مالية ذات خصم.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/pricedisc-function',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة معدل فائدة يكون مكافئاً لنمو الاستثمار.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/rri-function',
             },
         ],
@@ -768,7 +768,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الإهلاك بالقسط الثابت لأحد الأصول لفترة واحدة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/sln-function',
             },
         ],
@@ -929,7 +929,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع العائد السنوي لأوراق مالية تُدفع فائدتها في تاريخ الاستحقاق.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/yieldmat-function',
             },
         ],

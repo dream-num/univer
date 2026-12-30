@@ -16,7 +16,8 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { getCycleProjectionCache } from '../../../engine/utils/array-object';
+import { ArrayValueObject, mapCycleValues } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -34,6 +35,8 @@ export class Choosecols extends BaseFunction {
         const arrayRowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
         const arrayColumnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
 
+        const cache = getCycleProjectionCache(array);
+        const positions: number[] | undefined = cache ? [] : undefined;
         const result: BaseValueObject[][] = [];
 
         const indexes = variants.flatMap((variant) => variant.isArray() ? (variant as ArrayValueObject).getArrayValue().flat() : [variant]);
@@ -55,16 +58,23 @@ export class Choosecols extends BaseFunction {
             }
 
             const sourceColumn = variantValue < 0 ? arrayColumnCount + variantValue : variantValue - 1;
+            if (positions) {
+                positions.push(sourceColumn);
+                continue;
+            }
             for (let r = 0; r < arrayRowCount; r++) {
                 const selected = result[r] ??= [];
                 selected.push(array.isArray() ? (array as ArrayValueObject).get(r, sourceColumn) ?? NullValueObject.create() : array);
             }
         }
 
+        const values = cache && positions
+            ? mapCycleValues(cache, arrayRowCount, positions.length, (r, c) => (array as ArrayValueObject).get(r, positions[c]) ?? NullValueObject.create())
+            : result;
         return ArrayValueObject.create({
-            calculateValueList: result,
-            rowCount: result.length,
-            columnCount: result[0].length || 0,
+            calculateValueList: values,
+            rowCount: values.length,
+            columnCount: values[0].length || 0,
             unitId: this.unitId as string,
             sheetId: this.subUnitId as string,
             row: this.row,

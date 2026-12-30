@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: 'تعثر على قيمة نصية داخل قيمة نصية أخرى مع مراعاة حالة الأحرف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -185,7 +185,7 @@ const locale: typeof enUS = {
         abstract: 'تعثر على قيمة نصية داخل قيمة نصية أخرى مع مراعاة حالة الأحرف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -215,7 +215,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الأحرف الموجودة في أقصى يسار قيمة نصية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/left-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الأحرف الموجودة في أقصى يسار قيمة نصية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/left-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع عدد الأحرف في سلسلة نصية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/len-function',
             },
         ],
@@ -256,7 +256,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع عدد البايتات المستخدمة لتمثيل الأحرف في سلسلة نصية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/len-function',
             },
         ],
@@ -269,7 +269,7 @@ const locale: typeof enUS = {
         abstract: 'تحويل كافة الأحرف الكبيرة في سلسلة نصية إلى أحرف صغيرة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/lower-function',
             },
         ],
@@ -282,7 +282,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع عدداً محدداً من الأحرف من سلسلة نصية بدءاً من الموضع الذي تحدده.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/mid-function',
             },
         ],
@@ -297,7 +297,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع عدداً محدداً من الأحرف من سلسلة نصية بدءاً من الموضع الذي تحدده.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/mid-function',
             },
         ],
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: 'تحوّل الأرقام إلى سلاسل نصية صينية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
@@ -367,7 +367,7 @@ const locale: typeof enUS = {
         abstract: 'تستخرج أول سلسلة فرعية مطابقة وفقاً لتعبير عادي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3098244?hl=ar',
             },
         ],
@@ -381,7 +381,7 @@ const locale: typeof enUS = {
         abstract: 'تحدد ما إذا كان جزء من النص يطابق تعبيراً عادياً.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3098292?hl=ar',
             },
         ],
@@ -395,7 +395,7 @@ const locale: typeof enUS = {
         abstract: 'تستبدل جزءاً من سلسلة نصية بسلسلة نصية أخرى باستخدام تعبيرات عادية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3098245?hl=ar',
             },
         ],
@@ -410,7 +410,7 @@ const locale: typeof enUS = {
         abstract: 'تستبدل الأحرف داخل النص.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/replace-function',
             },
         ],
@@ -426,7 +426,7 @@ const locale: typeof enUS = {
         abstract: 'تستبدل الأحرف داخل النص.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/replace-function',
             },
         ],
@@ -456,7 +456,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الأحرف الموجودة في أقصى يمين قيمة نصية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/right-function',
             },
         ],
@@ -470,7 +470,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الأحرف الموجودة في أقصى يمين قيمة نصية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/right-function',
             },
         ],
@@ -484,7 +484,7 @@ const locale: typeof enUS = {
         abstract: 'تعثر على قيمة نصية داخل قيمة نصية أخرى دون مراعاة حالة الأحرف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/search-function',
             },
         ],
@@ -499,7 +499,7 @@ const locale: typeof enUS = {
         abstract: 'تعثر على قيمة نصية داخل قيمة نصية أخرى دون مراعاة حالة الأحرف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/search-function',
             },
         ],
@@ -543,7 +543,7 @@ const locale: typeof enUS = {
         abstract: 'تتيح لك الدالة TEXT تغيير طريقة ظهور الأرقام من خلال تطبيق التنسيق عليها باستخدام رموز التنسيقات . وهذا مفيد عندما تريد عرض الأرقام بتنسيق أكثر قابلية للقراءة، أو تريد دمج الأرقام مع النصوص أو الرموز.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/text-function',
             },
         ],
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع النص الذي يحدث قبل حرف أو سلسلة معينة. إنها نقيض الدالة TEXTAFTER .',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/textbefore-function',
             },
         ],
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: 'تعمل دالة TEXTJOIN على دمج النص من نطاقات و/أو سلاسل متعددة، وتضمين المحدِد الذي تحدده بين كل قيمة نصية سيتم دمجها. إذا كان المحدِد عبارة عن سلسلة نصية فارغة، فستعمل هذه الدالة على تسلسل النطاقات بطريقة فعّالة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/textjoin-function',
             },
         ],
@@ -731,7 +731,7 @@ const locale: typeof enUS = {
             source: { name: 'مصدر', detail: 'مطلوب. سلسلة مكونة من ثلاثة أحرف، أو مرجع إلى خلية تحتوي على السلسلة، تتطابق مع رمز ISO الخاص بالعملة المصدر. تتوفر رموز العملات التالية في الدالة EUROCONVERT:' },
             target: { name: 'الهدف', detail: 'مطلوب. سلسلة مكونة من ثلاثة أحرف، أو مرجع خلية، تتطابق مع رمز ISO الخاص بالعملة التي تريد تحويل الرقم إليها. انظر جدول المصدر السابق للحصول على رموز ISO.' },
             fullPrecision: { name: 'Full_precision', detail: 'مطلوب. قيمة منطقية (TRUE أو FALSE)، أو تعبير يتم تقييمه إلى القيمة TRUE أو FALSE، التي تحدد طريقة عرض النتيجة.' },
-            triangulationPrecision: { name: 'Triangulation_precision', detail: 'مطلوب. عدد صحيح يساوي 3 أو أكبر منه يحدد عدد الأرقام المهمة التي سيتم استخدامها لقيمة اليورو الوسيطة عند التحويل بين عملتين لعضوين من أعضاء الاتحاد الأوروبي. إذا حذفت هذه الوسيطة، فلن يقوم Excel بتقريب قيمة اليورو الوسيطة. إذا قمت بتضمين هذه الوسيطة عند تحويل عملة أحد أعضاء الاتحاد الأوروبي إلى اليورو، فسيقوم Excel بحساب قيمة اليورو الوسيطة والتي يمكن تحويلها بعد ذلك إلى عملة أحد أعضاء الاتحاد الأوروبي.' },
+            triangulationPrecision: { name: 'Triangulation_precision', detail: 'اختياري. عدد صحيح يساوي 3 أو أكبر منه يحدد عدد الأرقام المهمة التي سيتم استخدامها لقيمة اليورو الوسيطة عند التحويل بين عملتين لعضوين من أعضاء الاتحاد الأوروبي. إذا حذفت هذه الوسيطة، فلن يقوم Excel بتقريب قيمة اليورو الوسيطة. إذا قمت بتضمين هذه الوسيطة عند تحويل عملة أحد أعضاء الاتحاد الأوروبي إلى اليورو، فسيقوم Excel بحساب قيمة اليورو الوسيطة والتي يمكن تحويلها بعد ذلك إلى عملة أحد أعضاء الاتحاد الأوروبي.' },
         },
     },
     REGISTER_ID: {

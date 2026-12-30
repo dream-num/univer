@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo o riferimento a una cella che contiene il testo che si desidera modificare. Se il testo non contiene caratteri a byte doppio, non verrà modificato.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo o riferimento a una cella che contiene il testo che si desidera modificare. Se il testo non contiene caratteri a byte doppio, non verrà modificato.' },
         },
     },
     ARRAYTOTEXT: {
@@ -40,8 +40,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice da restituire come testo. Obbligatorio.' },
-            format: { name: 'format', detail: 'Il formato dei dati restituiti. Facoltativo. Può essere uno dei due valori seguenti: 0 Impostazione predefinita. Formato conciso semplice da leggere. Il testo restituito sarà uguale al testo visualizzato in una cella a cui è applicata la formattazione generale. 1 Formato Strict che include caratteri di escape e delimitatori di riga. Genera una stringa che può essere analizzata quando viene immessa nella barra della formula. Incapsula le stringhe restituite tra virgolette, esclusi valori booleani, numeri ed errori.' },
+            array: { name: 'matrice', detail: 'Matrice da restituire come testo. Obbligatorio.' },
+            format: { name: 'formato', detail: 'Il formato dei dati restituiti. Facoltativo. Può essere uno dei due valori seguenti: 0 Impostazione predefinita. Formato conciso semplice da leggere. Il testo restituito sarà uguale al testo visualizzato in una cella a cui è applicata la formattazione generale. 1 Formato Strict che include caratteri di escape e delimitatori di riga. Genera una stringa che può essere analizzata quando viene immessa nella barra della formula. Incapsula le stringhe restituite tra virgolette, esclusi valori booleani, numeri ed errori.' },
         },
     },
     BAHTTEXT: {
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero che si desidera convertire in testo, riferimento a una cella contenente un numero o formula che restituisce un numero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero che si desidera convertire in testo, riferimento a una cella contenente un numero o formula che restituisce un numero.' },
         },
     },
     CHAR: {
@@ -67,7 +67,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero compreso tra 1 e 255 che specifica il carattere desiderato. Il carattere fa parte del set di caratteri utilizzato dal computer. Nota Excel per il Web supporta solo CODICE.CARATT(9), CODICE.CARATT(10), CODICE.CARATT(13) e CODICE.CARATT(32) e versioni successive.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero compreso tra 1 e 255 che specifica il carattere desiderato. Il carattere fa parte del set di caratteri utilizzato dal computer. Nota Excel per il Web supporta solo CODICE.CARATT(9), CODICE.CARATT(10), CODICE.CARATT(13) e CODICE.CARATT(32) e versioni successive.' },
         },
     },
     CLEAN: {
@@ -80,7 +80,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Qualsiasi informazione del foglio di lavoro dalla quale si desidera rimuovere i caratteri che non possono essere stampati.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Qualsiasi informazione del foglio di lavoro dalla quale si desidera rimuovere i caratteri che non possono essere stampati.' },
         },
     },
     CODE: {
@@ -93,7 +93,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo di cui si desidera il codice del primo carattere.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo di cui si desidera il codice del primo carattere.' },
         },
     },
     CONCAT: {
@@ -106,8 +106,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'L\'elemento di testo da unire. Una stringa o una matrice di stringhe, ad esempio un intervallo di celle.' },
-            text2: { name: 'text2', detail: 'Altri elementi di testo da unire. Per gli elementi di testo è possibile usare un massimo di 253 argomenti di testo. Ognuno può essere una stringa o una matrice di stringhe, ad esempio un intervallo di celle.' },
+            text1: { name: 'testo1', detail: 'L\'elemento di testo da unire. Una stringa o una matrice di stringhe, ad esempio un intervallo di celle.' },
+            text2: { name: 'testo2', detail: 'Altri elementi di testo da unire. Per gli elementi di testo è possibile usare un massimo di 253 argomenti di testo. Ognuno può essere una stringa o una matrice di stringhe, ad esempio un intervallo di celle.' },
         },
     },
     CONCATENATE: {
@@ -120,8 +120,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Primo elemento da unire. Può essere testo, numero o riferimento di cella.' },
-            text2: { name: 'text2', detail: 'Elementi di testo aggiuntivi da unire. Sono consentiti fino a 255 elementi, per un totale massimo di 8.192 caratteri.' },
+            text1: { name: 'testo1', detail: 'Primo elemento da unire. Può essere testo, numero o riferimento di cella.' },
+            text2: { name: 'testo2', detail: 'Elementi di testo aggiuntivi da unire. Sono consentiti fino a 255 elementi, per un totale massimo di 8.192 caratteri.' },
         },
     },
     DBCS: {
@@ -134,7 +134,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo o riferimento a una cella contenente il testo da modificare. Se il testo non contiene caratteri latini o katakana a byte singolo, non verrà modificato.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo o riferimento a una cella contenente il testo da modificare. Se il testo non contiene caratteri latini o katakana a byte singolo, non verrà modificato.' },
         },
     },
     DOLLAR: {
@@ -147,8 +147,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero, riferimento a una cella che contiene un numero oppure formula che restituisce un numero.' },
-            decimals: { name: 'decimals', detail: 'Opzionale. Numero di cifre a destra della virgola decimale. Se questo valore è negativo, il numero viene arrotondato a sinistra della virgola decimale. Se decimali è omesso, verrà considerato uguale a 2.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero, riferimento a una cella che contiene un numero oppure formula che restituisce un numero.' },
+            decimals: { name: 'decimali', detail: 'Opzionale. Numero di cifre a destra della virgola decimale. Se questo valore è negativo, il numero viene arrotondato a sinistra della virgola decimale. Se decimali è omesso, verrà considerato uguale a 2.' },
         },
     },
     EXACT: {
@@ -161,8 +161,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Obbligatorio. Prima stringa di testo.' },
-            text2: { name: 'text2', detail: 'Obbligatorio. Seconda stringa di testo.' },
+            text1: { name: 'testo1', detail: 'Obbligatorio. Prima stringa di testo.' },
+            text2: { name: 'testo2', detail: 'Obbligatorio. Seconda stringa di testo.' },
         },
     },
     FIND: {
@@ -170,14 +170,14 @@ const locale: typeof enUS = {
         abstract: 'Trova un valore di testo all\'interno di un altro (con distinzione tra maiuscole e minuscole).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/this-article-has-been-retired',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Testo che si desidera trovare.' },
-            withinText: { name: 'within_text', detail: 'Testo che contiene il testo da trovare.' },
-            startNum: { name: 'start_num', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
+            findText: { name: 'testo', detail: 'Testo che si desidera trovare.' },
+            withinText: { name: 'stringa', detail: 'Testo che contiene il testo da trovare.' },
+            startNum: { name: 'inizio', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
         },
     },
     FINDB: {
@@ -185,14 +185,14 @@ const locale: typeof enUS = {
         abstract: 'Trova un valore di testo all\'interno di un altro (con distinzione tra maiuscole e minuscole).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/this-article-has-been-retired',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Testo che si desidera trovare.' },
-            withinText: { name: 'within_text', detail: 'Testo che contiene il testo da trovare.' },
-            startNum: { name: 'start_num', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
+            findText: { name: 'testo', detail: 'Testo che si desidera trovare.' },
+            withinText: { name: 'stringa', detail: 'Testo che contiene il testo da trovare.' },
+            startNum: { name: 'inizio', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
         },
     },
     FIXED: {
@@ -205,9 +205,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero che si desidera arrotondare e convertire in testo.' },
-            decimals: { name: 'decimals', detail: 'Opzionale. Numero di cifre a destra della virgola decimale.' },
-            noCommas: { name: 'no_commas', detail: 'Opzionale. Un valore logico che, se VERO, non consente a FISSO di includere i separatori delle migliaia nel testo restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero che si desidera arrotondare e convertire in testo.' },
+            decimals: { name: 'decimali', detail: 'Opzionale. Numero di cifre a destra della virgola decimale.' },
+            noCommas: { name: 'nessun_separatore', detail: 'Opzionale. Un valore logico che, se VERO, non consente a FISSO di includere i separatori delle migliaia nel testo restituito.' },
         },
     },
     LEFT: {
@@ -215,13 +215,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce i caratteri più a sinistra di un valore di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/left-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
-            numChars: { name: 'num_chars', detail: 'Specifica il numero di caratteri che SINISTRA deve estrarre.' },
+            text: { name: 'testo', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
+            numChars: { name: 'num_caratt', detail: 'Specifica il numero di caratteri che SINISTRA deve estrarre.' },
         },
     },
     LEFTB: {
@@ -229,13 +229,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce i caratteri più a sinistra di un valore di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/left-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
-            numBytes: { name: 'num_bytes', detail: 'Specifica il numero di caratteri che SINISTRA.B deve estrarre, in base ai byte.' },
+            text: { name: 'testo', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
+            numBytes: { name: 'num_byte', detail: 'Specifica il numero di caratteri che SINISTRA.B deve estrarre, in base ai byte.' },
         },
     },
     LEN: {
@@ -243,12 +243,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il numero di caratteri in una stringa di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/len-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo di cui si desidera trovare la lunghezza. Gli spazi contano come caratteri.' },
+            text: { name: 'testo', detail: 'Testo di cui si desidera trovare la lunghezza. Gli spazi contano come caratteri.' },
         },
     },
     LENB: {
@@ -256,12 +256,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il numero di byte usati per rappresentare i caratteri in una stringa di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/len-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo di cui si desidera trovare la lunghezza. Gli spazi contano come caratteri.' },
+            text: { name: 'testo', detail: 'Testo di cui si desidera trovare la lunghezza. Gli spazi contano come caratteri.' },
         },
     },
     LOWER: {
@@ -269,12 +269,12 @@ const locale: typeof enUS = {
         abstract: 'Converte in minuscolo tutte le lettere maiuscole contenute in una stringa di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/lower-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo che si desidera convertire in minuscolo. La funzione MINUSC modifica solo le lettere presenti nel testo e non altri tipi di carattere.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo che si desidera convertire in minuscolo. La funzione MINUSC modifica solo le lettere presenti nel testo e non altri tipi di carattere.' },
         },
     },
     MID: {
@@ -282,14 +282,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero specificato di caratteri da una stringa di testo, a partire dalla posizione indicata.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/mid-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
-            startNum: { name: 'start_num', detail: 'Posizione, nel testo, del primo carattere da estrarre.' },
-            numChars: { name: 'num_chars', detail: 'Specifica il numero di caratteri che STRINGA.ESTRAI deve estrarre.' },
+            text: { name: 'testo', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
+            startNum: { name: 'inizio', detail: 'Posizione, nel testo, del primo carattere da estrarre.' },
+            numChars: { name: 'num_caratt', detail: 'Specifica il numero di caratteri che STRINGA.ESTRAI deve estrarre.' },
         },
     },
     MIDB: {
@@ -297,14 +297,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero specificato di caratteri da una stringa di testo, a partire dalla posizione indicata.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/mid-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
-            startNum: { name: 'start_num', detail: 'Posizione, nel testo, del primo carattere da estrarre.' },
-            numBytes: { name: 'num_bytes', detail: 'Specifica il numero di caratteri che STRINGA.ESTRAI.B deve estrarre, in base ai byte.' },
+            text: { name: 'testo', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
+            startNum: { name: 'inizio', detail: 'Posizione, nel testo, del primo carattere da estrarre.' },
+            numBytes: { name: 'num_byte', detail: 'Specifica il numero di caratteri che STRINGA.ESTRAI.B deve estrarre, in base ai byte.' },
         },
     },
     NUMBERSTRING: {
@@ -312,12 +312,12 @@ const locale: typeof enUS = {
         abstract: 'Converte i numeri in stringhe cinesi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Valore convertito in una stringa cinese.' },
+            number: { name: 'num', detail: 'Valore convertito in una stringa cinese.' },
             type: { name: 'type', detail: 'Tipo di risultato restituito: 1, cinese minuscolo; 2, cinese maiuscolo; 3, caratteri cinesi di lettura e scrittura.' },
         },
     },
@@ -331,9 +331,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo da convertire in numero.' },
-            decimalSeparator: { name: 'decimal_separator', detail: 'Opzionale. Carattere usato per separare la parte intera e frazionaria del risultato.' },
-            groupSeparator: { name: 'group_separator', detail: 'Opzionale. Carattere usato per separare i raggruppamenti di numeri, come le migliaia dalla centinaia e i milioni dalle migliaia.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo da convertire in numero.' },
+            decimalSeparator: { name: 'separatore_decimale', detail: 'Opzionale. Carattere usato per separare la parte intera e frazionaria del risultato.' },
+            groupSeparator: { name: 'separatore_gruppo', detail: 'Opzionale. Carattere usato per separare i raggruppamenti di numeri, come le migliaia dalla centinaia e i milioni dalle migliaia.' },
         },
     },
     PHONETIC: {
@@ -359,7 +359,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo racchiuso tra virgolette, formula che restituisce del testo o riferimento a una cella contenente del testo che si desidera convertire parzialmente in maiuscolo.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo racchiuso tra virgolette, formula che restituisce del testo o riferimento a una cella contenente del testo che si desidera convertire parzialmente in maiuscolo.' },
         },
     },
     REGEXEXTRACT: {
@@ -367,12 +367,12 @@ const locale: typeof enUS = {
         abstract: 'Estrae la prima sottostringa che corrisponde a un\'espressione regolare.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/3098244?hl=it',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo di input.' },
+            text: { name: 'testo', detail: 'Testo di input.' },
             regularExpression: { name: 'regular_expression', detail: 'Viene restituita la prima parte del testo che corrisponde a questa espressione.' },
         },
     },
@@ -381,12 +381,12 @@ const locale: typeof enUS = {
         abstract: 'Indica se un testo corrisponde a un\'espressione regolare.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/3098292?hl=it',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo da verificare rispetto all\'espressione regolare.' },
+            text: { name: 'testo', detail: 'Testo da verificare rispetto all\'espressione regolare.' },
             regularExpression: { name: 'regular_expression', detail: 'Espressione regolare con cui verificare il testo.' },
         },
     },
@@ -395,14 +395,14 @@ const locale: typeof enUS = {
         abstract: 'Sostituisce una parte di una stringa di testo con un\'altra stringa usando espressioni regolari.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/3098245?hl=it',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo di cui verrà sostituita una parte.' },
+            text: { name: 'testo', detail: 'Testo di cui verrà sostituita una parte.' },
             regularExpression: { name: 'regular_expression', detail: 'Espressione regolare. Tutte le occorrenze corrispondenti nel testo verranno sostituite.' },
-            replacement: { name: 'replacement', detail: 'Testo che verrà inserito nel testo originale.' },
+            replacement: { name: 'sostituzione', detail: 'Testo che verrà inserito nel testo originale.' },
         },
     },
     REPLACE: {
@@ -410,15 +410,15 @@ const locale: typeof enUS = {
         abstract: 'Sostituisce caratteri all\'interno di un testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: 'old_text', detail: 'Testo in cui si desidera sostituire alcuni caratteri.' },
-            startNum: { name: 'start_num', detail: 'Posizione in old_text del carattere che si desidera sostituire con new_text.' },
-            numChars: { name: 'num_chars', detail: 'Numero di caratteri in old_text che SOSTITUISCI deve sostituire con new_text.' },
-            newText: { name: 'new_text', detail: 'Testo che sostituirà i caratteri in old_text.' },
+            oldText: { name: 'testo_prec', detail: 'Testo in cui si desidera sostituire alcuni caratteri.' },
+            startNum: { name: 'inizio', detail: 'Posizione in old_text del carattere che si desidera sostituire con new_text.' },
+            numChars: { name: 'num_caratt', detail: 'Numero di caratteri in old_text che SOSTITUISCI deve sostituire con new_text.' },
+            newText: { name: 'nuovo_testo', detail: 'Testo che sostituirà i caratteri in old_text.' },
         },
     },
     REPLACEB: {
@@ -426,15 +426,15 @@ const locale: typeof enUS = {
         abstract: 'Sostituisce caratteri all\'interno di un testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: 'old_text', detail: 'Testo in cui si desidera sostituire alcuni caratteri.' },
-            startNum: { name: 'start_num', detail: 'Posizione in old_text del carattere che si desidera sostituire con new_text.' },
-            numBytes: { name: 'num_bytes', detail: 'Numero di byte in old_text che SOSTITUISCI.B deve sostituire con new_text.' },
-            newText: { name: 'new_text', detail: 'Testo che sostituirà i caratteri in old_text.' },
+            oldText: { name: 'testo_prec', detail: 'Testo in cui si desidera sostituire alcuni caratteri.' },
+            startNum: { name: 'inizio', detail: 'Posizione in old_text del carattere che si desidera sostituire con new_text.' },
+            numBytes: { name: 'num_byte', detail: 'Numero di byte in old_text che SOSTITUISCI.B deve sostituire con new_text.' },
+            newText: { name: 'nuovo_testo', detail: 'Testo che sostituirà i caratteri in old_text.' },
         },
     },
     REPT: {
@@ -447,8 +447,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo che si desidera ripetere.' },
-            numberTimes: { name: 'number_times', detail: 'Obbligatorio. Numero positivo che specifica il numero di volte che si desidera ripetere il testo.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo che si desidera ripetere.' },
+            numberTimes: { name: 'volte', detail: 'Obbligatorio. Numero positivo che specifica il numero di volte che si desidera ripetere il testo.' },
         },
     },
     RIGHT: {
@@ -456,13 +456,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce i caratteri più a destra di un valore di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/right-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
-            numChars: { name: 'num_chars', detail: 'Specifica il numero di caratteri che DESTRA deve estrarre.' },
+            text: { name: 'testo', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
+            numChars: { name: 'num_caratt', detail: 'Specifica il numero di caratteri che DESTRA deve estrarre.' },
         },
     },
     RIGHTB: {
@@ -470,13 +470,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce i caratteri più a destra di un valore di testo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/right-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
-            numBytes: { name: 'num_bytes', detail: 'Specifica il numero di caratteri che DESTRA.B deve estrarre, in base ai byte.' },
+            text: { name: 'testo', detail: 'Stringa di testo contenente i caratteri da estrarre.' },
+            numBytes: { name: 'num_byte', detail: 'Specifica il numero di caratteri che DESTRA.B deve estrarre, in base ai byte.' },
         },
     },
     SEARCH: {
@@ -484,14 +484,14 @@ const locale: typeof enUS = {
         abstract: 'Trova un valore di testo all\'interno di un altro (senza distinzione tra maiuscole e minuscole).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/search-function',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Testo che si desidera trovare.' },
-            withinText: { name: 'within_text', detail: 'Testo che contiene il testo da trovare.' },
-            startNum: { name: 'start_num', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
+            findText: { name: 'testo', detail: 'Testo che si desidera trovare.' },
+            withinText: { name: 'stringa', detail: 'Testo che contiene il testo da trovare.' },
+            startNum: { name: 'inizio', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
         },
     },
     SEARCHB: {
@@ -499,14 +499,14 @@ const locale: typeof enUS = {
         abstract: 'Trova un valore di testo all\'interno di un altro (senza distinzione tra maiuscole e minuscole).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/search-function',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Testo che si desidera trovare.' },
-            withinText: { name: 'within_text', detail: 'Testo che contiene il testo da trovare.' },
-            startNum: { name: 'start_num', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
+            findText: { name: 'testo', detail: 'Testo che si desidera trovare.' },
+            withinText: { name: 'stringa', detail: 'Testo che contiene il testo da trovare.' },
+            startNum: { name: 'inizio', detail: 'Specifica il carattere da cui iniziare la ricerca. Se omesso, è considerato 1.' },
         },
     },
     SUBSTITUTE: {
@@ -519,10 +519,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo o riferimento a una cella contenente testo di cui si desidera sostituire i caratteri.' },
-            oldText: { name: 'old_text', detail: 'Obbligatorio. Testo che si desidera sostituire.' },
-            newText: { name: 'new_text', detail: 'Obbligatorio. Testo che si desidera sostituire a testo_prec.' },
-            instanceNum: { name: 'instance_num', detail: 'Opzionale. Occorrenza di testo_prec che si desidera sostituire con nuovo_testo. Se occorrenza viene specificata, verrà sostituita solo l\'istanza di testo_prec specificata. In caso contrario, tutte le occorrenze di testo_prec contenute in testo verranno sostituite con nuovo_testo.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo o riferimento a una cella contenente testo di cui si desidera sostituire i caratteri.' },
+            oldText: { name: 'testo_prec', detail: 'Obbligatorio. Testo che si desidera sostituire.' },
+            newText: { name: 'nuovo_testo', detail: 'Obbligatorio. Testo che si desidera sostituire a testo_prec.' },
+            instanceNum: { name: 'occorrenza', detail: 'Opzionale. Occorrenza di testo_prec che si desidera sostituire con nuovo_testo. Se occorrenza viene specificata, verrà sostituita solo l\'istanza di testo_prec specificata. In caso contrario, tutte le occorrenze di testo_prec contenute in testo verranno sostituite con nuovo_testo.' },
         },
     },
     T: {
@@ -530,12 +530,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il testo a cui si riferisce val.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/t-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore che si desidera esaminare.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore che si desidera esaminare.' },
         },
     },
     TEXT: {
@@ -543,13 +543,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione TESTO permette di modificare il modo di visualizzare un numero tramite l\'applicazione di formattazione con codici formato . È una funzione utile in situazioni in cui si vuole visualizzare i numeri in un formato più leggibile o combinarli con testo o simboli.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/text-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Valore numerico da convertire in testo.' },
-            formatText: { name: 'format_text', detail: 'Stringa di testo che definisce la formattazione da applicare al valore fornito.' },
+            value: { name: 'valore', detail: 'Valore numerico da convertire in testo.' },
+            formatText: { name: 'formato_testo', detail: 'Stringa di testo che definisce la formattazione da applicare al valore fornito.' },
         },
     },
     TEXTAFTER: {
@@ -557,17 +557,17 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il testo che si verifica dopo il carattere o la stringa specificata. È l\'opposto della funzione TESTO.DOPO .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/textafter-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo in cui effettuare la ricerca. I caratteri jolly non sono consentiti.' },
-            delimiter: { name: 'delimiter', detail: 'Testo che indica il punto dopo il quale si desidera estrarre.' },
-            instanceNum: { name: 'instance_num', detail: 'Occorrenza del delimitatore dopo la quale si desidera estrarre il testo.' },
-            matchMode: { name: 'match_mode', detail: 'Determina se la ricerca distingue tra maiuscole e minuscole. Per impostazione predefinita, la distinzione è attiva.' },
-            matchEnd: { name: 'match_end', detail: 'Tratta la fine del testo come delimitatore. Per impostazione predefinita, il testo deve corrispondere esattamente.' },
-            ifNotFound: { name: 'if_not_found', detail: 'Valore restituito se non viene trovata alcuna corrispondenza. Per impostazione predefinita viene restituito #N/D.' },
+            text: { name: 'testo', detail: 'Testo in cui effettuare la ricerca. I caratteri jolly non sono consentiti.' },
+            delimiter: { name: 'delimitatore', detail: 'Testo che indica il punto dopo il quale si desidera estrarre.' },
+            instanceNum: { name: 'occorrenza', detail: 'Occorrenza del delimitatore dopo la quale si desidera estrarre il testo.' },
+            matchMode: { name: 'corrispondenza_maiusc_minusc', detail: 'Determina se la ricerca distingue tra maiuscole e minuscole. Per impostazione predefinita, la distinzione è attiva.' },
+            matchEnd: { name: 'corrispondenza_fine', detail: 'Tratta la fine del testo come delimitatore. Per impostazione predefinita, il testo deve corrispondere esattamente.' },
+            ifNotFound: { name: 'se_non_trovato', detail: 'Valore restituito se non viene trovata alcuna corrispondenza. Per impostazione predefinita viene restituito #N/D.' },
         },
     },
     TEXTBEFORE: {
@@ -575,17 +575,17 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il testo che si verifica prima di un carattere o di una stringa specificata. È l\'opposto della funzione TESTO.DOPO .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/textbefore-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo in cui effettuare la ricerca. I caratteri jolly non sono consentiti.' },
-            delimiter: { name: 'delimiter', detail: 'Testo che indica il punto prima del quale si desidera estrarre.' },
-            instanceNum: { name: 'instance_num', detail: 'Occorrenza del delimitatore prima della quale si desidera estrarre il testo.' },
-            matchMode: { name: 'match_mode', detail: 'Determina se la ricerca distingue tra maiuscole e minuscole. Per impostazione predefinita, la distinzione è attiva.' },
-            matchEnd: { name: 'match_end', detail: 'Tratta la fine del testo come delimitatore. Per impostazione predefinita, il testo deve corrispondere esattamente.' },
-            ifNotFound: { name: 'if_not_found', detail: 'Valore restituito se non viene trovata alcuna corrispondenza. Per impostazione predefinita viene restituito #N/D.' },
+            text: { name: 'testo', detail: 'Testo in cui effettuare la ricerca. I caratteri jolly non sono consentiti.' },
+            delimiter: { name: 'delimitatore', detail: 'Testo che indica il punto prima del quale si desidera estrarre.' },
+            instanceNum: { name: 'occorrenza', detail: 'Occorrenza del delimitatore prima della quale si desidera estrarre il testo.' },
+            matchMode: { name: 'corrispondenza_maiusc_minusc', detail: 'Determina se la ricerca distingue tra maiuscole e minuscole. Per impostazione predefinita, la distinzione è attiva.' },
+            matchEnd: { name: 'corrispondenza_fine', detail: 'Tratta la fine del testo come delimitatore. Per impostazione predefinita, il testo deve corrispondere esattamente.' },
+            ifNotFound: { name: 'se_non_trovato', detail: 'Valore restituito se non viene trovata alcuna corrispondenza. Per impostazione predefinita viene restituito #N/D.' },
         },
     },
     TEXTJOIN: {
@@ -598,10 +598,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            delimiter: { name: 'delimiter', detail: 'Stringa di testo, vuota o costituita da uno o più caratteri racchiusi tra virgolette doppie oppure riferimento a una stringa di testo valida. Se si specifica un numero, viene trattato come testo.' },
-            ignoreEmpty: { name: 'ignore_empty', detail: 'Se VERO, ignora le celle vuote.' },
-            text1: { name: 'text1', detail: 'L\'elemento di testo da unire. Una stringa di testo o una matrice di stringhe, ad esempio un intervallo di celle.' },
-            text2: { name: 'text2', detail: 'Altri elementi di testo da unire. Per gli elementi di testo è possibile usare un massimo di 252 argomenti di testo, incluso testo1 . Ognuno può essere una stringa di testo o una matrice di stringhe, come un intervallo di celle.' },
+            delimiter: { name: 'delimitatore', detail: 'Stringa di testo, vuota o costituita da uno o più caratteri racchiusi tra virgolette doppie oppure riferimento a una stringa di testo valida. Se si specifica un numero, viene trattato come testo.' },
+            ignoreEmpty: { name: 'ignora_vuote', detail: 'Se VERO, ignora le celle vuote.' },
+            text1: { name: 'testo1', detail: 'L\'elemento di testo da unire. Una stringa di testo o una matrice di stringhe, ad esempio un intervallo di celle.' },
+            text2: { name: 'testo2', detail: 'Altri elementi di testo da unire. Per gli elementi di testo è possibile usare un massimo di 252 argomenti di testo, incluso testo1 . Ognuno può essere una stringa di testo o una matrice di stringhe, come un intervallo di celle.' },
         },
     },
     TEXTSPLIT: {
@@ -614,12 +614,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo da dividere. Obbligatorio.' },
-            colDelimiter: { name: 'col_delimiter', detail: 'Testo che indica il punto in cui si espande il testo tra le colonne.' },
-            rowDelimiter: { name: 'row_delimiter', detail: 'Testo che contrassegna il punto in cui si espande il testo verso il basso nelle righe. Facoltativo.' },
-            ignoreEmpty: { name: 'ignore_empty', detail: 'Specificare VERO per ignorare i delimitatori consecutivi. Il valore predefinito è FALSE che crea una cella vuota. Facoltativo.' },
-            matchMode: { name: 'match_mode', detail: 'Specificare 1 per eseguire una corrispondenza senza distinzione tra maiuscole e minuscole. Il valore predefinito è 0 che esegue una corrispondenza con distinzione tra maiuscole e minuscole. Facoltativo.' },
-            padWith: { name: 'pad_with', detail: 'Valore con cui riempire il risultato. L\'impostazione predefinita è #N/A.' },
+            text: { name: 'testo', detail: 'Testo da dividere. Obbligatorio.' },
+            colDelimiter: { name: 'delimitatore_col', detail: 'Testo che indica il punto in cui si espande il testo tra le colonne.' },
+            rowDelimiter: { name: 'delimitatore_riga', detail: 'Testo che contrassegna il punto in cui si espande il testo verso il basso nelle righe. Facoltativo.' },
+            ignoreEmpty: { name: 'ignora_vuote', detail: 'Specificare VERO per ignorare i delimitatori consecutivi. Il valore predefinito è FALSE che crea una cella vuota. Facoltativo.' },
+            matchMode: { name: 'corrispondenza_maiusc_minusc', detail: 'Specificare 1 per eseguire una corrispondenza senza distinzione tra maiuscole e minuscole. Il valore predefinito è 0 che esegue una corrispondenza con distinzione tra maiuscole e minuscole. Facoltativo.' },
+            padWith: { name: 'riempi_con', detail: 'Valore con cui riempire il risultato. L\'impostazione predefinita è #N/A.' },
         },
     },
     TRIM: {
@@ -632,7 +632,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Testo da cui si desidera rimuovere gli spazi. Il testo deve essere racchiuso tra virgolette.' },
+            text: { name: 'testo', detail: 'Testo da cui si desidera rimuovere gli spazi. Il testo deve essere racchiuso tra virgolette.' },
         },
     },
     UNICHAR: {
@@ -645,7 +645,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Num è il numero Unicode che rappresenta il carattere.' },
+            number: { name: 'num', detail: 'Obbligatorio. Num è il numero Unicode che rappresenta il carattere.' },
         },
     },
     UNICODE: {
@@ -658,7 +658,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo è il carattere per cui si desidera il valore Unicode.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo è il carattere per cui si desidera il valore Unicode.' },
         },
     },
     UPPER: {
@@ -671,7 +671,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo che si desidera convertire in maiuscolo. Può essere un riferimento o una stringa di testo.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo che si desidera convertire in maiuscolo. Può essere un riferimento o una stringa di testo.' },
         },
     },
     VALUE: {
@@ -684,7 +684,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Testo racchiuso tra virgolette o riferimento a una cella contenente il testo che si desidera convertire.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Testo racchiuso tra virgolette o riferimento a una cella contenente il testo che si desidera convertire.' },
         },
     },
     VALUETOTEXT: {
@@ -697,8 +697,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Il valore da restituire come testo. Obbligatorio.' },
-            format: { name: 'format', detail: 'Il formato dei dati restituiti. Facoltativo. Può essere uno dei due valori seguenti: 0 Impostazione predefinita. Formato conciso semplice da leggere. Il testo restituito sarà uguale al testo visualizzato in una cella a cui è applicata la formattazione generale. 1 Formato Strict che include caratteri di escape e delimitatori di riga. Genera una stringa che può essere analizzata quando viene immessa nella barra della formula. Incapsula le stringhe restituite tra virgolette, esclusi valori booleani, numeri ed errori.' },
+            value: { name: 'valore', detail: 'Il valore da restituire come testo. Obbligatorio.' },
+            format: { name: 'formato', detail: 'Il formato dei dati restituiti. Facoltativo. Può essere uno dei due valori seguenti: 0 Impostazione predefinita. Formato conciso semplice da leggere. Il testo restituito sarà uguale al testo visualizzato in una cella a cui è applicata la formattazione generale. 1 Formato Strict che include caratteri di escape e delimitatori di riga. Genera una stringa che può essere analizzata quando viene immessa nella barra della formula. Incapsula le stringhe restituite tra virgolette, esclusi valori booleani, numeri ed errori.' },
         },
     },
     CALL: {
@@ -711,9 +711,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            moduleText: { name: 'Module_text', detail: 'Obbligatorio. Testo racchiuso tra virgolette nel quale è specificato il nome della DLL che contiene la procedura in Microsoft Excel per Windows.' },
+            moduleText: { name: 'modulo', detail: 'Obbligatorio. Testo racchiuso tra virgolette nel quale è specificato il nome della DLL che contiene la procedura in Microsoft Excel per Windows.' },
             procedure: { name: 'Procedura', detail: 'Obbligatorio. Testo che specifica il nome della funzione nella DLL di Microsoft Excel per Windows. È inoltre possibile utilizzare il valore ordinale della funzione proveniente dall\'istruzione EXPORTS del file DEF (File di definizione dei moduli, Module-Definition File). Il valore ordinale non deve essere in formato testo.' },
-            typeText: { name: 'Type_text', detail: 'Obbligatorio. Testo che specifica il tipo di dati del valore restituito e i tipi di dati di tutti gli argomenti nella DLL o risorsa codice. La prima lettera di tipo specifica il valore restituito. I codici da utilizzare per tipo sono descritti in dettaglio in Utilizzo delle funzioni RICHIAMA e REGISTRO . Nel caso di file DLL autonomi o di risorse codice autonome (XLL), è possibile omettere questo argomento.' },
+            typeText: { name: 'tipo', detail: 'Obbligatorio. Testo che specifica il tipo di dati del valore restituito e i tipi di dati di tutti gli argomenti nella DLL o risorsa codice. La prima lettera di tipo specifica il valore restituito. I codici da utilizzare per tipo sono descritti in dettaglio in Utilizzo delle funzioni RICHIAMA e REGISTRO . Nel caso di file DLL autonomi o di risorse codice autonome (XLL), è possibile omettere questo argomento.' },
             argument1: { name: 'Argomento1,...', detail: 'Opzionale. Argomenti da sottoporre alla procedura.' },
         },
     },
@@ -731,7 +731,7 @@ const locale: typeof enUS = {
             source: { name: 'Fonte', detail: 'Obbligatorio. Stringa di tre lettere oppure riferimento a una cella che contiene la stringa che corrisponde al codice ISO della valuta di origine. Di seguito è riportato un elenco dei codici disponibili per la funzione EUROCONVERT:' },
             target: { name: 'Bersaglio', detail: 'Obbligatorio. Stringa di tre lettere o riferimento a una cella che corrisponde al codice ISO della valuta in cui convertire il valore di origine. Per un elenco dei codici ISO, vedere la tabella precedente relativa ai codici di origine.' },
             fullPrecision: { name: 'Full_precision', detail: 'Obbligatorio. Valore logico (VERO o FALSO) oppure espressione che dà come risultato un valore VERO o FALSO, in relazione all\'arrotondamento del risultato.' },
-            triangulationPrecision: { name: 'Triangulation_precision', detail: 'Obbligatorio. Intero uguale o maggiore di 3 che specifica il numero di cifre significative da utilizzare per il valore intermedio dell\'euro in caso di conversione tra due valute di paesi membri dell\'Unione Europea che hanno adottato l\'euro. Se si omette tale argomento, il valore intermedio dell\'euro non verrà arrotondato. Se si include questo argomento per la conversione in euro da una valuta di uno stato membro, verrà calcolato il valore intermedio dell\'euro che potrà quindi essere utilizzato per la conversione nella valuta di un altro stato membro.' },
+            triangulationPrecision: { name: 'Triangulation_precision', detail: 'Opzionale. Intero uguale o maggiore di 3 che specifica il numero di cifre significative da utilizzare per il valore intermedio dell\'euro in caso di conversione tra due valute di paesi membri dell\'Unione Europea che hanno adottato l\'euro. Se si omette tale argomento, il valore intermedio dell\'euro non verrà arrotondato. Se si include questo argomento per la conversione in euro da una valuta di uno stato membro, verrà calcolato il valore intermedio dell\'euro che potrà quindi essere utilizzato per la conversione nella valuta di un altro stato membro.' },
         },
     },
     REGISTER_ID: {
@@ -744,9 +744,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            moduleText: { name: 'Module_text', detail: 'Obbligatorio. Testo che specifica il nome della DLL che contiene la funzione in Microsoft Excel per Windows.' },
+            moduleText: { name: 'modulo', detail: 'Obbligatorio. Testo che specifica il nome della DLL che contiene la funzione in Microsoft Excel per Windows.' },
             procedure: { name: 'Procedura', detail: 'Obbligatorio. Testo che specifica il nome della funzione nella DLL di Microsoft Excel per Windows. È inoltre possibile utilizzare il valore ordinale della funzione proveniente dall\'istruzione EXPORTS nel file DEF (File di definizione dei moduli, Module-Definition File). Il valore ordinale o il numero ID della risorsa non devono essere in formato testo.' },
-            typeText: { name: 'Type_text', detail: 'Opzionale. Testo che specifica il tipo di dati del valore restituito e i tipi di dati di tutti gli argomenti per la DLL. La prima lettera di tipo specifica il valore restituito. Se la funzione o la risorsa codice è già stata registrata, sarà possibile omettere questo argomento.' },
+            typeText: { name: 'tipo', detail: 'Opzionale. Testo che specifica il tipo di dati del valore restituito e i tipi di dati di tutti gli argomenti per la DLL. La prima lettera di tipo specifica il valore restituito. Se la funzione o la risorsa codice è già stata registrata, sarà possibile omettere questo argomento.' },
         },
     },
 };

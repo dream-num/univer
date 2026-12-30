@@ -15,10 +15,23 @@
  */
 
 import type { IRange } from '@univerjs/core';
-import type { IAutoFillLocation, ISheetAutoFillHook } from '@univerjs/sheets';
+import type {
+    IAutoFillLocation,
+    IRangeInheritanceContext,
+    ISheetAutoFillHook,
+    ISheetLocationBase,
+} from '@univerjs/sheets';
 import { DataValidationType, Disposable, getIntersectRange, Inject, Injector, Rectangle } from '@univerjs/core';
-import { AUTO_FILL_APPLY_TYPE, AutoFillTools, IAutoFillService, virtualizeDiscreteRanges } from '@univerjs/sheets';
-import { getDataValidationDiffMutations } from '../commands/commands/data-validation.command';
+import {
+    AUTO_FILL_APPLY_TYPE,
+    AutoFillCommand,
+    AutoFillTools,
+    discreteRangeToRange,
+    IAutoFillService,
+    SheetInterceptorService,
+    virtualizeDiscreteRanges,
+} from '@univerjs/sheets';
+import { createRuleInheritance, getDataValidationDiffMutations } from '../commands/commands/data-validation.command';
 import { DATA_VALIDATION_PLUGIN_NAME } from '../common/const';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 
@@ -32,14 +45,10 @@ export class DataValidationAutoFillController extends Disposable {
         this._initAutoFill();
     }
 
-    // eslint-disable-next-line max-lines-per-function
-    private _initAutoFill() {
-        const noopReturnFunc = () => ({ redos: [], undos: [] });
-
-        const generalApplyFunc = (location: IAutoFillLocation, applyType: AUTO_FILL_APPLY_TYPE) => {
-            const { source: sourceRange, target: targetRange, unitId, subUnitId } = location;
-            const ruleMatrixCopy = this._sheetDataValidationModel.getRuleObjectMatrix(unitId, subUnitId).clone();
-
+    private _prepareFill(location: IAutoFillLocation, applyType: AUTO_FILL_APPLY_TYPE) {
+        if (applyType === AUTO_FILL_APPLY_TYPE.NO_FORMAT) return { redos: [], undos: [] };
+        const { source: sourceRange, target: targetRange, unitId, subUnitId } = location;
+        const getFillRuleRanges = () => {
             const virtualRange = virtualizeDiscreteRanges([sourceRange, targetRange]);
             const [vSourceRange, vTargetRange] = virtualRange.ranges;
             const { mapRange, projectRange } = virtualRange;
@@ -76,18 +85,36 @@ export class DataValidationAutoFillController extends Disposable {
                     additionsByRuleId.set(rule.uid, targetRanges);
                 }
             });
-            const additions = Array.from(additionsByRuleId, ([id, ranges]) => ({
+            return Array.from(additionsByRuleId, ([id, ranges]) => ({
                 id,
                 ranges: ranges.length > 1 ? Rectangle.mergeRanges(ranges) : ranges,
             }));
-            ruleMatrixCopy.addRangeRules(additions);
-            const diffs = ruleMatrixCopy.diff(this._sheetDataValidationModel.getRules(unitId, subUnitId));
-            const { redoMutations, undoMutations } = getDataValidationDiffMutations(unitId, subUnitId, diffs, this._injector, 'patched', applyType === AUTO_FILL_APPLY_TYPE.ONLY_FORMAT);
-            return {
-                undos: undoMutations,
-                redos: redoMutations,
-            };
         };
+        const matrix = this._sheetDataValidationModel.getRuleObjectMatrix(unitId, subUnitId).clone();
+        matrix.addRangeRules(getFillRuleRanges());
+        const diffs = matrix.diff(this._sheetDataValidationModel.getRules(unitId, subUnitId));
+        const fillDefaults = applyType === AUTO_FILL_APPLY_TYPE.ONLY_FORMAT;
+        const { redoMutations, undoMutations } = getDataValidationDiffMutations(unitId, subUnitId, diffs, this._injector, 'patched', fillDefaults);
+        return { redos: redoMutations, undos: undoMutations };
+    }
+
+    private _initAutoFill() {
+        const batches = new WeakMap<IRangeInheritanceContext, ReturnType<typeof createRuleInheritance>>();
+        this.disposeWithMe(this._injector.get(SheetInterceptorService).interceptCommand({
+            getMutations: ({ id, params, rangeInheritance }) => {
+                if (id !== AutoFillCommand.id || !rangeInheritance) return { redos: [], undos: [] };
+                const location = params as IAutoFillLocation & ISheetLocationBase;
+                if (!location?.target || !location.source || location.row === undefined) return { redos: [], undos: [] };
+                const { row, target } = location;
+                if (row === rangeInheritance.targetRange.startRow) {
+                    const fill = this._prepareFill(location, this._autoFillService.applyType);
+                    const inherit = createRuleInheritance(this._injector, rangeInheritance, discreteRangeToRange(target), fill.redos);
+                    batches.set(rangeInheritance, inherit);
+                    return { ...inherit(row), preRedos: fill.redos, preUndos: fill.undos };
+                }
+                return batches.get(rangeInheritance)?.(row) ?? { redos: [], undos: [] };
+            },
+        }));
         const hook: ISheetAutoFillHook = {
             id: DATA_VALIDATION_PLUGIN_NAME,
             onBeforeFillData: (location) => {
@@ -100,18 +127,15 @@ export class DataValidationAutoFillController extends Disposable {
                     this._autoFillService.setDisableApplyType(AUTO_FILL_APPLY_TYPE.SERIES, true);
                 }
             },
-            onFillData: (location, direction, applyType) => {
-                if (
-                    applyType === AUTO_FILL_APPLY_TYPE.COPY ||
-                    applyType === AUTO_FILL_APPLY_TYPE.ONLY_FORMAT ||
-                    applyType === AUTO_FILL_APPLY_TYPE.SERIES
-                ) {
-                    return generalApplyFunc(location, applyType);
-                }
-
-                return noopReturnFunc();
-            },
-            onAfterFillData: () => {
+            onFillData: (location, _direction, applyType) => {
+                const { rangeInheritance, target } = location;
+                // The range owner already scheduled the direct fill ahead of its per-row extensions.
+                if (rangeInheritance && batches.has(rangeInheritance)) return { redos: [], undos: [] };
+                const fill = this._prepareFill(location, applyType);
+                if (!rangeInheritance) return fill;
+                const inherit = createRuleInheritance(this._injector, rangeInheritance, discreteRangeToRange(target), fill.redos);
+                const extra = inherit();
+                return { redos: [...fill.redos, ...extra.redos], undos: [...extra.undos, ...fill.undos] };
             },
         };
         this.disposeWithMe(this._autoFillService.addHook(hook));

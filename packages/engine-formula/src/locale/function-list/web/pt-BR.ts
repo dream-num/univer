@@ -27,12 +27,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Uma cadeia de caracteres a ser codificada por URL' },
+            text: { name: 'texto', detail: 'Uma cadeia de caracteres a ser codificada por URL' },
         },
     },
     FILTERXML: {
-        description: 'A função FILTERXML devolve dados específicos do conteúdo XML com o xpath especificado.',
-        abstract: 'A função FILTERXML devolve dados específicos do conteúdo XML com o xpath especificado.',
+        description: 'A função FILTERXML retorna dados específicos do conteúdo XML com o xpath especificado.',
+        abstract: 'A função FILTERXML retorna dados específicos do conteúdo XML com o xpath especificado.',
         links: [
             {
                 title: 'Instruções',

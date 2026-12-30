@@ -21,11 +21,13 @@ import {
     ICommandService,
     ILogService,
     Inject,
+    Injector,
     LifecycleService,
     LifecycleStages,
     ObjectMatrix,
     toDisposable,
 } from '@univerjs/core';
+import { DataSyncReplicaController } from '@univerjs/rpc';
 import { Subject } from 'rxjs';
 import type { IOtherFormulaMarkDirtyParams } from '../commands/mutations/formula.mutation';
 import type { ISetFormulaCalculationResultMutation } from '../commands/mutations/set-formula-calculation.mutation';
@@ -71,11 +73,16 @@ export class RegisterOtherFormulaService extends Disposable {
         @IActiveDirtyManagerService private _activeDirtyManagerService: IActiveDirtyManagerService,
         @ILogService private readonly _logService: ILogService,
         @Inject(LifecycleService) private readonly _lifecycleService: LifecycleService,
-        @Inject(FormulaCalculationSessionService) private readonly _session: FormulaCalculationSessionService
+        @Inject(FormulaCalculationSessionService) private readonly _session: FormulaCalculationSessionService,
+        @Inject(Injector) private readonly _injector?: Injector
     ) {
         super();
         this._initFormulaRegister();
         this._initFormulaCalculationResultChange();
+    }
+
+    get isSyncReplica(): boolean {
+        return this._injector?.has(DataSyncReplicaController) ?? false;
     }
 
     override dispose(): void {

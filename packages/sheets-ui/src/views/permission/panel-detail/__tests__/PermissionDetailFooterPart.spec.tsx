@@ -14,29 +14,37 @@
  * limitations under the License.
  */
 
-import type { IRange } from '@univerjs/core';
+import type { Injector, IRange, IWorkbookData, Workbook } from '@univerjs/core';
 import type { ReactElement } from 'react';
 import {
     IAuthzIoService,
     ICommandService,
-    Injector,
+    IPermissionService,
+    IUndoRedoService,
     IUniverInstanceService,
-    LocaleService,
+    LocaleType,
+    Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
 import {
     AddRangeProtectionCommand,
-    AddWorksheetProtectionCommand,
     EditStateEnum,
+    RangeProtectionRuleModel,
+    SetRangeValuesCommand,
+    UniverSheetsPlugin,
     ViewStateEnum,
+    WorkbookCreateProtectPermission,
+    WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
+import sheetsEnUS from '@univerjs/sheets/locale/en-US';
 import { ISidebarService, RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNIVER_SHEET_PERMISSION_PANEL } from '../../../../consts/permission';
+import enUS from '../../../../locale/en-US';
 import { SheetPermissionPanelModel } from '../../../../services/permission/sheet-permission-panel.model';
 import { SheetPermissionUserManagerService } from '../../../../services/permission/sheet-permission-user-list.service';
 import { PermissionDetailFooterPart } from '../PermissionDetailFooterPart';
@@ -45,71 +53,6 @@ import { PermissionDetailFooterPart } from '../PermissionDetailFooterPart';
 
 const UNIT_ID = 'permission-footer-unit';
 const SHEET_ID = 'sheet-1';
-const CREATED_PERMISSION_ID = 'created-permission-id';
-
-class TestWorksheet {
-    getSheetId(): string {
-        return SHEET_ID;
-    }
-
-    getRowCount(): number {
-        return 20;
-    }
-
-    getColumnCount(): number {
-        return 10;
-    }
-}
-
-class TestWorkbook {
-    private readonly _worksheet = new TestWorksheet();
-
-    getUnitId(): string {
-        return UNIT_ID;
-    }
-
-    getActiveSheet(): TestWorksheet {
-        return this._worksheet;
-    }
-}
-
-class TestUniverInstanceService {
-    private readonly _workbook = new TestWorkbook();
-
-    getCurrentUnitOfType(unitType: UniverInstanceType): TestWorkbook | null {
-        return unitType === UniverInstanceType.UNIVER_SHEET ? this._workbook : null;
-    }
-}
-
-class TestLocaleService {
-    t(key: string): string {
-        return key;
-    }
-}
-
-class TestCommandService {
-    readonly commands: Array<{ id: string; params?: unknown }> = [];
-
-    async executeCommand(id: string, params?: unknown): Promise<boolean> {
-        this.commands.push({ id, params });
-        return true;
-    }
-}
-
-class TestAuthzIoService {
-    readonly creates: unknown[] = [];
-    readonly updates: unknown[] = [];
-
-    async create(config: unknown): Promise<string> {
-        this.creates.push(config);
-        return CREATED_PERMISSION_ID;
-    }
-
-    async update(config: unknown): Promise<void> {
-        this.updates.push(config);
-    }
-}
-
 class TestSidebarService {
     readonly sidebarOptions$ = new Subject();
     readonly scrollEvent$ = new Subject<Event>();
@@ -147,16 +90,23 @@ class TestSidebarService {
 }
 
 function createPermissionFooterTestBed() {
-    const injector = new Injector();
-    injector.add([IUniverInstanceService, { useClass: TestUniverInstanceService as never }]);
-    injector.add([LocaleService, { useClass: TestLocaleService as never }]);
-    injector.add([ICommandService, { useClass: TestCommandService as never }]);
+    const univer = new Univer({
+        locale: LocaleType.EN_US,
+        locales: { [LocaleType.EN_US]: { ...sheetsEnUS, ...enUS } },
+    });
+    univer.registerPlugin(UniverSheetsPlugin);
+    univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+        id: UNIT_ID,
+        sheetOrder: [SHEET_ID],
+        sheets: { [SHEET_ID]: { id: SHEET_ID, rowCount: 20, columnCount: 10, cellData: {} } },
+    });
+    const injector = univer.__getInjector();
+    injector.get(IUniverInstanceService).focusUnit(UNIT_ID);
     injector.add([ISidebarService, { useClass: TestSidebarService as never }]);
-    injector.add([SheetPermissionPanelModel, { useClass: SheetPermissionPanelModel }]);
-    injector.add([SheetPermissionUserManagerService, { useClass: SheetPermissionUserManagerService }]);
-    injector.add([IAuthzIoService, { useClass: TestAuthzIoService as never }]);
-
-    return injector;
+    injector.add([SheetPermissionPanelModel]);
+    injector.add([SheetPermissionUserManagerService]);
+    const create = vi.spyOn(injector.get(IAuthzIoService), 'create');
+    return { injector, create, univer };
 }
 
 function renderWithDependencies(element: ReactElement, injector: Injector) {
@@ -205,7 +155,7 @@ function getByText(container: HTMLElement, text: string): HTMLElement {
 }
 
 function clickConfirm(container: HTMLElement) {
-    const confirmText = getByText(container, 'sheets-ui.permission.button.confirm');
+    const confirmText = getByText(container, enUS['sheets-ui'].permission.button.confirm);
     const button = confirmText.closest('button');
     if (!(button instanceof HTMLButtonElement)) {
         throw new TypeError('Confirm button not found');
@@ -218,11 +168,13 @@ describe('PermissionDetailFooterPart', () => {
     const disposals: Array<() => void> = [];
 
     afterEach(() => {
-        disposals.splice(0).forEach((dispose) => dispose());
+        disposals.splice(0).reverse().forEach((dispose) => dispose());
+        vi.restoreAllMocks();
     });
 
     it('creates range protection with selected editors and returns the sidebar to the list', async () => {
-        const injector = createPermissionFooterTestBed();
+        const { injector, create, univer } = createPermissionFooterTestBed();
+        disposals.push(() => univer.dispose());
         const userManager = injector.get(SheetPermissionUserManagerService);
         userManager.setSelectUserList([{ id: 'user-1', subject: undefined, role: UnitRole.Reader }]);
         const range: IRange = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 4 };
@@ -244,8 +196,7 @@ describe('PermissionDetailFooterPart', () => {
             await Promise.resolve();
         });
 
-        const authzIoService = injector.get(IAuthzIoService) as unknown as TestAuthzIoService;
-        expect(authzIoService.creates).toEqual([{
+        expect(create).toHaveBeenCalledWith({
             selectRangeObject: {
                 collaborators: [{ id: 'user-1', subject: undefined, role: UnitRole.Editor }],
                 unitID: UNIT_ID,
@@ -256,30 +207,19 @@ describe('PermissionDetailFooterPart', () => {
                 },
             },
             objectType: UnitObject.SelectRange,
-        }]);
-
-        const commandService = injector.get(ICommandService) as unknown as TestCommandService;
-        expect(commandService.commands).toEqual([{
-            id: AddRangeProtectionCommand.id,
-            params: {
-                rule: {
-                    unitId: UNIT_ID,
-                    subUnitId: SHEET_ID,
-                    permissionId: '',
-                    id: 'range-rule',
-                    viewState: ViewStateEnum.OthersCanView,
-                    editState: EditStateEnum.DesignedUserCanEdit,
-                    unitType: UnitObject.SelectRange,
-                    ranges: [range],
-                    description: 'Quarterly inputs',
-                },
-                permissionId: CREATED_PERMISSION_ID,
-            },
-        }]);
+        });
+        const [rule] = injector.get(RangeProtectionRuleModel).getSubunitRuleList(UNIT_ID, SHEET_ID);
+        expect(rule).toMatchObject({
+            description: 'Quarterly inputs',
+            editState: EditStateEnum.DesignedUserCanEdit,
+            viewState: ViewStateEnum.OthersCanView,
+            ranges: [range],
+        });
+        expect(rule.permissionId).toBeTruthy();
 
         const sidebarService = injector.get(ISidebarService) as unknown as TestSidebarService;
         expect(sidebarService.openHistory).toEqual([{
-            header: { title: 'sheets-ui.permission.panel.title' },
+            header: { title: enUS['sheets-ui'].permission.panel.title },
             children: {
                 label: UNIVER_SHEET_PERMISSION_PANEL,
                 showDetail: false,
@@ -289,7 +229,8 @@ describe('PermissionDetailFooterPart', () => {
     });
 
     it('converts a full-sheet range into worksheet protection before executing the add command', async () => {
-        const injector = createPermissionFooterTestBed();
+        const { injector, create, univer } = createPermissionFooterTestBed();
+        disposals.push(() => univer.dispose());
         const wholeSheetRange: IRange = { startRow: 0, endRow: 19, startColumn: 0, endColumn: 9 };
         const { container, unmount } = renderWithDependencies(
             <PermissionDetailFooterPart
@@ -309,8 +250,7 @@ describe('PermissionDetailFooterPart', () => {
             await Promise.resolve();
         });
 
-        const authzIoService = injector.get(IAuthzIoService) as unknown as TestAuthzIoService;
-        expect(authzIoService.creates).toEqual([{
+        expect(create).toHaveBeenCalledWith({
             worksheetObject: {
                 collaborators: [],
                 unitID: UNIT_ID,
@@ -325,24 +265,71 @@ describe('PermissionDetailFooterPart', () => {
                 },
             },
             objectType: UnitObject.Worksheet,
-        }]);
+        });
+        const rule = injector.get(WorksheetProtectionRuleModel).getRule(UNIT_ID, SHEET_ID);
+        expect(rule?.description).toBe('Whole sheet locked');
+        expect(rule?.permissionId).toBeTruthy();
+        expect(injector.get(RangeProtectionRuleModel).getSubunitRuleList(UNIT_ID, SHEET_ID)).toEqual([]);
+    });
 
-        const commandService = injector.get(ICommandService) as unknown as TestCommandService;
-        expect(commandService.commands).toEqual([{
-            id: AddWorksheetProtectionCommand.id,
-            params: {
-                rule: {
-                    unitId: UNIT_ID,
-                    subUnitId: SHEET_ID,
-                    permissionId: CREATED_PERMISSION_ID,
-                    id: 'sheet-rule',
-                    viewState: ViewStateEnum.OthersCanView,
-                    editState: EditStateEnum.OnlyMe,
-                    unitType: UnitObject.Worksheet,
-                    description: 'Whole sheet locked',
-                },
-                unitId: UNIT_ID,
-            },
-        }]);
+    it.each([
+        { changed: false, cloned: true },
+        { changed: true, cloned: false },
+        { changed: true, cloned: true },
+    ])('clears history only for policy edits, changed: $changed, cloned ranges: $cloned', async ({ changed, cloned }) => {
+        const { injector, univer } = createPermissionFooterTestBed();
+        disposals.push(() => univer.dispose());
+        const commands = injector.get(ICommandService);
+        const target = { unitId: UNIT_ID, subUnitId: SHEET_ID };
+        const range = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 4 };
+        await commands.executeCommand(AddRangeProtectionCommand.id, {
+            ...target,
+            rules: [{ ranges: [range], editState: EditStateEnum.OnlyMe, viewState: ViewStateEnum.OthersCanView }],
+        });
+        const [rule] = injector.get(RangeProtectionRuleModel).getSubunitRuleList(UNIT_ID, SHEET_ID);
+        commands.syncExecuteCommand(SetRangeValuesCommand.id, { ...target, range, value: { v: 42 } });
+        const history = injector.get(IUndoRedoService);
+        expect(history.getUndoRedoStatus(UNIT_ID).undos).toBe(1);
+        const { container, unmount } = renderWithDependencies(
+            <PermissionDetailFooterPart
+                {...rule}
+                oldRule={rule}
+                ranges={cloned ? [{ ...range }] : rule.ranges}
+                viewState={changed ? ViewStateEnum.NoOneElseCanView : rule.viewState}
+            />,
+            injector
+        );
+        disposals.push(unmount);
+        await act(async () => clickConfirm(container));
+        expect(injector.get(ISidebarService).visible).toBe(true);
+        expect(history.getUndoRedoStatus(UNIT_ID)).toEqual({ undos: changed ? 0 : 1, redos: 0 });
+        const saved = injector.get(RangeProtectionRuleModel).getRule(UNIT_ID, SHEET_ID, rule.id)!;
+        if (changed && cloned) {
+            expect(saved.viewState).toBe(ViewStateEnum.NoOneElseCanView);
+            expect(saved.permissionId).not.toBe(rule.permissionId);
+        } else {
+            expect(saved.permissionId).toBe(rule.permissionId);
+        }
+    });
+
+    it('keeps the form open without creating a policy if creation is denied', async () => {
+        const { injector, create, univer } = createPermissionFooterTestBed();
+        disposals.push(() => univer.dispose());
+        injector.get(IPermissionService).updatePermissionPoint(new WorkbookCreateProtectPermission(UNIT_ID).id, false);
+        const { container, unmount } = renderWithDependencies(
+            <PermissionDetailFooterPart
+                permissionId=""
+                id="range-rule"
+                ranges={[{ startRow: 1, endRow: 3, startColumn: 2, endColumn: 4 }]}
+                editState={EditStateEnum.OnlyMe}
+                viewState={ViewStateEnum.OthersCanView}
+            />,
+            injector
+        );
+        disposals.push(unmount);
+        await act(async () => clickConfirm(container));
+        expect(create).not.toHaveBeenCalled();
+        expect(injector.get(RangeProtectionRuleModel).getSubunitRuleList(UNIT_ID, SHEET_ID)).toEqual([]);
+        expect(injector.get(ISidebarService).visible).toBe(false);
     });
 });

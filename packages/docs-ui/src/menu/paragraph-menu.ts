@@ -457,7 +457,7 @@ export function DocInsertBellowMenuItemFactory(): IMenuSelectorItem<LocaleKey> {
     return {
         id: INSERT_BELLOW_MENU_ID,
         type: MenuItemType.SUBITEMS,
-        title: 'docs-ui.rightClick.insertBellow',
+        title: 'docs-ui.rightClick.insertBelow',
     };
 }
 
@@ -510,8 +510,8 @@ export function ParagraphMenuInsertBelowSubmenuItemFactory(accessor: IAccessor):
         id: DOC_PARAGRAPH_T_INSERT_BELOW_MENU_ID,
         type: MenuItemType.SUBITEMS,
         icon: 'InsertBelowDoubleIcon',
-        title: 'docs-ui.rightClick.insertBellow',
-        tooltip: 'docs-ui.rightClick.insertBellow',
+        title: 'docs-ui.rightClick.insertBelow',
+        tooltip: 'docs-ui.rightClick.insertBelow',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
     };
 }

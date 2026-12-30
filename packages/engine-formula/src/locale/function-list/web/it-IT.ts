@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Stringa da codificare per l\'URL' },
+            text: { name: 'testo', detail: 'Stringa da codificare per l\'URL' },
         },
     },
     FILTERXML: {

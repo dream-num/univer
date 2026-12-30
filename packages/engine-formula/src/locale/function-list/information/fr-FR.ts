@@ -18,17 +18,17 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     CELL: {
-        description: 'La fonction CELLULE renvoie des informations sur la mise en forme, l’emplacement ou le contenu d’une cellule. Par exemple, si vous voulez vérifier qu’une cellule contient bien une valeur numérique et non du texte avant de l’inclure dans un calcul, vous pouvez utiliser la formule suivante :',
-        abstract: 'La fonction CELLULE renvoie des informations sur la mise en forme, l’emplacement ou le contenu d’une cellule. Par exemple, si vous voulez vérifier qu’une cellule contient bien une valeur numérique et non du texte avant de l’inclure dans un calcul, vous pouvez utiliser la formule suivante :',
+        description: 'La fonction CELLULE renvoie des informations sur la mise en forme, l’emplacement ou le contenu d’une cellule.',
+        abstract: 'La fonction CELLULE renvoie des informations sur la mise en forme, l’emplacement ou le contenu d’une cellule.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/cell-function',
             },
         ],
         functionParameter: {
-            infoType: { name: 'info_type', detail: 'Valeur de texte qui spécifie le type d’informations de cellule que vous voulez obtenir. La liste suivante affiche les valeurs possibles de l’argument type_info et les résultats correspondants.' },
-            reference: { name: 'reference', detail: 'Représente la cellule dont vous voulez obtenir des informations. En cas d’omission, les informations spécifiées dans l’argument info_type sont retournées pour la cellule sélectionnée au moment du calcul. Si l’argument référence est une plage de cellules, la fonction CELL renvoie les informations relatives à la cellule active dans la plage sélectionnée. Important: Bien que la référence technique soit facultative, il est recommandé de l’inclure dans votre formule, sauf si vous comprenez l’effet de son absence sur le résultat de votre formule et que vous souhaitez que cet effet soit en place. L’omission de l’argument de référence ne produit pas de manière fiable des informations sur une cellule spécifique, pour les raisons suivantes : En mode de calcul automatique, lorsqu’une cellule est modifiée par un utilisateur, le calcul peut être déclenché avant ou après la progression de la sélection, en fonction de la plateforme que vous utilisez pour Excel. Par exemple, Excel pour Windows déclenche actuellement le calcul avant la modification de la sélection, mais Excel sur le Web le déclenche par la suite. Lorsque Co-Authoring avec un autre utilisateur qui effectue une modification, cette fonction signale votre cellule active plutôt que celle de l’éditeur. Tout recalcul, pour instance appuyant sur F9, entraîne le retour d’un nouveau résultat par la fonction même si aucune modification de cellule n’a eu lieu.' },
+            infoType: { name: 'type_info', detail: 'Valeur de texte qui spécifie le type d’informations de cellule que vous voulez obtenir. La liste suivante affiche les valeurs possibles de l’argument type_info et les résultats correspondants.' },
+            reference: { name: 'référence', detail: 'Représente la cellule dont vous voulez obtenir des informations. En cas d’omission, les informations spécifiées dans l’argument info_type sont retournées pour la cellule sélectionnée au moment du calcul. Si l’argument référence est une plage de cellules, la fonction CELL renvoie les informations relatives à la cellule active dans la plage sélectionnée. Important: Bien que la référence technique soit facultative, il est recommandé de l’inclure dans votre formule, sauf si vous comprenez l’effet de son absence sur le résultat de votre formule et que vous souhaitez que cet effet soit en place. L’omission de l’argument de référence ne produit pas de manière fiable des informations sur une cellule spécifique, pour les raisons suivantes : En mode de calcul automatique, lorsqu’une cellule est modifiée par un utilisateur, le calcul peut être déclenché avant ou après la progression de la sélection, en fonction de la plateforme que vous utilisez pour Excel. Par exemple, Excel pour Windows déclenche actuellement le calcul avant la modification de la sélection, mais Excel sur le Web le déclenche par la suite. Lorsque Co-Authoring avec un autre utilisateur qui effectue une modification, cette fonction signale votre cellule active plutôt que celle de l’éditeur. Tout recalcul, pour instance appuyant sur F9, entraîne le retour d’un nouveau résultat par la fonction même si aucune modification de cellule n’a eu lieu.' },
         },
     },
     ERROR_TYPE: {
@@ -36,12 +36,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie un nombre correspondant à l’une des valeurs d’erreur de Microsoft Excel ou la valeur #N/A s’il n’y a pas d’erreur. Vous pouvez utiliser la fonction TYPE.ERREUR dans une fonction SI pour tester une valeur d’erreur et renvoyer une chaîne de caractères telle qu’un message à la place de la valeur d’erreur.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/error-type-function',
             },
         ],
         functionParameter: {
-            errorVal: { name: 'error_val', detail: 'Obligatoire. Il s’agit de la valeur d’erreur dont vous voulez trouver le numéro. Bien que l’argument valeur puisse être une valeur d’erreur proprement dite, il est généralement donné sous forme de référence à une cellule contenant une formule que vous souhaitez tester.' },
+            errorVal: { name: 'valeur', detail: 'Obligatoire. Il s’agit de la valeur d’erreur dont vous voulez trouver le numéro. Bien que l’argument valeur puisse être une valeur d’erreur proprement dite, il est généralement donné sous forme de référence à une cellule contenant une formule que vous souhaitez tester.' },
         },
     },
     INFO: {
@@ -49,12 +49,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie des informations sur l’environnement d’exploitation en cours.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/info-function',
             },
         ],
         functionParameter: {
-            typeText: { name: 'Type_text', detail: 'Obligatoire. Représente le texte qui spécifie le type d’informations à renvoyer.' },
+            typeText: { name: 'type', detail: 'Obligatoire. Représente le texte qui spécifie le type d’informations à renvoyer.' },
         },
     },
     ISBETWEEN: {
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Vérifie si le nombre fourni est compris entre deux autres nombres (inclus ou exclus).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/10538337?hl=fr',
             },
         ],
@@ -79,12 +79,12 @@ const locale: typeof enUS = {
         abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISDATE: {
@@ -92,12 +92,12 @@ const locale: typeof enUS = {
         abstract: 'La fonction ISDATE indique si une valeur est une date.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/9061381?hl=fr',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Valeur à vérifier en tant que date.' },
+            value: { name: 'valeur', detail: 'Valeur à vérifier en tant que date.' },
         },
     },
     ISEMAIL: {
@@ -105,38 +105,38 @@ const locale: typeof enUS = {
         abstract: 'Pour vérifier si une valeur est une adresse e-mail valide, utilisez la fonction ISEMAIL. Cette vérification permet de déterminer si la valeur suit un format d\'adresse e-mail couramment accepté, mais ne vérifie pas son existence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/3256503?hl=fr',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'ISEMAIL("johndoe@yourname.com")' },
+            value: { name: 'valeur', detail: 'La valeur à vérifier en tant qu’adresse e-mail.' },
         },
     },
     ISERR: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est une valeur d’erreur quelconque, sauf #N/A.',
+        abstract: 'Renvoie VRAI si la valeur est une valeur d’erreur quelconque, sauf #N/A.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISERROR: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est une valeur d’erreur quelconque.',
+        abstract: 'Renvoie VRAI si la valeur est une valeur d’erreur quelconque.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISEVEN: {
@@ -144,12 +144,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie la valeur VRAI si le nombre est pair et FAUX s’il est impair.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/iseven-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Représente la valeur à tester. Si nombre n’est pas un nombre entier, il est tronqué à sa partie entière.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Représente la valeur à tester. Si nombre n’est pas un nombre entier, il est tronqué à sa partie entière.' },
         },
     },
     ISFORMULA: {
@@ -157,64 +157,64 @@ const locale: typeof enUS = {
         abstract: 'Vérifie s’il existe une référence à une cellule qui contient une formule et renvoie VRAI ou FAUX.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/isformula-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obligatoire. Référence est une référence à la cellule que vous souhaitez tester. Référence peut être une référence de cellule, une formule ou un nom qui fait référence à une cellule.' },
+            reference: { name: 'référence', detail: 'Obligatoire. Référence est une référence à la cellule que vous souhaitez tester. Référence peut être une référence de cellule, une formule ou un nom qui fait référence à une cellule.' },
         },
     },
     ISLOGICAL: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est une valeur logique.',
+        abstract: 'Renvoie VRAI si la valeur est une valeur logique.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISNA: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est la valeur d’erreur #N/A.',
+        abstract: 'Renvoie VRAI si la valeur est la valeur d’erreur #N/A.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISNONTEXT: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur n’est pas du texte.',
+        abstract: 'Renvoie VRAI si la valeur n’est pas du texte.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISNUMBER: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est un nombre.',
+        abstract: 'Renvoie VRAI si la valeur est un nombre.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISODD: {
@@ -222,12 +222,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie la valeur VRAI si nombre est impair et FAUX si nombre est pair.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/isodd-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Représente la valeur à tester. Si nombre n’est pas un nombre entier, il est tronqué à sa partie entière.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Représente la valeur à tester. Si nombre n’est pas un nombre entier, il est tronqué à sa partie entière.' },
         },
     },
     ISOMITTED: {
@@ -235,38 +235,38 @@ const locale: typeof enUS = {
         abstract: 'Vérifie si la valeur d’un lambda est manquante et retourne TRUE ou FALSE.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/isomitted-function',
             },
         ],
         functionParameter: {
-            argument: { name: 'Argument', detail: 'Valeur que vous souhaitez tester, telle qu’un paramètre LAMBDA.' },
+            argument: { name: 'argument', detail: 'Valeur que vous souhaitez tester, telle qu’un paramètre LAMBDA.' },
         },
     },
     ISREF: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est une référence.',
+        abstract: 'Renvoie VRAI si la valeur est une référence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISTEXT: {
-        description: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
-        abstract: 'Chacune de ces fonctions, regroupées sous l’appellation de fonctions EST , vérifie la valeur spécifiée et renvoie VRAI ou FAUX, selon le cas. Par exemple, la fonction ESTVIDE renvoie la valeur logique VRAI si l’argument valeur est une référence à une cellule vide et la valeur logique FAUX dans les autres cas.',
+        description: 'Renvoie VRAI si la valeur est du texte.',
+        abstract: 'Renvoie VRAI si la valeur est du texte.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/is-functions',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Valeur à tester. L’argument valeur peut être une valeur vide (cellule vide), d’erreur, une valeur logique, de texte, de nombre ou une valeur de référence ou un nom s’y référant.' },
         },
     },
     ISURL: {
@@ -274,12 +274,12 @@ const locale: typeof enUS = {
         abstract: 'Vérifie si une valeur est une URL valide.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/3256501?hl=fr',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'ISURL("www.google.com")' },
+            value: { name: 'valeur', detail: 'La valeur à vérifier en tant qu’URL.' },
         },
     },
     N: {
@@ -287,12 +287,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie une valeur convertie en nombre.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/n-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obligatoire. Représente la valeur à convertir. N convertit les valeurs en suivant les règles décrites dans le tableau suivant.' },
+            value: { name: 'valeur', detail: 'Obligatoire. Représente la valeur à convertir. N convertit les valeurs en suivant les règles décrites dans le tableau suivant.' },
         },
     },
     NA: {
@@ -300,7 +300,7 @@ const locale: typeof enUS = {
         abstract: 'Retourne la valeur d’erreur #N/A. #N/A est la valeur d’erreur qui signifie « aucune valeur n’est disponible ». Utilisez NA pour marquer des cellules vides. En entrant #N/A dans les cellules où vous manquez des informations, vous pouvez éviter le problème d’inclure involontairement des cellules vides dans vos calculs. (Lorsqu’une formule fait référence à une cellule contenant #N/A, la formule renvoie la valeur d’erreur #N/A.)',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/na-function',
             },
         ],
@@ -312,12 +312,12 @@ const locale: typeof enUS = {
         abstract: 'La fonction SHEET retourne le numéro de feuille de la feuille spécifiée ou une autre référence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/sheet-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argument facultatif. Utilisez cette option pour spécifier le nom d’une feuille ou d’une référence pour laquelle vous souhaitez obtenir le numéro de feuille. Sinon, la fonction retourne le numéro de la feuille contenant la fonction SHEET.' },
+            value: { name: 'valeur', detail: 'Argument facultatif. Utilisez cette option pour spécifier le nom d’une feuille ou d’une référence pour laquelle vous souhaitez obtenir le numéro de feuille. Sinon, la fonction retourne le numéro de la feuille contenant la fonction SHEET.' },
         },
     },
     SHEETS: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
         abstract: 'Renvoie le nombre de feuilles dans une référence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/sheets-function',
             },
         ],
@@ -337,12 +337,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie un nombre indiquant le type de données d’une valeur.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/type-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Peut être n’importe quelle valeur, par exemple un nombre, du texte ou une valeur logique.' },
+            value: { name: 'valeur', detail: 'Peut être n’importe quelle valeur, par exemple un nombre, du texte ou une valeur logique.' },
         },
     },
 };

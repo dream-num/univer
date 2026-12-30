@@ -405,8 +405,8 @@ const locale: typeof enUS = {
         },
     },
     IMARGUMENT: {
-        description: 'Devuelve el argumento (theta), un ángulo expresado en radianes, de tal forma que:',
-        abstract: 'Devuelve el argumento (theta), un ángulo expresado en radianes, de tal forma que:',
+        description: 'Devuelve el argumento (theta), un ángulo expresado en radianes.',
+        abstract: 'Devuelve el argumento (theta), un ángulo expresado en radianes.',
         links: [
             {
                 title: 'Instrucciones',

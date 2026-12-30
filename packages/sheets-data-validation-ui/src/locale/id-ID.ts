@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'Tipe yang sah',
+            legal: 'Tipe yang valid',
         },
         validFail: {
             formulaError: 'Rentang referensi berisi data yang tidak terlihat, harap sesuaikan rentangnya',
@@ -61,7 +61,7 @@ const locale: typeof enUS = {
             rejectInput: 'Tolak input',
             messageInfo: 'Pesan bantuan',
             showInfo: 'Tampilkan teks bantuan untuk sel yang dipilih',
-            rangeError: 'Rentang tidak sah',
+            rangeError: 'Rentang tidak valid',
             allowBlank: 'Izinkan nilai kosong',
         },
         date: {

@@ -62,6 +62,8 @@ const REGION_LABELS = {
     'ru-RU': 'Russia',
     'sk-SK': 'Slovakia',
     'sr-Latn-RS': 'Serbia (Latin script)',
+    'th-TH': 'Thailand',
+    'tr-TR': 'Türkiye',
     'vi-VN': 'Vietnam',
     'zh-CN': 'China',
     'zh-HK': 'Hong Kong',

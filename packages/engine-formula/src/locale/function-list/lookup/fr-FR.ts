@@ -18,11 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ADDRESS: {
-        description: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2,3) retourne $C$2 . Autre exemple, ADDRESS(77 300) renvoie $KN 77 $ . D’autres fonctions, telles que les fonctions LIGNE et COLONNE , permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE .',
-        abstract: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2,3) retourne $C$2 . Autre exemple, ADDRESS(77 300) renvoie $KN 77 $ . D’autres fonctions, telles que les fonctions LIGNE et COLONNE , permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE .',
+        description: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2;3) retourne $C$2. Autre exemple, ADDRESS(77;300) renvoie $KN$77. D’autres fonctions, telles que les fonctions LIGNE et COLONNE, permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE.',
+        abstract: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2;3) retourne $C$2. Autre exemple, ADDRESS(77;300) renvoie $KN$77. D’autres fonctions, telles que les fonctions LIGNE et COLONNE, permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/address-function',
             },
         ],
@@ -39,12 +39,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie le nombre de zones dans une référence. Une zone se compose d’une plage de cellules adjacentes ou d’une cellule unique.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/areas-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obligatoire. Représente une référence à une cellule ou à une plage de cellules, et peut se référer à plusieurs zones. Si vous souhaitez spécifier un argument unique comprenant plusieurs références, vous devez inclure une paire de parenthèses supplémentaire, pour éviter que Microsoft Excel n’interprète le point-virgule comme un séparateur de champ. Voir l’exemple suivant.' },
+            reference: { name: 'référence', detail: 'Obligatoire. Représente une référence à une cellule ou à une plage de cellules, et peut se référer à plusieurs zones. Si vous souhaitez spécifier un argument unique comprenant plusieurs références, vous devez inclure une paire de parenthèses supplémentaire, pour éviter que Microsoft Excel n’interprète le point-virgule comme un séparateur de champ. Voir l’exemple suivant.' },
         },
     },
     CHOOSE: {
@@ -52,14 +52,14 @@ const locale: typeof enUS = {
         abstract: 'Utilise l’argument no_index pour renvoyer l’une des valeurs de la liste des arguments valeur. Utilisez la fonction CHOISIR pour sélectionner l’une des 254 valeurs possibles à partir du rang donné par l’argument no_index. Ainsi, si les arguments valeur1 à valeur7 représentent les jours de la semaine, la fonction CHOISIR renvoie l’un de ces jours lorsque la valeur de l’argument no_index est un nombre compris entre 1 et 7.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/choose-function',
             },
         ],
         functionParameter: {
-            indexNum: { name: 'index_num', detail: 'Obligatoire. Désigne l’argument valeur qui doit être sélectionné. L’argument no_index doit être un nombre compris entre 1 et 254, ou une formule, ou une référence à une cellule contenant un nombre compris entre 1 et 254. Si la valeur de l’argument no_index est égale à 1, la fonction CHOISIR renvoie l’argument valeur1, si elle est égale à 2, elle renvoie l’argument valeur2, et ainsi de suite. Si index_num est inférieur à 1 ou supérieur au nombre de la dernière valeur de la liste, CHOOSE renvoie la #VALUE ! #VALEUR!. Si la valeur de l’argument no_index est une fraction, il est ramené par troncature au nombre entier immédiatement inférieur avant d’être pris en compte.' },
-            value1: { name: 'value1', detail: 'La valeur 1 est obligatoire, les valeurs suivantes sont facultatives. Il s’agit des 1 à 254 arguments valeur parmi lesquels la fonction CHOISIR sélectionne une valeur ou une action à exécuter en fonction de l’argument no_index spécifié. Ces arguments peuvent être des nombres, des références de cellule, des noms définis, des formules, des fonctions ou du texte.' },
-            value2: { name: 'value2', detail: 'La valeur 1 est obligatoire, les valeurs suivantes sont facultatives. Il s’agit des 1 à 254 arguments valeur parmi lesquels la fonction CHOISIR sélectionne une valeur ou une action à exécuter en fonction de l’argument no_index spécifié. Ces arguments peuvent être des nombres, des références de cellule, des noms définis, des formules, des fonctions ou du texte.' },
+            indexNum: { name: 'no_index', detail: 'Obligatoire. Désigne l’argument valeur qui doit être sélectionné. L’argument no_index doit être un nombre compris entre 1 et 254, ou une formule, ou une référence à une cellule contenant un nombre compris entre 1 et 254. Si la valeur de l’argument no_index est égale à 1, la fonction CHOISIR renvoie l’argument valeur1, si elle est égale à 2, elle renvoie l’argument valeur2, et ainsi de suite. Si index_num est inférieur à 1 ou supérieur au nombre de la dernière valeur de la liste, CHOOSE renvoie la #VALUE ! #VALEUR!. Si la valeur de l’argument no_index est une fraction, il est ramené par troncature au nombre entier immédiatement inférieur avant d’être pris en compte.' },
+            value1: { name: 'valeur1', detail: 'La valeur 1 est obligatoire, les valeurs suivantes sont facultatives. Il s’agit des 1 à 254 arguments valeur parmi lesquels la fonction CHOISIR sélectionne une valeur ou une action à exécuter en fonction de l’argument no_index spécifié. Ces arguments peuvent être des nombres, des références de cellule, des noms définis, des formules, des fonctions ou du texte.' },
+            value2: { name: 'valeur2', detail: 'La valeur 1 est obligatoire, les valeurs suivantes sont facultatives. Il s’agit des 1 à 254 arguments valeur parmi lesquels la fonction CHOISIR sélectionne une valeur ou une action à exécuter en fonction de l’argument no_index spécifié. Ces arguments peuvent être des nombres, des références de cellule, des noms définis, des formules, des fonctions ou du texte.' },
         },
     },
     CHOOSECOLS: {
@@ -67,12 +67,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie les colonnes spécifiées à partir d’une matrice.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/choosecols-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau contenant les colonnes à retourner dans le nouveau tableau. Obligatoire.' },
+            array: { name: 'tableau', detail: 'Tableau contenant les colonnes à retourner dans le nouveau tableau. Obligatoire.' },
             colNum1: { name: 'col_num1', detail: 'Première colonne à retourner. Obligatoire.' },
             colNum2: { name: 'col_num2', detail: 'Colonnes supplémentaires à retourner. Facultatif.' },
         },
@@ -82,13 +82,13 @@ const locale: typeof enUS = {
         abstract: 'Renvoie les lignes spécifiées à partir d’une matrice.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/chooserows-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau contenant les colonnes à retourner dans le nouveau tableau. Obligatoire.' },
-            rowNum1: { name: 'row_num1', detail: 'Numéro de la première ligne à retourner. Obligatoire.' },
+            array: { name: 'tableau', detail: 'Tableau contenant les colonnes à retourner dans le nouveau tableau. Obligatoire.' },
+            rowNum1: { name: 'ligne_num1', detail: 'Numéro de la première ligne à retourner. Obligatoire.' },
             rowNum2: { name: 'row_num2', detail: 'Numéros de ligne supplémentaires à retourner. Facultatif.' },
         },
     },
@@ -97,12 +97,12 @@ const locale: typeof enUS = {
         abstract: 'La fonction COLUMN retourne le numéro de colonne de la référence de cellule donnée. Par exemple, la formule =COLUMN(D10) retourne 4, car la colonne D est la quatrième colonne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/column-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Optionnel. Cellule ou plage de cellules pour lesquelles vous souhaitez retourner le numéro de colonne. Si l’argument référence est omis ou correspond à une plage de cellules et que la fonction COLONNE est entrée en tant que formule de tableau horizontal, la fonction COLONNE renvoie les numéros de colonne de la référence sous forme de tableau horizontal. Remarque Si vous disposez d’une version actuelle de Microsoft 365 , vous pouvez simplement entrer la formule dans la cellule supérieure gauche de la plage de sortie, puis appuyer sur Entrée pour confirmer la formule en tant que formule de tableau dynamique. Sinon, vous devez entrer la formule comme une formule de tableau héritée : sélectionnez la plage de sortie, entrez la formule dans la cellule en haut à gauche de la plage de sortie, puis appuyez sur Ctrl+Maj+Entrée pour confirmer la formule. Excel ajoute automatiquement des accolades au début et à la fin de la formule. Pour plus d’informations sur les formules de tableau, voir Instructions et exemples de formules de tableau . Si l’argument référence est une plage de cellules et que la fonction COLONNE n’est pas entrée en tant que formule de tableau horizontal, la fonction COLONNE renvoie le numéro de la dernière colonne de gauche. Si l’argument référence est omis, l’argument par défaut est la référence de la cellule dans laquelle est placée la fonction COLONNE. L’argument référence ne peut pas faire référence à plusieurs zones.' },
+            reference: { name: 'référence', detail: 'Optionnel. Cellule ou plage de cellules pour lesquelles vous souhaitez retourner le numéro de colonne. Si l’argument référence est omis ou correspond à une plage de cellules et que la fonction COLONNE est entrée en tant que formule de tableau horizontal, la fonction COLONNE renvoie les numéros de colonne de la référence sous forme de tableau horizontal. Remarque Si vous disposez d’une version actuelle de Microsoft 365 , vous pouvez simplement entrer la formule dans la cellule supérieure gauche de la plage de sortie, puis appuyer sur Entrée pour confirmer la formule en tant que formule de tableau dynamique. Sinon, vous devez entrer la formule comme une formule de tableau héritée : sélectionnez la plage de sortie, entrez la formule dans la cellule en haut à gauche de la plage de sortie, puis appuyez sur Ctrl+Maj+Entrée pour confirmer la formule. Excel ajoute automatiquement des accolades au début et à la fin de la formule. Pour plus d’informations sur les formules de tableau, voir Instructions et exemples de formules de tableau . Si l’argument référence est une plage de cellules et que la fonction COLONNE n’est pas entrée en tant que formule de tableau horizontal, la fonction COLONNE renvoie le numéro de la dernière colonne de gauche. Si l’argument référence est omis, l’argument par défaut est la référence de la cellule dans laquelle est placée la fonction COLONNE. L’argument référence ne peut pas faire référence à plusieurs zones.' },
         },
     },
     COLUMNS: {
@@ -110,12 +110,12 @@ const locale: typeof enUS = {
         abstract: 'Retourne le nombre de colonnes dans un tableau ou une référence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/columns-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obligatoire. Une formule de tableau ou de tableau, ou une référence à une plage de cellules pour laquelle vous souhaitez le nombre de colonnes.' },
+            array: { name: 'tableau', detail: 'Obligatoire. Une formule de tableau ou de tableau, ou une référence à une plage de cellules pour laquelle vous souhaitez le nombre de colonnes.' },
         },
     },
     DROP: {
@@ -123,14 +123,14 @@ const locale: typeof enUS = {
         abstract: 'Exclut un nombre spécifié de lignes ou de colonnes du début ou de la fin d’un tableau. Cette fonction peut vous être utile pour supprimer les en-têtes et pieds de page d’un rapport Excel afin de retourner uniquement les données.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/drop-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau à partir duquel supprimer des lignes ou des colonnes.' },
-            rows: { name: 'rows', detail: 'Nombre de lignes à supprimer. Une valeur négative est exclue de la fin du tableau.' },
-            columns: { name: 'columns', detail: 'Nombre de colonnes à exclure. Une valeur négative est exclue de la fin du tableau.' },
+            array: { name: 'tableau', detail: 'Tableau à partir duquel supprimer des lignes ou des colonnes.' },
+            rows: { name: 'lignes', detail: 'Nombre de lignes à supprimer. Une valeur négative est exclue de la fin du tableau.' },
+            columns: { name: 'colonnes', detail: 'Nombre de colonnes à exclure. Une valeur négative est exclue de la fin du tableau.' },
         },
     },
     EXPAND: {
@@ -138,15 +138,15 @@ const locale: typeof enUS = {
         abstract: 'Permet d’étendre ou de remplir un tableau aux dimensions spécifiées des lignes et des colonnes.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/expand-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau à développer.' },
-            rows: { name: 'rows', detail: 'Nombre de lignes dans le tableau développé. S’il est manquant, les lignes ne sont pas développées.' },
-            columns: { name: 'columns', detail: 'Nombre de colonnes dans le tableau développé. S’il est manquant, les colonnes ne sont pas développées.' },
-            padWith: { name: 'pad_with', detail: 'Valeur avec laquelle effectuer le remplissage. La valeur par défaut est #N/A.' },
+            array: { name: 'tableau', detail: 'Tableau à développer.' },
+            rows: { name: 'lignes', detail: 'Nombre de lignes dans le tableau développé. S’il est manquant, les lignes ne sont pas développées.' },
+            columns: { name: 'colonnes', detail: 'Nombre de colonnes dans le tableau développé. S’il est manquant, les colonnes ne sont pas développées.' },
+            padWith: { name: 'remplir_avec', detail: 'Valeur avec laquelle effectuer le remplissage. La valeur par défaut est #N/A.' },
         },
     },
     FILTER: {
@@ -154,14 +154,14 @@ const locale: typeof enUS = {
         abstract: 'Dans l’exemple suivant, nous avons utilisé la formule =FILTRE(A5:D20;C5:C20=H2;"") pour renvoyer tous les enregistrements pour Pomme, tel que sélectionné dans la cellule H2 et s’il n’y a pas de pommes, renvoyer une chaîne vide (« »).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/filter-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'La fonction FILTRE renvoie une matrice qui débordera si c’est le résultat final d’une formule. Cela signifie qu’Excel crée dynamiquement la plage de tableau de dimension appropriée lorsque vous appuyez sur entrée . Si vos données de prise en charge se trouvent dans un tableau Excel , la matrice est automatiquement redimensionnée quand vous ajoutez ou supprimez des données dans votre plage de tableau si vous utilisez les références structurées . Pour plus d’informations, consultez cet article sur comportement de matrice renversé .' },
-            include: { name: 'include', detail: 'Si votre ensemble de données comporte le potentiel de renvoyer une valeur vide, utilisez le 3ème argument ( [if_empty] ). Sinon, une erreur #CALC ! se produit, car Excel ne prend actuellement pas en charge les tableaux vides.' },
-            ifEmpty: { name: 'if_empty', detail: 'Si une valeur de l’argument include est une erreur (#N/A, #VALUE, etc.) ou ne peut pas être convertie en booléen, la fonction FILTER renvoie une erreur.' },
+            array: { name: 'tableau', detail: 'La fonction FILTRE renvoie une matrice qui débordera si c’est le résultat final d’une formule. Cela signifie qu’Excel crée dynamiquement la plage de tableau de dimension appropriée lorsque vous appuyez sur entrée . Si vos données de prise en charge se trouvent dans un tableau Excel , la matrice est automatiquement redimensionnée quand vous ajoutez ou supprimez des données dans votre plage de tableau si vous utilisez les références structurées . Pour plus d’informations, consultez cet article sur comportement de matrice renversé .' },
+            include: { name: 'inclure', detail: 'Si votre ensemble de données comporte le potentiel de renvoyer une valeur vide, utilisez le 3ème argument ( [if_empty] ). Sinon, une erreur #CALC ! se produit, car Excel ne prend actuellement pas en charge les tableaux vides.' },
+            ifEmpty: { name: 'si_vide', detail: 'Si une valeur de l’argument include est une erreur (#N/A, #VALUE, etc.) ou ne peut pas être convertie en booléen, la fonction FILTER renvoie une erreur.' },
         },
     },
     FORMULATEXT: {
@@ -169,20 +169,20 @@ const locale: typeof enUS = {
         abstract: 'Renvoie une formule sous forme de chaîne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/formulatext-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obligatoire. Référence à une cellule ou à une plage de cellules.' },
+            reference: { name: 'référence', detail: 'Obligatoire. Référence à une cellule ou à une plage de cellules.' },
         },
     },
     GETPIVOTDATA: {
-        description: 'La capture d’écran ci-dessous montre la disposition de tableau croisé dynamique utilisée dans les sections suivantes. Dans cet exemple, =LIREDONNEESTABCROISDYNAMIQUE("Ventes";A3) retourne le montant total des ventes :',
-        abstract: 'La capture d’écran ci-dessous montre la disposition de tableau croisé dynamique utilisée dans les sections suivantes. Dans cet exemple, =LIREDONNEESTABCROISDYNAMIQUE("Ventes";A3) retourne le montant total des ventes :',
+        description: 'Renvoie des données stockées dans un rapport de tableau croisé dynamique.',
+        abstract: 'Renvoie des données stockées dans un rapport de tableau croisé dynamique.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/getpivotdata-function',
             },
         ],
@@ -198,15 +198,15 @@ const locale: typeof enUS = {
         abstract: 'Recherche une valeur dans la ligne supérieure d’une table ou d’un tableau de valeurs, puis renvoie une valeur dans la même colonne à partir d’une ligne que vous spécifiez dans la table ou le tableau. Utilisez la fonction RECHERCHEH lorsque les valeurs de comparaison sont situées dans une ligne en haut de la table de données, et que vous souhaitez effectuer la recherche n lignes plus bas. Utilisez la fonction RECHERCHEV lorsque les valeurs de comparaison se trouvent dans une colonne située à gauche des données recherchées.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/hlookup-function',
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Obligatoire. Représente la valeur à rechercher dans la première ligne de la table. Il peut s’agir d’une valeur, d’une référence ou d’une chaîne de texte.' },
-            tableArray: { name: 'table_array', detail: 'Obligatoire. Représente la table de données dans laquelle est exécutée la recherche de la valeur. Utilisez une référence à une plage ou un nom de plage. Les valeurs de la première ligne de table_matrice peuvent être du texte, des chiffres ou des valeurs logiques. Si range_lookup a la valeur TRUE, les valeurs de la première ligne de table_array doivent être placées dans l’ordre croissant : ...-2, -1, 0, 1, 2,... , A-Z, FALSE, TRUE ; dans le cas contraire, RECHERCHEH risque de ne pas donner la valeur correcte. Si range_lookup a la valeur FALSE, table_array n’a pas besoin d’être trié. La fonction ne fait pas de distinction entre les majuscules et les minuscules. Trier les valeurs dans l’ordre croissant, de gauche à droite. Pour plus d’informations, voir Trier les données d’une plage ou d’un tableau .' },
-            rowIndexNum: { name: 'row_index_num', detail: 'Obligatoire. Numéro de ligne dans table_array à partir duquel la valeur correspondante sera retournée. Une row_index_num de 1 retourne la première valeur de ligne dans table_array, une row_index_num de 2 renvoie la valeur de la deuxième ligne dans table_array, etc. Si row_index_num est inférieur à 1, rechercheH renvoie le #VALUE ! valeur d’erreur ; si row_index_num est supérieur au nombre de lignes sur table_array, RECHERCHEH renvoie le #REF ! #VALEUR!.' },
-            rangeLookup: { name: 'range_lookup', detail: 'Optionnel. Représente une valeur logique qui spécifie si vous voulez que RECHERCHEH trouve une correspondance exacte ou approximative. Si cet argument est VRAI ou omis, une donnée proche est renvoyée. En d’autres termes, si aucune valeur exacte n’est trouvée, la valeur immédiatement inférieure à valeur_cherchée est renvoyée. Si cet argument est FAUX, RECHERCHEH recherche une correspondance exacte. S’il n’en trouve pas, la valeur d’erreur #N/A est renvoyée.' },
+            lookupValue: { name: 'valeur_cherchée', detail: 'Obligatoire. Représente la valeur à rechercher dans la première ligne de la table. Il peut s’agir d’une valeur, d’une référence ou d’une chaîne de texte.' },
+            tableArray: { name: 'tableau', detail: 'Obligatoire. Représente la table de données dans laquelle est exécutée la recherche de la valeur. Utilisez une référence à une plage ou un nom de plage. Les valeurs de la première ligne de table_matrice peuvent être du texte, des chiffres ou des valeurs logiques. Si range_lookup a la valeur TRUE, les valeurs de la première ligne de table_array doivent être placées dans l’ordre croissant : ...-2, -1, 0, 1, 2,... , A-Z, FALSE, TRUE ; dans le cas contraire, RECHERCHEH risque de ne pas donner la valeur correcte. Si range_lookup a la valeur FALSE, table_array n’a pas besoin d’être trié. La fonction ne fait pas de distinction entre les majuscules et les minuscules. Trier les valeurs dans l’ordre croissant, de gauche à droite. Pour plus d’informations, voir Trier les données d’une plage ou d’un tableau .' },
+            rowIndexNum: { name: 'no_index_lig', detail: 'Obligatoire. Numéro de ligne dans table_array à partir duquel la valeur correspondante sera retournée. Une row_index_num de 1 retourne la première valeur de ligne dans table_array, une row_index_num de 2 renvoie la valeur de la deuxième ligne dans table_array, etc. Si row_index_num est inférieur à 1, rechercheH renvoie le #VALUE ! valeur d’erreur ; si row_index_num est supérieur au nombre de lignes sur table_array, RECHERCHEH renvoie le #REF ! #VALEUR!.' },
+            rangeLookup: { name: 'valeur_proche', detail: 'Optionnel. Représente une valeur logique qui spécifie si vous voulez que RECHERCHEH trouve une correspondance exacte ou approximative. Si cet argument est VRAI ou omis, une donnée proche est renvoyée. En d’autres termes, si aucune valeur exacte n’est trouvée, la valeur immédiatement inférieure à valeur_cherchée est renvoyée. Si cet argument est FAUX, RECHERCHEH recherche une correspondance exacte. S’il n’en trouve pas, la valeur d’erreur #N/A est renvoyée.' },
         },
     },
     HSTACK: {
@@ -214,13 +214,13 @@ const locale: typeof enUS = {
         abstract: 'Ajoute des tableaux horizontalement et dans l’ordre pour renvoyer un tableau plus grand.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/hstack-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Nombre maximal de lignes de chacun des arguments du tableau.' },
-            array2: { name: 'array', detail: 'Nombre combiné de toutes les colonnes de chacun des arguments du tableau.' },
+            array1: { name: 'tableau', detail: 'Nombre maximal de lignes de chacun des arguments du tableau.' },
+            array2: { name: 'tableau', detail: 'Nombre combiné de toutes les colonnes de chacun des arguments du tableau.' },
         },
     },
     HYPERLINK: {
@@ -228,7 +228,7 @@ const locale: typeof enUS = {
         abstract: 'Crée un lien hypertexte dans une cellule.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/3093313?hl=fr',
             },
         ],
@@ -242,16 +242,16 @@ const locale: typeof enUS = {
         abstract: 'La fonction IMAGE insère des images dans des cellules à partir d’un emplacement source, ainsi qu’un texte de remplacement. Vous pouvez ensuite déplacer et redimensionner des cellules, trier et filtrer, et utiliser des images dans un tableau Excel. Utilisez cette fonction pour améliorer visuellement des listes de données telles que les inventaires, les jeux, les employés et les concepts mathématiques.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/image-function',
             },
         ],
         functionParameter: {
             source: { name: 'source', detail: 'Chemin URL du fichier image utilisant le protocole « https ».' },
-            altText: { name: 'alt_text', detail: 'Texte de remplacement décrivant l’image à des fins d’accessibilité.' },
-            sizing: { name: 'sizing', detail: 'Indique les dimensions de l’image.' },
-            height: { name: 'height', detail: 'Hauteur personnalisée de l’image en pixels.' },
-            width: { name: 'width', detail: 'Largeur personnalisée de l’image en pixels.' },
+            altText: { name: 'texte_alt', detail: 'Texte de remplacement décrivant l’image à des fins d’accessibilité.' },
+            sizing: { name: 'dimensionnement', detail: 'Indique les dimensions de l’image.' },
+            height: { name: 'hauteur', detail: 'Hauteur personnalisée de l’image en pixels.' },
+            width: { name: 'largeur', detail: 'Largeur personnalisée de l’image en pixels.' },
         },
     },
     INDEX: {
@@ -259,15 +259,15 @@ const locale: typeof enUS = {
         abstract: 'Renvoie la valeur d’un élément d’un tableau ou d’une matrice, sélectionné à partir des index de numéros de ligne et de colonne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/index-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Référence à une ou plusieurs plages de cellules.' },
-            rowNum: { name: 'row_num', detail: 'Numéro de la ligne de reference à partir de laquelle renvoyer une référence.' },
-            columnNum: { name: 'column_num', detail: 'Numéro de la colonne de reference à partir de laquelle renvoyer une référence.' },
-            areaNum: { name: 'area_num', detail: 'Sélectionne dans reference une plage dont l’intersection de row_num et column_num doit être renvoyée.' },
+            reference: { name: 'référence', detail: 'Référence à une ou plusieurs plages de cellules.' },
+            rowNum: { name: 'no_lig', detail: 'Numéro de la ligne de reference à partir de laquelle renvoyer une référence.' },
+            columnNum: { name: 'no_col', detail: 'Numéro de la colonne de reference à partir de laquelle renvoyer une référence.' },
+            areaNum: { name: 'no_zone', detail: 'Sélectionne dans reference une plage dont l’intersection de row_num et column_num doit être renvoyée.' },
         },
     },
     INDIRECT: {
@@ -275,12 +275,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie la référence spécifiée par une chaîne de caractères. Les références sont immédiatement évaluées afin d’afficher leur contenu. Utilisez la fonction INDIRECT lorsque vous voulez modifier la référence à une cellule à l’intérieur d’une formule sans modifier la formule à proprement parler.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/indirect-function',
             },
         ],
         functionParameter: {
-            refText: { name: 'ref_text', detail: 'Obligatoire. Référence à une cellule qui contient une référence de style A1, une référence de style R1C1, un nom défini comme référence ou une référence à une cellule sous forme de chaîne de texte. Si ref_text n’est pas une référence de cellule valide, INDIRECT retourne la #REF ! #VALEUR!. Si ref_text fait référence à un autre classeur (une référence externe), l’autre classeur doit être ouvert. Si le classeur source n’est pas ouvert, INDIRECT retourne le #REF ! #VALEUR!. Remarque Les références externes ne sont pas prises en charge dans Excel Web App. Si ref_text fait référence à une plage de cellules en dehors de la limite de lignes de 1 048 576 ou de la limite de colonne de 16 384 (XFD), INDIRECT renvoie une #REF ! erreur.' },
+            refText: { name: 'réf_texte', detail: 'Obligatoire. Référence à une cellule qui contient une référence de style A1, une référence de style R1C1, un nom défini comme référence ou une référence à une cellule sous forme de chaîne de texte. Si ref_text n’est pas une référence de cellule valide, INDIRECT retourne la #REF ! #VALEUR!. Si ref_text fait référence à un autre classeur (une référence externe), l’autre classeur doit être ouvert. Si le classeur source n’est pas ouvert, INDIRECT retourne le #REF ! #VALEUR!. Remarque Les références externes ne sont pas prises en charge dans Excel Web App. Si ref_text fait référence à une plage de cellules en dehors de la limite de lignes de 1 048 576 ou de la limite de colonne de 16 384 (XFD), INDIRECT renvoie une #REF ! erreur.' },
             a1: { name: 'a1', detail: 'Optionnel. Représente une valeur logique qui indique le type de référence contenu dans la cellule de l’argument réf_texte. Si l’argument a1 est VRAI ou omis, l’argument réf_texte est interprété comme une référence de type A1. Si l’argument a1 est FAUX, l’argument réf_texte est interprété comme une référence de type L1C1.' },
         },
     },
@@ -289,14 +289,14 @@ const locale: typeof enUS = {
         abstract: 'La forme vectorielle de la fonction RECHERCHE recherche une valeur dans une plage à une ligne ou colonne (appelée vecteur) et renvoie une valeur à partir de la même position dans une seconde plage à une ligne ou colonne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/lookup-function',
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Valeur recherchée par LOOKUP dans le premier vecteur. lookup_value peut être un nombre, du texte, une valeur logique, un nom ou une référence qui désigne une valeur.' },
+            lookupValue: { name: 'valeur_cherchée', detail: 'Valeur recherchée par LOOKUP dans le premier vecteur. lookup_value peut être un nombre, du texte, une valeur logique, un nom ou une référence qui désigne une valeur.' },
             lookupVectorOrArray: { name: 'lookup_vectorOrArray', detail: 'Plage ne contenant qu’une ligne ou qu’une colonne.' },
-            resultVector: { name: 'result_vector', detail: 'Plage ne contenant qu’une ligne ou qu’une colonne. result_vector doit avoir la même taille que lookup_vector.' },
+            resultVector: { name: 'vecteur_résultat', detail: 'Plage ne contenant qu’une ligne ou qu’une colonne. result_vector doit avoir la même taille que lookup_vector.' },
         },
     },
     MATCH: {
@@ -304,14 +304,14 @@ const locale: typeof enUS = {
         abstract: 'La fonction EQUIV recherche un élément spécifié dans une plage de cellules, puis renvoie la position relative de cet élément dans la plage. Par exemple, si la plage A1:A3 contient les valeurs 5, 25 et 38, la formule =EQUIV(25;A1:A3;0) renvoie le chiffre 2 étant donné que 25 est le deuxième élément dans la plage.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/match-function',
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'MATCH recherche la plus grande valeur inférieure ou égale à lookup_value . Les valeurs de l’argument lookup_array doivent être placées dans l’ordre croissant, par exemple : ...-2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE.' },
-            lookupArray: { name: 'lookup_array', detail: 'MATCH recherche la première valeur qui est exactement égale à lookup_value . Les valeurs de l’argument lookup_array peuvent être dans n’importe quel ordre.' },
-            matchType: { name: 'match_type', detail: 'MATCH recherche la plus petite valeur supérieure ou égale à lookup_value . Les valeurs de l’argument lookup_array doivent être placées dans l’ordre décroissant, par exemple : TRUE, FALSE, Z-A, ... 2, 1, 0, -1, -2, ..., etc.' },
+            lookupValue: { name: 'valeur_cherchée', detail: 'MATCH recherche la plus grande valeur inférieure ou égale à lookup_value . Les valeurs de l’argument lookup_array doivent être placées dans l’ordre croissant, par exemple : ...-2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE.' },
+            lookupArray: { name: 'tableau_recherche', detail: 'MATCH recherche la première valeur qui est exactement égale à lookup_value . Les valeurs de l’argument lookup_array peuvent être dans n’importe quel ordre.' },
+            matchType: { name: 'type', detail: 'MATCH recherche la plus petite valeur supérieure ou égale à lookup_value . Les valeurs de l’argument lookup_array doivent être placées dans l’ordre décroissant, par exemple : TRUE, FALSE, Z-A, ... 2, 1, 0, -1, -2, ..., etc.' },
         },
     },
     OFFSET: {
@@ -319,16 +319,16 @@ const locale: typeof enUS = {
         abstract: 'Renvoie une référence à une plage qui correspond à un nombre déterminé de lignes et de colonnes d’une cellule ou plage de cellules. La référence qui est renvoyée peut être une cellule unique ou une plage de cellules. Vous pouvez spécifier le nombre de lignes et de colonnes à renvoyer.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/offset-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obligatoire. Représente la référence par rapport à laquelle le décalage doit être opéré. La référence doit désigner une cellule ou une plage de cellules adjacentes ; sinon, la fonction DECALER renvoie la valeur d’erreur #VALEUR! .' },
-            rows: { name: 'rows', detail: 'Obligatoire. Représente le nombre de lignes vers le haut ou vers le bas dont la cellule supérieure gauche de la référence renvoyée doit être décalée. Si l’argument lignes est égal à 5, la cellule supérieure gauche de la référence est décalée de cinq lignes en dessous de la référence. L’argument lignes peut être positif (c’est-à-dire en dessous de la référence de départ) ou négatif (c’est-à-dire au-dessus de la référence de départ).' },
-            cols: { name: 'columns', detail: 'Obligatoire. Représente le nombre de colonnes vers la droite ou vers la gauche dont la cellule supérieure gauche de la référence renvoyée doit être décalée. Si l’argument colonnes est égal à 5, la cellule supérieure gauche de la référence est décalée de cinq colonnes vers la droite par rapport à la référence. L’argument colonnes peut être positif (c’est-à-dire à droite de la référence de départ) ou négatif (c’est-à-dire à gauche de la référence de départ).' },
-            height: { name: 'height', detail: 'Optionnel. Représente la hauteur, exprimée en nombre de lignes que la référence renvoyée doit avoir. L’argument hauteur doit être un nombre positif.' },
-            width: { name: 'width', detail: 'Optionnel. Représente la largeur, exprimée en nombre de colonnes que la référence renvoyée doit avoir. L’argument largeur doit être un nombre positif.' },
+            reference: { name: 'référence', detail: 'Obligatoire. Représente la référence par rapport à laquelle le décalage doit être opéré. La référence doit désigner une cellule ou une plage de cellules adjacentes ; sinon, la fonction DECALER renvoie la valeur d’erreur #VALEUR! .' },
+            rows: { name: 'lignes', detail: 'Obligatoire. Représente le nombre de lignes vers le haut ou vers le bas dont la cellule supérieure gauche de la référence renvoyée doit être décalée. Si l’argument lignes est égal à 5, la cellule supérieure gauche de la référence est décalée de cinq lignes en dessous de la référence. L’argument lignes peut être positif (c’est-à-dire en dessous de la référence de départ) ou négatif (c’est-à-dire au-dessus de la référence de départ).' },
+            cols: { name: 'colonnes', detail: 'Obligatoire. Représente le nombre de colonnes vers la droite ou vers la gauche dont la cellule supérieure gauche de la référence renvoyée doit être décalée. Si l’argument colonnes est égal à 5, la cellule supérieure gauche de la référence est décalée de cinq colonnes vers la droite par rapport à la référence. L’argument colonnes peut être positif (c’est-à-dire à droite de la référence de départ) ou négatif (c’est-à-dire à gauche de la référence de départ).' },
+            height: { name: 'hauteur', detail: 'Optionnel. Représente la hauteur, exprimée en nombre de lignes que la référence renvoyée doit avoir. L’argument hauteur doit être un nombre positif.' },
+            width: { name: 'largeur', detail: 'Optionnel. Représente la largeur, exprimée en nombre de colonnes que la référence renvoyée doit avoir. L’argument largeur doit être un nombre positif.' },
         },
     },
     ROW: {
@@ -336,12 +336,12 @@ const locale: typeof enUS = {
         abstract: 'Donne le numéro de ligne d’une référence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/row-function',
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Optionnel. Représente la cellule ou la plage de cellules dont vous voulez obtenir le numéro de ligne. Si l’argument référence est omis, la référence par défaut est celle de la cellule dans laquelle la fonction LIGNE apparaît. Si référence est une plage de cellules et si ROW est entré en tant que tableau vertical, ROW renvoie les numéros de ligne de référence sous forme de tableau vertical. L’argument référence ne peut pas faire référence à des zones multiples.' },
+            reference: { name: 'référence', detail: 'Optionnel. Représente la cellule ou la plage de cellules dont vous voulez obtenir le numéro de ligne. Si l’argument référence est omis, la référence par défaut est celle de la cellule dans laquelle la fonction LIGNE apparaît. Si référence est une plage de cellules et si ROW est entré en tant que tableau vertical, ROW renvoie les numéros de ligne de référence sous forme de tableau vertical. L’argument référence ne peut pas faire référence à des zones multiples.' },
         },
     },
     ROWS: {
@@ -349,12 +349,12 @@ const locale: typeof enUS = {
         abstract: 'Renvoie le nombre de lignes d’une matrice ou d’une référence.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/rows-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obligatoire. Tableau, formule matricielle ou référence à une plage de cellules pour laquelle vous souhaitez le nombre de lignes.' },
+            array: { name: 'tableau', detail: 'Obligatoire. Tableau, formule matricielle ou référence à une plage de cellules pour laquelle vous souhaitez le nombre de lignes.' },
         },
     },
     RTD: {
@@ -362,15 +362,15 @@ const locale: typeof enUS = {
         abstract: 'Récupère des données en temps réel d’un programme qui prend en charge l’automatisation COM.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/rtd-function',
             },
         ],
         functionParameter: {
-            progId: { name: 'progId', detail: 'Obligatoire. Nom du ProgID d’un complément Com Automation inscrit qui a été installé sur l’ordinateur local. Placez des guillemets de part et d’autre de ce nom.' },
-            server: { name: 'server', detail: 'Obligatoire. Nom du serveur sur lequel le complément doit être exécuté. Si vous ne disposez pas d’un serveur et si le programme est exécuté localement, laissez l’argument vide. Sinon, tapez des guillemets ("") de part et d’autre du nom du serveur. Si vous utilisez RTD dans Visual Basic pour Applications (VBA), des guillemets doubles ou la propriété VBA NullString sont requis pour le serveur, même si celui-ci est exécuté localement.' },
-            topic1: { name: 'topic1', detail: 'Topic1 est obligatoire, les rubriques suivantes sont facultatives. Paramètres 1 à 253 qui, ensemble, représentent une donnée unique en temps réel.' },
-            topic2: { name: 'topic2', detail: 'Topic1 est obligatoire, les rubriques suivantes sont facultatives. Paramètres 1 à 253 qui, ensemble, représentent une donnée unique en temps réel.' },
+            progId: { name: 'progID', detail: 'Obligatoire. Nom du ProgID d’un complément Com Automation inscrit qui a été installé sur l’ordinateur local. Placez des guillemets de part et d’autre de ce nom.' },
+            server: { name: 'serveur', detail: 'Obligatoire. Nom du serveur sur lequel le complément doit être exécuté. Si vous ne disposez pas d’un serveur et si le programme est exécuté localement, laissez l’argument vide. Sinon, tapez des guillemets ("") de part et d’autre du nom du serveur. Si vous utilisez RTD dans Visual Basic pour Applications (VBA), des guillemets doubles ou la propriété VBA NullString sont requis pour le serveur, même si celui-ci est exécuté localement.' },
+            topic1: { name: 'rubrique1', detail: 'Topic1 est obligatoire, les rubriques suivantes sont facultatives. Paramètres 1 à 253 qui, ensemble, représentent une donnée unique en temps réel.' },
+            topic2: { name: 'rubrique2', detail: 'Topic1 est obligatoire, les rubriques suivantes sont facultatives. Paramètres 1 à 253 qui, ensemble, représentent une donnée unique en temps réel.' },
         },
     },
     SORT: {
@@ -378,15 +378,15 @@ const locale: typeof enUS = {
         abstract: 'Dans cet exemple, nous faisons le tri par région, représentant commercial et produit individuellement avec =TRIER(A2:A17) copié sur les cellules F2, H2 et J2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/sort-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'La plage ou tableau à trier' },
-            sortIndex: { name: 'sort_index', detail: 'Un nombre indiquant la ligne ou colonne à trier' },
-            sortOrder: { name: 'sort_order', detail: 'Un nombre indiquant l’ordre de tri désiré ; 1 pour l’ordre croissant (par défaut) -1 pour l’ordre décroissant' },
-            byCol: { name: 'by_col', detail: 'Une valeur logique indiquant le sens de tri désiré ; FAUX pour effectuer le tri par ligne (par défaut), VRAI pour trier par colonne' },
+            array: { name: 'tableau', detail: 'La plage ou tableau à trier' },
+            sortIndex: { name: 'index_tri', detail: 'Un nombre indiquant la ligne ou colonne à trier' },
+            sortOrder: { name: 'ordre_tri', detail: 'Un nombre indiquant l’ordre de tri désiré ; 1 pour l’ordre croissant (par défaut) -1 pour l’ordre décroissant' },
+            byCol: { name: 'par_col', detail: 'Une valeur logique indiquant le sens de tri désiré ; FAUX pour effectuer le tri par ligne (par défaut), VRAI pour trier par colonne' },
         },
     },
     SORTBY: {
@@ -394,16 +394,16 @@ const locale: typeof enUS = {
         abstract: 'Dans cet exemple, nous trions une liste de noms de personnes selon l’âge, dans l’ordre croissant.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/sortby-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'La matrice ou plage à trier' },
-            byArray1: { name: 'by_array1', detail: 'La matrice ou plage selon laquelle trier' },
-            sortOrder1: { name: 'sort_order1', detail: 'L’ordre à appliquer pour le tri. 1 pour l’ordre croissant, -1 pour l’ordre décroissant. L’ordre par défaut est croissant.' },
-            byArray2: { name: 'by_array2', detail: 'La matrice ou plage selon laquelle trier' },
-            sortOrder2: { name: 'sort_order2', detail: 'L’ordre à appliquer pour le tri. 1 pour l’ordre croissant, -1 pour l’ordre décroissant. L’ordre par défaut est croissant.' },
+            array: { name: 'tableau', detail: 'La matrice ou plage à trier' },
+            byArray1: { name: 'par_tableau1', detail: 'La matrice ou plage selon laquelle trier' },
+            sortOrder1: { name: 'ordre_tri1', detail: 'L’ordre à appliquer pour le tri. 1 pour l’ordre croissant, -1 pour l’ordre décroissant. L’ordre par défaut est croissant.' },
+            byArray2: { name: 'par_tableau2', detail: 'La matrice ou plage selon laquelle trier' },
+            sortOrder2: { name: 'ordre_tri2', detail: 'L’ordre à appliquer pour le tri. 1 pour l’ordre croissant, -1 pour l’ordre décroissant. L’ordre par défaut est croissant.' },
         },
     },
     TAKE: {
@@ -411,14 +411,14 @@ const locale: typeof enUS = {
         abstract: 'Renvoie un nombre donné de lignes ou de colonnes contiguës depuis le début ou la fin d’une matrice.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/take-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau à partir duquel prendre des lignes ou des colonnes.' },
-            rows: { name: 'rows', detail: 'Nombre de lignes à prendre. Une valeur négative prend à partir de la fin du tableau.' },
-            columns: { name: 'columns', detail: 'Nombre de colonnes à prendre. Une valeur négative prend à partir de la fin du tableau.' },
+            array: { name: 'tableau', detail: 'Tableau à partir duquel prendre des lignes ou des colonnes.' },
+            rows: { name: 'lignes', detail: 'Nombre de lignes à prendre. Une valeur négative prend à partir de la fin du tableau.' },
+            columns: { name: 'colonnes', detail: 'Nombre de colonnes à prendre. Une valeur négative prend à partir de la fin du tableau.' },
         },
     },
     TOCOL: {
@@ -426,14 +426,14 @@ const locale: typeof enUS = {
         abstract: 'Renvoie la matrice dans une seule colonne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/tocol-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau ou référence à renvoyer sous forme de colonne.' },
-            ignore: { name: 'ignore', detail: 'Indique s’il faut ignorer certains types de valeurs. Par défaut, aucune valeur n’est ignorée :\n0 Conserver toutes les valeurs (par défaut)\n1 Ignorer les cellules vides\n2 Ignorer les erreurs\n3 Ignorer les cellules vides et les erreurs' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Analyse le tableau par colonne. Par défaut, il est analysé par ligne. L’analyse détermine si les valeurs sont ordonnées par ligne ou par colonne.' },
+            array: { name: 'tableau', detail: 'Tableau ou référence à renvoyer sous forme de colonne.' },
+            ignore: { name: 'ignorer', detail: 'Indique s’il faut ignorer certains types de valeurs. Par défaut, aucune valeur n’est ignorée :\n0 Conserver toutes les valeurs (par défaut)\n1 Ignorer les cellules vides\n2 Ignorer les erreurs\n3 Ignorer les cellules vides et les erreurs' },
+            scanByColumn: { name: 'analyse_par_colonne', detail: 'Analyse le tableau par colonne. Par défaut, il est analysé par ligne. L’analyse détermine si les valeurs sont ordonnées par ligne ou par colonne.' },
         },
     },
     TOROW: {
@@ -441,14 +441,14 @@ const locale: typeof enUS = {
         abstract: 'Renvoie la matrice dans une seule ligne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/torow-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tableau ou référence à renvoyer sous forme de ligne.' },
-            ignore: { name: 'ignore', detail: 'Indique s’il faut ignorer certains types de valeurs. Par défaut, aucune valeur n’est ignorée :\n0 Conserver toutes les valeurs (par défaut)\n1 Ignorer les cellules vides\n2 Ignorer les erreurs\n3 Ignorer les cellules vides et les erreurs' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Analyse le tableau par colonne. Par défaut, il est analysé par ligne. L’analyse détermine si les valeurs sont ordonnées par ligne ou par colonne.' },
+            array: { name: 'tableau', detail: 'Tableau ou référence à renvoyer sous forme de ligne.' },
+            ignore: { name: 'ignorer', detail: 'Indique s’il faut ignorer certains types de valeurs. Par défaut, aucune valeur n’est ignorée :\n0 Conserver toutes les valeurs (par défaut)\n1 Ignorer les cellules vides\n2 Ignorer les erreurs\n3 Ignorer les cellules vides et les erreurs' },
+            scanByColumn: { name: 'analyse_par_colonne', detail: 'Analyse le tableau par colonne. Par défaut, il est analysé par ligne. L’analyse détermine si les valeurs sont ordonnées par ligne ou par colonne.' },
         },
     },
     TRANSPOSE: {
@@ -456,12 +456,12 @@ const locale: typeof enUS = {
         abstract: 'Vous devez parfois basculer ou faire pivoter des cellules. Vous pouvez effectuer ceci par copier-coller ou à l’aide de l’option TRANSPOSE . L’utilisation de celle-ci crée toutefois des données en double. Pour éviter cela, vous pouvez taper une formule plutôt que d’utiliser la fonction TRANSPOSE. Par exemple, dans l’image suivante, la formule =TRANSPOSE(A1:B4) utilise les cellules A1 à B4 et les réorganise horizontalement.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/transpose-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Plage de cellules ou tableau dans une feuille de calcul.' },
+            array: { name: 'tableau', detail: 'Plage de cellules ou tableau dans une feuille de calcul.' },
         },
     },
     UNIQUE: {
@@ -469,14 +469,14 @@ const locale: typeof enUS = {
         abstract: 'Renvoyer des noms uniques à partir d’une liste de noms',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/unique-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Plage ou tableau à partir duquel retourner des lignes ou des colonnes uniques' },
-            byCol: { name: 'by_col', detail: 'L’argument by_col est une valeur logique indiquant comment effectuer une comparaison. TRUE compare les colonnes les unes aux autres et retourne les colonnes uniques FALSE (ou omis) compare les lignes les unes aux autres et retourne les lignes uniques' },
-            exactlyOnce: { name: 'exactly_once', detail: 'L’argument exactly_once est une valeur logique qui retourne des lignes ou des colonnes qui se produisent exactement une fois dans la plage ou le tableau. Il s’agit du concept de base de données unique. TRUE retourne toutes les lignes ou colonnes distinctes qui se produisent exactement une fois à partir de la plage ou du tableau FALSE (ou omis) retourne toutes les lignes ou colonnes distinctes de la plage ou du tableau' },
+            array: { name: 'tableau', detail: 'Plage ou tableau à partir duquel retourner des lignes ou des colonnes uniques' },
+            byCol: { name: 'par_col', detail: 'L’argument by_col est une valeur logique indiquant comment effectuer une comparaison. TRUE compare les colonnes les unes aux autres et retourne les colonnes uniques FALSE (ou omis) compare les lignes les unes aux autres et retourne les lignes uniques' },
+            exactlyOnce: { name: 'exactement_une_fois', detail: 'L’argument exactly_once est une valeur logique qui retourne des lignes ou des colonnes qui se produisent exactement une fois dans la plage ou le tableau. Il s’agit du concept de base de données unique. TRUE retourne toutes les lignes ou colonnes distinctes qui se produisent exactement une fois à partir de la plage ou du tableau FALSE (ou omis) retourne toutes les lignes ou colonnes distinctes de la plage ou du tableau' },
         },
     },
     VLOOKUP: {
@@ -484,25 +484,25 @@ const locale: typeof enUS = {
         abstract: 'Utilisez VLOOKUP lorsque vous devez rechercher des éléments par ligne dans un tableau ou une plage.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/vlookup-function',
             },
         ],
         functionParameter: {
             lookupValue: {
-                name: 'lookup_value',
+                name: 'valeur_cherchée',
                 detail: 'Valeur à rechercher. Elle doit se trouver dans la première colonne de la plage de cellules indiquée dans l’argument table_array.',
             },
             tableArray: {
-                name: 'table_array',
+                name: 'tableau',
                 detail: 'Plage de cellules dans laquelle VLOOKUP recherche lookup_value et la valeur de retour. Vous pouvez utiliser une plage nommée ou un tableau, ainsi que des noms au lieu de références de cellules.',
             },
             colIndexNum: {
-                name: 'col_index_num',
+                name: 'no_index_col',
                 detail: 'Numéro de la colonne contenant la valeur de retour, en commençant par 1 pour la colonne la plus à gauche de table_array.',
             },
             rangeLookup: {
-                name: 'range_lookup',
+                name: 'valeur_proche',
                 detail: 'Valeur logique indiquant si VLOOKUP doit trouver une concordance approximative ou exacte : approximative – 1/TRUE, exacte – 0/FALSE.',
             },
         },
@@ -512,13 +512,13 @@ const locale: typeof enUS = {
         abstract: 'Ajoute des matrices verticalement et dans l’ordre afin de renvoyer une matrice plus grande.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/vstack-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Les tableaux à ajouter.' },
-            array2: { name: 'array', detail: 'Les tableaux à ajouter.' },
+            array1: { name: 'tableau', detail: 'Les tableaux à ajouter.' },
+            array2: { name: 'tableau', detail: 'Les tableaux à ajouter.' },
         },
     },
     WRAPCOLS: {
@@ -526,14 +526,14 @@ const locale: typeof enUS = {
         abstract: 'Répartit la ligne ou colonne de valeurs fournie par colonnes après un nombre d’éléments indiqué.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/wrapcols-function',
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Vecteur ou référence à répartir.' },
-            wrapCount: { name: 'wrap_count', detail: 'Nombre maximal de valeurs pour chaque colonne.' },
-            padWith: { name: 'pad_with', detail: 'Valeur à utiliser pour le remplissage. La valeur par défaut est #N/A.' },
+            vector: { name: 'vecteur', detail: 'Vecteur ou référence à répartir.' },
+            wrapCount: { name: 'nombre_envelopper', detail: 'Nombre maximal de valeurs pour chaque colonne.' },
+            padWith: { name: 'remplir_avec', detail: 'Valeur à utiliser pour le remplissage. La valeur par défaut est #N/A.' },
         },
     },
     WRAPROWS: {
@@ -541,14 +541,14 @@ const locale: typeof enUS = {
         abstract: 'Répartit la ligne ou colonne de valeurs fournie par lignes après un nombre d’éléments indiqué.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/wraprows-function',
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Vecteur ou référence à répartir.' },
-            wrapCount: { name: 'wrap_count', detail: 'Nombre maximal de valeurs pour chaque ligne.' },
-            padWith: { name: 'pad_with', detail: 'Valeur à utiliser pour le remplissage. La valeur par défaut est #N/A.' },
+            vector: { name: 'vecteur', detail: 'Vecteur ou référence à répartir.' },
+            wrapCount: { name: 'nombre_envelopper', detail: 'Nombre maximal de valeurs pour chaque ligne.' },
+            padWith: { name: 'remplir_avec', detail: 'Valeur à utiliser pour le remplissage. La valeur par défaut est #N/A.' },
         },
     },
     XLOOKUP: {
@@ -556,27 +556,27 @@ const locale: typeof enUS = {
         abstract: 'Recherche dans une plage ou une matrice et renvoie l’élément correspondant à la première concordance trouvée.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/xlookup-function',
             },
         ],
         functionParameter: {
             lookupValue: {
-                name: 'lookup_value',
+                name: 'valeur_cherchée',
                 detail: 'Valeur à rechercher. Si elle est omise, XLOOKUP renvoie les cellules vides trouvées dans lookup_array.',
             },
-            lookupArray: { name: 'lookup_array', detail: 'Tableau ou plage dans lequel effectuer la recherche.' },
-            returnArray: { name: 'return_array', detail: 'Tableau ou plage à renvoyer.' },
+            lookupArray: { name: 'tableau_recherche', detail: 'Tableau ou plage dans lequel effectuer la recherche.' },
+            returnArray: { name: 'tableau_renvoyé', detail: 'Tableau ou plage à renvoyer.' },
             ifNotFound: {
-                name: 'if_not_found',
+                name: 'si_introuvable',
                 detail: 'Lorsqu’aucune concordance valide n’est trouvée, renvoie le texte [if_not_found] fourni. Si [if_not_found] est absent, #N/A est renvoyé.',
             },
             matchMode: {
-                name: 'match_mode',
+                name: 'mode_correspondance',
                 detail: 'Indique le type de concordance : 0 – exacte, renvoie #N/A si aucune n’est trouvée (par défaut) ; -1 – exacte ou élément immédiatement inférieur ; 1 – exacte ou élément immédiatement supérieur ; 2 – concordance générique où *, ? et ~ ont une signification particulière.',
             },
             searchMode: {
-                name: 'search_mode',
+                name: 'mode_recherche',
                 detail: 'Indique le mode de recherche : 1 – depuis le premier élément (par défaut) ; -1 – recherche inversée depuis le dernier ; 2 – recherche binaire nécessitant lookup_array trié par ordre croissant ; -2 – recherche binaire nécessitant lookup_array trié par ordre décroissant. Sans tri requis, des résultats non valides peuvent être renvoyés.',
             },
         },
@@ -586,15 +586,15 @@ const locale: typeof enUS = {
         abstract: 'Recherche un élément donné dans une matrice ou une plage de cellules, puis renvoie sa position relative.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.microsoft.com/fr-fr/excel/functions/xmatch-function',
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Valeur de recherche.' },
-            lookupArray: { name: 'lookup_array', detail: 'Le tableau ou la plage à rechercher.' },
-            matchMode: { name: 'match_mode', detail: 'Type de correspondance : 0, exacte par défaut; -1, exacte ou élément immédiatement inférieur; 1, exacte ou élément immédiatement supérieur; 2, correspondance générique avec *, ? et ~.' },
-            searchMode: { name: 'search_mode', detail: 'Type de recherche : 1, du premier au dernier par défaut; -1, du dernier au premier; 2, recherche binaire sur un tableau trié par ordre croissant; -2, recherche binaire sur un tableau trié par ordre décroissant.' },
+            lookupValue: { name: 'valeur_cherchée', detail: 'Valeur de recherche.' },
+            lookupArray: { name: 'tableau_recherche', detail: 'Le tableau ou la plage à rechercher.' },
+            matchMode: { name: 'mode_correspondance', detail: 'Type de correspondance : 0, exacte par défaut; -1, exacte ou élément immédiatement inférieur; 1, exacte ou élément immédiatement supérieur; 2, correspondance générique avec *, ? et ~.' },
+            searchMode: { name: 'mode_recherche', detail: 'Type de recherche : 1, du premier au dernier par défaut; -1, du dernier au premier; 2, recherche binaire sur un tableau trié par ordre croissant; -2, recherche binaire sur un tableau trié par ordre décroissant.' },
         },
     },
 };

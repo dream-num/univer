@@ -48,7 +48,7 @@ const locale: typeof enUS = {
             removeAll: 'Удалить все',
             add: 'Добавить правило',
             range: 'Диапазоны',
-            rangeError: 'Диапазоны не являются законными',
+            rangeError: 'Диапазоны недопустимы',
             type: 'Тип',
             options: 'Дополнительные параметры',
             operator: 'Оператор',

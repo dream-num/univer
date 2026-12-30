@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Ràng buộc giá trị mảng vào một kích thước chỉ định sẵn.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.google.com/docs/answer/3267036?hl=vi',
             },
         ],
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: 'Làm phẳng tất cả giá trị trong một hoặc nhiều dải ô thành một cột duy nhất.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.google.com/docs/answer/10307761?hl=vi',
             },
         ],

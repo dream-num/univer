@@ -161,7 +161,7 @@ const locale: typeof enUS = {
             array: { name: 'pole', detail: 'Pole, ktoré sa má rozšíriť.' },
             rows: { name: 'riadky', detail: 'Počet riadkov v rozšírenom poli. Ak chýba, riadky sa nerozšíria.' },
             columns: { name: 'stĺpce', detail: 'Počet stĺpcov v rozšírenom poli. Ak chýba, stĺpce sa nerozšíria.' },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
         },
     },
     FILTER: {
@@ -193,8 +193,8 @@ const locale: typeof enUS = {
         },
     },
     GETPIVOTDATA: {
-        description: 'Nižšie zobrazená snímka obrazovky znázorňuje rozloženie kontingenčnej tabuľky použité v ďalších častiach. V tomto príklade funkcia =GETPIVOTDATA("Predaj";A3) vráti celkovú čiastku predaja:',
-        abstract: 'Nižšie zobrazená snímka obrazovky znázorňuje rozloženie kontingenčnej tabuľky použité v ďalších častiach. V tomto príklade funkcia =GETPIVOTDATA("Predaj";A3) vráti celkovú čiastku predaja:',
+        description: 'Vráti údaje uložené v zostave kontingenčnej tabuľky.',
+        abstract: 'Vráti údaje uložené v zostave kontingenčnej tabuľky.',
         links: [
             {
                 title: 'Inštrukcia',
@@ -219,7 +219,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             lookupValue: { name: 'hľadaná_hodnota', detail: 'Povinné. Hodnota, ktorá sa nachádza v prvom riadku tabuľky. Vyhľadávaná_hodnota môže byť hodnotou, odkazom na bunku alebo textovým reťazcom.' },
-            tableArray: { name: 'tabuľka', detail: 'Povinné. Tabuľka s informáciami, kde sa hľadajú údaje. Použite odkaz na rozsah alebo názov rozsahu. Hodnoty v prvom riadku tabuľky môžu byť textové, číselné alebo logické. Ak má argument rozsah hodnotu TRUE, musia byť hodnoty v prvom riadku tabuľky zoradené zostupne: ... -2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE; inak môže funkcia HLOOKUP vrátiť nesprávnu hodnotu. Ak má argument rozsah hodnotu FALSE, hodnoty v prvom riadku tabuľky nemusia byť zoradené. Nerozlišujú sa malé a veľké písmená. Hodnoty sa zoradia vo vzostupnom poradí, zľava doprava. Ďalšie informácie nájdete v téme Zoraďovanie údajov v rozsahu alebo tabuľke .' },
+            tableArray: { name: 'tabuľka', detail: 'Povinné. Tabuľka s informáciami, kde sa hľadajú údaje. Použite odkaz na rozsah alebo názov rozsahu. Hodnoty v prvom riadku tabuľky môžu byť textové, číselné alebo logické. Ak má argument rozsah hodnotu TRUE, musia byť hodnoty v prvom riadku tabuľky zoradené vzostupne: ... -2, -1, 0, 1, 2, ..., A-Z, FALSE, TRUE; inak môže funkcia HLOOKUP vrátiť nesprávnu hodnotu. Ak má argument rozsah hodnotu FALSE, hodnoty v prvom riadku tabuľky nemusia byť zoradené. Nerozlišujú sa malé a veľké písmená. Hodnoty sa zoradia vo vzostupnom poradí, zľava doprava. Ďalšie informácie nájdete v téme Zoraďovanie údajov v rozsahu alebo tabuľke .' },
             rowIndexNum: { name: 'číslo_riadka', detail: 'Povinné. Číslo riadka v argumente pole_tabuľky, z ktorého sa vráti hodnota. Argument číslo_indexu_riadka s hodnotou 1 vráti hodnotu prvého riadka v argumente pole_tabuľky, argument číslo_indexu_riadka s hodnotou 2 vráti hodnotu druhého riadka v argumente pole_tabuľky a tak ďalej. Ak je hodnota argumentu číslo_indexu_riadka menšia ako 1, funkcia HLOOKUP vráti chybovú hodnotu #HODNOTA!, ak je hodnota argumentu číslo_indexu_riadka väčšia ako počet riadkov v argumente pole_tabuľky, funkcia HLOOKUP vráti chybovú hodnotu #ODKAZ! .' },
             rangeLookup: { name: 'približná_zhoda', detail: 'Voliteľný argument. Logická hodnota, ktorá určuje, či má funkcia HLOOKUP vyhľadať úplnú alebo približnú zhodu. Ak je hodnota TRUE alebo nie je zadaná, vráti približnú zhodu. Inými slovami, ak sa nenájde presná zhoda, vráti sa ďalšia najväčšia hodnota, ktorá je menšia ako hodnota argumentu vyhľadávaná_hodnota. Ak je hodnota FALSE, funkcia HLOOKUP nájde presnú zhodu. Ak v niektorom prípade nenájde, vráti sa chybová hodnota #NEDOSTUPNÝ.' },
         },
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         functionParameter: {
             vector: { name: 'vektor', detail: 'Vektor alebo odkaz, ktorý sa má zalomiť.' },
             wrapCount: { name: 'počet_na_stĺpec', detail: 'Maximálny počet hodnôt v každom stĺpci.' },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
         },
     },
     WRAPROWS: {
@@ -572,7 +572,7 @@ const locale: typeof enUS = {
         functionParameter: {
             vector: { name: 'vektor', detail: 'Vektor alebo odkaz, ktorý sa má zalomiť.' },
             wrapCount: { name: 'počet_na_riadok', detail: 'Maximálny počet hodnôt v každom riadku.' },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
         },
     },
     XLOOKUP: {

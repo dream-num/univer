@@ -15,10 +15,20 @@
  */
 
 import type { IUniverInstanceService, Workbook } from '@univerjs/core';
-import type { IDefinedNamesService, IFunctionService, ISuperTableService } from '@univerjs/engine-formula';
+import type {
+    IDefinedNamesService,
+    IDefinedNamesServiceParam,
+    IFunctionService,
+    ISuperTableService,
+} from '@univerjs/engine-formula';
 import { Tools, UniverInstanceType } from '@univerjs/core';
 import { isReferenceStringWithEffectiveColumn } from '@univerjs/engine-formula';
 import { cjk } from '@univerjs/engine-render';
+
+/** Only filter names for display. Hidden names still resolve in formulas and reserve their names. */
+export function isDefinedNameVisible(definedName: IDefinedNamesServiceParam): boolean {
+    return !definedName.hidden;
+}
 
 interface IValidateDefinedNameOptions {
     unitId: string;

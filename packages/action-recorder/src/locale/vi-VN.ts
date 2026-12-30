@@ -30,9 +30,9 @@ const locale: typeof enUS = {
         menu: {
             title: 'Ghi hành động',
             record: 'Ghi hành động...',
-            'replay-local': 'Thay bản ghi cục bộ...',
-            'replay-local-name': 'Thay bản ghi cục bộ theo bộ phận...',
-            'replay-local-active': 'Thay bản ghi cục bộ theo bộ phận hiện tại...',
+            'replay-local': 'Phát lại bản ghi cục bộ...',
+            'replay-local-name': 'Phát lại bản ghi cục bộ theo bộ phận...',
+            'replay-local-active': 'Phát lại bản ghi cục bộ theo bộ phận hiện tại...',
         },
     },
 };

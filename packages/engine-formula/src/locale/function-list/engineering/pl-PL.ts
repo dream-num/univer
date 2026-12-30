@@ -83,7 +83,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba dwójkowa, która ma zostać poddana konwersji. Liczba nie może zawierać więcej niż 10 znaków (10 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne przedstawia się w zapisie dopełnienia do dwóch.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba dwójkowa, która ma zostać poddana konwersji. Liczba nie może zawierać więcej niż 10 znaków (10 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne przedstawia się w zapisie dopełnienia do dwóch.' },
         },
     },
     BIN2HEX: {
@@ -91,13 +91,13 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje liczbę w kodzie dwójkowym na liczbę w kodzie szesnastkowym.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/bin2hex-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba dwójkowa, która ma zostać poddana konwersji. Liczba nie może zawierać więcej niż 10 znaków (10 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DWÓJK.NA.SZESN użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba dwójkowa, która ma zostać poddana konwersji. Liczba nie może zawierać więcej niż 10 znaków (10 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DWÓJK.NA.SZESN użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     BIN2OCT: {
@@ -110,8 +110,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba dwójkowa, która ma zostać poddana konwersji. Liczba nie może zawierać więcej niż 10 znaków (10 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DWÓJK.NA.ÓSM użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba dwójkowa, która ma zostać poddana konwersji. Liczba nie może zawierać więcej niż 10 znaków (10 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DWÓJK.NA.ÓSM użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     BITAND: {
@@ -124,8 +124,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
-            number2: { name: 'number2', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
+            number2: { name: 'liczba2', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
         },
     },
     BITLSHIFT: {
@@ -138,8 +138,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Musi to być liczba całkowita większa niż lub równa 0.' },
-            shiftAmount: { name: 'shift_amount', detail: 'Wymagane. Argument wartość_przesunięcia musi być liczbą całkowitą.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Musi to być liczba całkowita większa niż lub równa 0.' },
+            shiftAmount: { name: 'liczba_przesunięć', detail: 'Wymagane. Argument wartość_przesunięcia musi być liczbą całkowitą.' },
         },
     },
     BITOR: {
@@ -152,8 +152,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
-            number2: { name: 'number2', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
+            number2: { name: 'liczba2', detail: 'Wymagane. Musi to być liczba dziesiętna większa niż lub równa 0.' },
         },
     },
     BITRSHIFT: {
@@ -166,8 +166,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Musi to być liczba całkowita większa niż lub równa 0.' },
-            shiftAmount: { name: 'shift_amount', detail: 'Wymagane. Musi to być liczba całkowita.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Musi to być liczba całkowita większa niż lub równa 0.' },
+            shiftAmount: { name: 'liczba_przesunięć', detail: 'Wymagane. Musi to być liczba całkowita.' },
         },
     },
     BITXOR: {
@@ -175,13 +175,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca wartość operacji bitowej alternatywy wykluczającej (XOR) dla dwóch liczb.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/bitxor-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Musi być większy lub równy 0.' },
-            number2: { name: 'number2', detail: 'Wymagane. Musi być większy lub równy 0.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Musi być większy lub równy 0.' },
+            number2: { name: 'liczba2', detail: 'Wymagane. Musi być większy lub równy 0.' },
         },
     },
     COMPLEX: {
@@ -189,14 +189,14 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje części rzeczywistą i urojoną na liczbę zespoloną o postaci x + yi lub x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/complex-function',
             },
         ],
         functionParameter: {
-            realNum: { name: 'real_num', detail: 'Wymagane. Część rzeczywista liczby zespolonej.' },
-            iNum: { name: 'i_num', detail: 'Wymagane. Część urojona liczby zespolonej.' },
-            suffix: { name: 'suffix', detail: 'Opcjonalne. Sufiks części urojonej liczby zespolonej. Jeśli zostanie pominięty, zakłada się, że sufiksem jest „i”.' },
+            realNum: { name: 'część_rzecz', detail: 'Wymagane. Część rzeczywista liczby zespolonej.' },
+            iNum: { name: 'część_uroj', detail: 'Wymagane. Część urojona liczby zespolonej.' },
+            suffix: { name: 'jednostka_uroj', detail: 'Opcjonalne. Sufiks części urojonej liczby zespolonej. Jeśli zostanie pominięty, zakłada się, że sufiksem jest „i”.' },
         },
     },
     CONVERT: {
@@ -209,9 +209,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wartość w from_unit do przekonwertowania.' },
-            fromUnit: { name: 'from_unit', detail: 'Jednostka dla number.' },
-            toUnit: { name: 'to_unit', detail: 'Jednostka wyniku.' },
+            number: { name: 'liczba', detail: 'Wartość w from_unit do przekonwertowania.' },
+            fromUnit: { name: 'jednostka_we', detail: 'Jednostka dla number.' },
+            toUnit: { name: 'jednostka_wy', detail: 'Jednostka wyniku.' },
         },
     },
     DEC2BIN: {
@@ -224,8 +224,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dziesiętna liczba całkowita, która ma zostać przekonwertowana. Jeśli liczba jest ujemna, argument „miejsca” jest ignorowany, a funkcja DZIES.NA.DWÓJK zwraca 10-znakową (10-bitów) liczbę binarną, w której najbardziej znaczący bit jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DZIES.NA.DWÓJK użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dziesiętna liczba całkowita, która ma zostać przekonwertowana. Jeśli liczba jest ujemna, argument „miejsca” jest ignorowany, a funkcja DZIES.NA.DWÓJK zwraca 10-znakową (10-bitów) liczbę binarną, w której najbardziej znaczący bit jest bitem znaku. Pozostałe 9 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DZIES.NA.DWÓJK użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     DEC2HEX: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dziesiętna liczba całkowita, która ma zostać przekonwertowana. Jeśli liczba jest ujemna, argument „miejsca” jest ignorowany, a funkcja DZIES.NA.SZESN zwraca 10-znakową (40-bitów) liczbę szesnastkową, w której najbardziej znaczący bit jest bitem znaku. Pozostałe 39 bitów reprezentuje wartość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DZIES.NA.SZESN użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dziesiętna liczba całkowita, która ma zostać przekonwertowana. Jeśli liczba jest ujemna, argument „miejsca” jest ignorowany, a funkcja DZIES.NA.SZESN zwraca 10-znakową (40-bitów) liczbę szesnastkową, w której najbardziej znaczący bit jest bitem znaku. Pozostałe 39 bitów reprezentuje wartość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DZIES.NA.SZESN użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     DEC2OCT: {
@@ -252,8 +252,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Dziesiętna liczba całkowita, która ma zostać przekonwertowana. Jeżeli liczba jest ujemna, argument „miejsca” jest ignorowany, a funkcja DZIES.NA.ÓSM zwraca 10-znakową (30-bitów) liczbę ósemkową, w której najbardziej znaczący bit jest bitem znaku. Pozostałe 29 bitów reprezentuje wartość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Argument opcjonalny. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DZIES.NA.ÓSM użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Dziesiętna liczba całkowita, która ma zostać przekonwertowana. Jeżeli liczba jest ujemna, argument „miejsca” jest ignorowany, a funkcja DZIES.NA.ÓSM zwraca 10-znakową (30-bitów) liczbę ósemkową, w której najbardziej znaczący bit jest bitem znaku. Pozostałe 29 bitów reprezentuje wartość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Argument opcjonalny. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja DZIES.NA.ÓSM użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     DELTA: {
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwsza z porównywanych wartości.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Druga z porównywanych wartości. Jeżeli argument liczba2 zostanie pominięty, przyjmuje się, że jest równy zero.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwsza z porównywanych wartości.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Druga z porównywanych wartości. Jeżeli argument liczba2 zostanie pominięty, przyjmuje się, że jest równy zero.' },
         },
     },
     ERF: {
@@ -280,8 +280,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lowerLimit: { name: 'lower_limit', detail: 'Wymagane. Dolna granica całkowania funkcji FUNKCJA.BŁ.' },
-            upperLimit: { name: 'upper_limit', detail: 'Opcjonalne. Górna granica całkowania funkcji FUNKCJA.BŁ. Jeśli zostanie pominięta, funkcja FUNKCJA.BŁ będzie całkować pomiędzy wartościami zero a dolna_granica.' },
+            lowerLimit: { name: 'dolna_granica', detail: 'Wymagane. Dolna granica całkowania funkcji FUNKCJA.BŁ.' },
+            upperLimit: { name: 'górna_granica', detail: 'Opcjonalne. Górna granica całkowania funkcji FUNKCJA.BŁ. Jeśli zostanie pominięta, funkcja FUNKCJA.BŁ będzie całkować pomiędzy wartościami zero a dolna_granica.' },
         },
     },
     ERF_PRECISE: {
@@ -333,8 +333,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Wartość, która jest sprawdzana względem progu.' },
-            step: { name: 'step', detail: 'Opcjonalne. Wartość progowa. Jeśli zostanie pominięta, funkcja SPRAWDŹ.PRÓG użyje wartości zero.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Wartość, która jest sprawdzana względem progu.' },
+            step: { name: 'próg', detail: 'Opcjonalne. Wartość progowa. Jeśli zostanie pominięta, funkcja SPRAWDŹ.PRÓG użyje wartości zero.' },
         },
     },
     HEX2BIN: {
@@ -347,8 +347,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba szesnastkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków. Najbardziej znaczący bit liczby jest bitem znaku (40 bit od prawej). Pozostałe 39 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Argument opcjonalny. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja SZESN.NA.DWÓJK użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba szesnastkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków. Najbardziej znaczący bit liczby jest bitem znaku (40 bit od prawej). Pozostałe 39 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Argument opcjonalny. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja SZESN.NA.DWÓJK użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     HEX2DEC: {
@@ -361,7 +361,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba szesnastkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków (40 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 39 bitów reprezentuje wielkość. Liczby ujemne przedstawia się w zapisie dopełnienia do dwóch.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba szesnastkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków (40 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 39 bitów reprezentuje wielkość. Liczby ujemne przedstawia się w zapisie dopełnienia do dwóch.' },
         },
     },
     HEX2OCT: {
@@ -374,8 +374,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba szesnastkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków. Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 39 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Argument opcjonalny. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja SZESN.NA.ÓSM użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba szesnastkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków. Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 39 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Argument opcjonalny. Liczba znaków do użycia. Jeśli argument „miejsca” zostanie pominięty, funkcja SZESN.NA.ÓSM użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument „miejsca” w celu uzupełniania wyliczonej wartości poprzedzającymi 0 (zerami).' },
         },
     },
     IMABS: {
@@ -388,7 +388,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy znaleźć wartość bezwzględną.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy znaleźć wartość bezwzględną.' },
         },
     },
     IMAGINARY: {
@@ -401,12 +401,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć część urojoną.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć część urojoną.' },
         },
     },
     IMARGUMENT: {
-        description: 'Zwraca argument (theta), czyli kąt wyrażony w radianach, w następującym stopniu:',
-        abstract: 'Zwraca argument (theta), czyli kąt wyrażony w radianach, w następującym stopniu:',
+        description: 'Zwraca argument (theta), czyli kąt wyrażony w radianach.',
+        abstract: 'Zwraca argument (theta), czyli kąt wyrażony w radianach.',
         links: [
             {
                 title: 'Instrukcje',
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć argument .' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć argument .' },
         },
     },
     IMCONJUGATE: {
@@ -427,7 +427,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć liczbę sprzężoną.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć liczbę sprzężoną.' },
         },
     },
     IMCOS: {
@@ -440,7 +440,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć cosinus.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć cosinus.' },
         },
     },
     IMCOSH: {
@@ -453,7 +453,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć cosinus hiperboliczny.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć cosinus hiperboliczny.' },
         },
     },
     IMCOT: {
@@ -461,12 +461,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca cotangens liczby zespolonej w formacie tekstowym x+yi lub x+yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/imcot-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Liczba zespolona, której cotangens chcesz obliczyć.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Liczba zespolona, której cotangens chcesz obliczyć.' },
         },
     },
     IMCOTH: {
@@ -474,12 +474,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja IMCOTH zwraca hiperboliczny kotangens podanej liczby zespolonej. Na przykład dla liczby zespolonej „x+yi” zwraca „coth(x+yi)”.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/9366256?hl=pl',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Liczba zespolona, której hiperboliczny cotangens chcesz obliczyć. Może to być wynik funkcji COMPLEX, liczba rzeczywista interpretowana jako liczba zespolona z częścią urojoną równą 0 albo ciąg w formacie „x+yi”, gdzie x i y są liczbami.' },
+            inumber: { name: 'liczba_zesp', detail: 'Liczba zespolona, której hiperboliczny cotangens chcesz obliczyć. Może to być wynik funkcji COMPLEX, liczba rzeczywista interpretowana jako liczba zespolona z częścią urojoną równą 0 albo ciąg w formacie „x+yi”, gdzie x i y są liczbami.' },
         },
     },
     IMCSC: {
@@ -492,7 +492,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony cosecans.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony cosecans.' },
         },
     },
     IMCSCH: {
@@ -505,7 +505,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony cosecans hiperboliczny.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony cosecans hiperboliczny.' },
         },
     },
     IMDIV: {
@@ -518,8 +518,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Wymagane. Zespolony licznik lub zespolona dzielna.' },
-            inumber2: { name: 'inumber2', detail: 'Wymagane. Zespolony mianownik lub dzielnik.' },
+            inumber1: { name: 'liczba_zesp1', detail: 'Wymagane. Zespolony licznik lub zespolona dzielna.' },
+            inumber2: { name: 'liczba_zesp2', detail: 'Wymagane. Zespolony mianownik lub dzielnik.' },
         },
     },
     IMEXP: {
@@ -532,7 +532,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć wartość wykładniczą.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć wartość wykładniczą.' },
         },
     },
     IMLN: {
@@ -545,7 +545,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć logarytm naturalny.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć logarytm naturalny.' },
         },
     },
     IMLOG: {
@@ -553,13 +553,13 @@ const locale: typeof enUS = {
         abstract: 'Funkcja IMLOG zwraca logarytm liczby zespolonej dla określonej podstawy.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/9366486?hl=pl',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wartość wejściowa funkcji logarytmicznej. Liczbę można zapisać jako zwykłą liczbę, np. 1, aby była interpretowana jako liczba rzeczywista, albo jako tekst w cudzysłowie, aby określić współczynniki rzeczywisty i urojony.' },
-            base: { name: 'base', detail: 'Podstawa używana do obliczania logarytmu. Musi być dodatnią liczbą rzeczywistą.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wartość wejściowa funkcji logarytmicznej. Liczbę można zapisać jako zwykłą liczbę, np. 1, aby była interpretowana jako liczba rzeczywista, albo jako tekst w cudzysłowie, aby określić współczynniki rzeczywisty i urojony.' },
+            base: { name: 'podstawa', detail: 'Podstawa używana do obliczania logarytmu. Musi być dodatnią liczbą rzeczywistą.' },
         },
     },
     IMLOG10: {
@@ -572,7 +572,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć logarytm zwykły.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć logarytm zwykły.' },
         },
     },
     IMLOG2: {
@@ -585,7 +585,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć logarytm o podstawie 2.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć logarytm o podstawie 2.' },
         },
     },
     IMPOWER: {
@@ -593,13 +593,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca liczbę zespoloną w postaci tekstowej x + yi lub x + yj podniesioną do potęgi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/impower-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, którą należy podnieść do potęgi.' },
-            number: { name: 'number', detail: 'Argument wymagany. Potęga, do której należy podnieść liczbę zespoloną.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, którą należy podnieść do potęgi.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Potęga, do której należy podnieść liczbę zespoloną.' },
         },
     },
     IMPRODUCT: {
@@ -612,8 +612,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Od 1 do 255 liczb zespolonych do pomnożenia.' },
-            inumber2: { name: 'inumber2', detail: 'Kolejna liczba zespolona do pomnożenia.' },
+            inumber1: { name: 'liczba_zesp1', detail: 'Od 1 do 255 liczb zespolonych do pomnożenia.' },
+            inumber2: { name: 'liczba_zesp2', detail: 'Kolejna liczba zespolona do pomnożenia.' },
         },
     },
     IMREAL: {
@@ -626,7 +626,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć część rzeczywistą.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć część rzeczywistą.' },
         },
     },
     IMSEC: {
@@ -639,7 +639,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony secans.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony secans.' },
         },
     },
     IMSECH: {
@@ -652,7 +652,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony secans hiperboliczny.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony secans hiperboliczny.' },
         },
     },
     IMSIN: {
@@ -660,12 +660,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca sinus liczby zespolonej w postaci tekstowej x + yi lub x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/imsin-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć sinus.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć sinus.' },
         },
     },
     IMSINH: {
@@ -673,12 +673,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja SINH.LICZBY.ZESP zwraca sinus hiperboliczny liczby zespolonej w formacie tekstowym x+yi lub x+yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/imsinh-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony sinus hiperboliczny.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której ma zostać obliczony sinus hiperboliczny.' },
         },
     },
     IMSQRT: {
@@ -691,7 +691,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć pierwiastek kwadratowy.' },
+            inumber: { name: 'liczba_zesp', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć pierwiastek kwadratowy.' },
         },
     },
     IMSUB: {
@@ -704,8 +704,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Wymagane. Liczba zespolona, od której należy odjąć argument liczba_zespolona2.' },
-            inumber2: { name: 'inumber2', detail: 'Wymagane. Liczba zespolona, którą należy odjąć od argumentu liczba_zespolona1.' },
+            inumber1: { name: 'liczba_zesp1', detail: 'Wymagane. Liczba zespolona, od której należy odjąć argument liczba_zespolona2.' },
+            inumber2: { name: 'liczba_zesp2', detail: 'Wymagane. Liczba zespolona, którą należy odjąć od argumentu liczba_zespolona1.' },
         },
     },
     IMSUM: {
@@ -718,8 +718,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Od 1 do 255 liczb zespolonych do dodania.' },
-            inumber2: { name: 'inumber2', detail: 'Kolejna liczba zespolona do dodania.' },
+            inumber1: { name: 'liczba_zespolona1', detail: 'Od 1 do 255 liczb zespolonych do dodania.' },
+            inumber2: { name: 'liczba_zespolona2', detail: 'Kolejna liczba zespolona do dodania.' },
         },
     },
     IMTAN: {
@@ -732,7 +732,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć tangens.' },
+            inumber: { name: 'liczba_zespolona', detail: 'Wymagane. Liczba zespolona, dla której należy obliczyć tangens.' },
         },
     },
     IMTANH: {
@@ -740,12 +740,12 @@ const locale: typeof enUS = {
         abstract: 'Funkcja IMTANH zwraca hiperboliczny tangens podanej liczby zespolonej. Na przykład dla liczby zespolonej „x+yi” zwraca „tanh(x+yi)”.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/9366655?hl=pl',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Liczba zespolona, której hiperboliczny tangens chcesz obliczyć. Może to być wynik funkcji COMPLEX, liczba rzeczywista interpretowana jako liczba zespolona z częścią urojoną równą 0 albo ciąg w formacie „x+yi”, gdzie x i y są liczbami.' },
+            inumber: { name: 'liczba_zesp', detail: 'Liczba zespolona, której hiperboliczny tangens chcesz obliczyć. Może to być wynik funkcji COMPLEX, liczba rzeczywista interpretowana jako liczba zespolona z częścią urojoną równą 0 albo ciąg w formacie „x+yi”, gdzie x i y są liczbami.' },
         },
     },
     OCT2BIN: {
@@ -758,8 +758,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba ósemkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków. Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 29 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument miejsca zostanie pominięty, funkcja ÓSM.NA.DWÓJK użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument miejsca w celu uzupełniania wyliczonej wartości zerami (0) wiodącymi.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba ósemkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków. Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 29 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument miejsca zostanie pominięty, funkcja ÓSM.NA.DWÓJK użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument miejsca w celu uzupełniania wyliczonej wartości zerami (0) wiodącymi.' },
         },
     },
     OCT2DEC: {
@@ -772,7 +772,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba ósemkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków (30 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 29 bitów reprezentuje wielkość. Liczby ujemne przedstawia się w zapisie dopełnienia do dwóch.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba ósemkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków (30 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 29 bitów reprezentuje wielkość. Liczby ujemne przedstawia się w zapisie dopełnienia do dwóch.' },
         },
     },
     OCT2HEX: {
@@ -785,8 +785,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba ósemkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków (30 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 29 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
-            places: { name: 'places', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument miejsca zostanie pominięty, funkcja ÓSM.NA.SZESN użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument miejsca w celu uzupełniania wyliczonej wartości zerami (0) wiodącymi.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba ósemkowa, która ma zostać przekonwertowana. Liczba nie może zawierać więcej niż 10 znaków (30 bitów). Najbardziej znaczący bit liczby jest bitem znaku. Pozostałe 29 bitów reprezentuje wielkość. Liczby ujemne są reprezentowane przy użyciu zapisu z dopełnieniem do dwóch.' },
+            places: { name: 'miejsca', detail: 'Opcjonalne. Liczba znaków do użycia. Jeśli argument miejsca zostanie pominięty, funkcja ÓSM.NA.SZESN użyje najmniejszej niezbędnej liczby znaków. Wygodnie jest stosować argument miejsca w celu uzupełniania wyliczonej wartości zerami (0) wiodącymi.' },
         },
     },
 };

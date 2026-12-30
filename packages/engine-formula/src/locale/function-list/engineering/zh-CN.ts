@@ -111,7 +111,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number: { name: '二进制数', detail: '必需。 要转换的二进制数。 Number 包含的字符不能超过 10 个（10 位）。 Number 的最高位为符号位。 其余 9 位是数量位。 负数用二进制补码记数法表示。' },
-            places: { name: '字符数', detail: '选。 要使用的字符数。 如果省略 places，BIN2OCT 将使用必需的最小字符数。 Places 可用于在返回的值前置 0（零）。' },
+            places: { name: '字符数', detail: '可选。 要使用的字符数。 如果省略 places，BIN2OCT 将使用必需的最小字符数。 Places 可用于在返回的值前置 0（零）。' },
         },
     },
     BITAND: {

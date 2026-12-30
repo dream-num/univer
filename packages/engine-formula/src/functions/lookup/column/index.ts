@@ -38,6 +38,13 @@ export class Column extends BaseFunction {
         if (referenceInput instanceof MultiAreaReferenceObject && !referenceInput.isArrayOfReferences()) {
             return ErrorValueObject.create(ErrorType.REF);
         }
+        // Reading values here can cache the old value of the cell being calculated.
+        if (referenceInput?.isReferenceObject() && !(referenceInput instanceof MultiAreaReferenceObject)) {
+            const { startRow, endRow, startColumn, endColumn } = (referenceInput as BaseReferenceObject).getRangePosition();
+            if (endRow >= startRow && endColumn >= startColumn) {
+                return this._createColumnNumbers(startColumn, endColumn - startColumn + 1);
+            }
+        }
         const reference = referenceInput?.isReferenceObject()
             ? (referenceInput as BaseReferenceObject).toArrayValueObject()
             : referenceInput as BaseValueObject | undefined;
@@ -54,9 +61,11 @@ export class Column extends BaseFunction {
             return ErrorValueObject.create(ErrorType.NA);
         }
 
-        const column = (reference as ArrayValueObject).getCurrentColumn();
-        const columnCount = (reference as ArrayValueObject).getColumnCount();
+        const array = reference as ArrayValueObject;
+        return this._createColumnNumbers(array.getCurrentColumn(), array.getColumnCount());
+    }
 
+    private _createColumnNumbers(column: number, columnCount: number) {
         const calculateValueList = [];
         for (let i = 0; i < columnCount; i++) {
             calculateValueList.push(NumberValueObject.create(column + i + 1));

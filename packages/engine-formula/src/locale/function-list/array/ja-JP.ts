@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inputRange: { name: '配列', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)' },
+            inputRange: { name: '配列', detail: '制限する範囲を指定します。' },
             numRows: { name: '行の数', detail: '結果に含める行の数です。' },
             numCols: { name: '列の数', detail: '結果に含める列の数です。' },
         },

@@ -86,10 +86,10 @@ const locale = {
         textLength: {
             errorMsg: {
                 between: 'Text length must be between {0} and {1}',
-                greaterThan: 'Text length must be after {0}',
-                greaterThanOrEqual: 'Text length must be on or after {0}',
-                lessThan: 'Text length must be before {0}',
-                lessThanOrEqual: 'Text length must be on or before {0}',
+                greaterThan: 'Text length must be greater than {0}',
+                greaterThanOrEqual: 'Text length must be greater than or equal to {0}',
+                lessThan: 'Text length must be less than {0}',
+                lessThanOrEqual: 'Text length must be less than or equal to {0}',
                 equal: 'Text length must be {0}',
                 notEqual: 'Text length must be not {0}',
                 notBetween: 'Text length must be not between {0} and {1}',

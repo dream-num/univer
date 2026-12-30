@@ -15,11 +15,10 @@
  */
 
 import type { IDrawingParam } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
-
 import { Checkbox, clsx, InputNumber, Select } from '@univerjs/design';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
+import type { LocaleKey } from '../../locale/types';
 import { useDocDrawingPosition } from './use-doc-drawing-position';
 
 export interface IDocDrawingPositionProps {
@@ -132,7 +131,7 @@ function DocDrawingPositionContent(props: IDocDrawingPositionProps) {
                     />
                 </div>
                 <div>
-                    <span>{localeService.t<LocaleKey>('docs-drawing-ui.image-position.bellow')}</span>
+                    <span>{localeService.t<LocaleKey>('docs-drawing-ui.image-position.below')}</span>
                     <Select
                         disabled={disabled}
                         value={String(vPosition.relativeFrom)}

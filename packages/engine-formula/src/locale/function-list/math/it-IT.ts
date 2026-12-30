@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale di cui si vuole ottenere il valore assoluto.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale di cui si vuole ottenere il valore assoluto.' },
         },
     },
     ACOS: {
@@ -40,7 +40,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Coseno dell\'angolo desiderato e deve essere un valore compreso tra -1 e 1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Coseno dell\'angolo desiderato e deve essere un valore compreso tra -1 e 1.' },
         },
     },
     ACOSH: {
@@ -53,7 +53,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale qualsiasi maggiore o uguale a 1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale qualsiasi maggiore o uguale a 1.' },
         },
     },
     ACOT: {
@@ -66,7 +66,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Num è la cotangente dell\'angolo desiderato. Questo deve essere un numero reale.' },
+            number: { name: 'num', detail: 'Obbligatorio. Num è la cotangente dell\'angolo desiderato. Questo deve essere un numero reale.' },
         },
     },
     ACOTH: {
@@ -74,12 +74,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della cotangente iperbolica di un numero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/acoth-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Il valore assoluto di numero deve essere maggiore di 1.' },
+            number: { name: 'num', detail: 'Il valore assoluto di numero deve essere maggiore di 1.' },
         },
     },
     AGGREGATE: {
@@ -92,10 +92,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            functionNum: { name: 'function_num', detail: 'Obbligatorio. Numero compreso tra 1 e 19 che specifica la funzione da utilizzare.' },
-            options: { name: 'options', detail: 'Obbligatorio. Valore numerico che determina i valori da ignorare nell\'intervallo di valutazione della funzione. Nota La funzione non ignorerà le righe nascoste, i subtotali annidati o le aggregazioni annidate se l\'argomento matrice include un calcolo, ad esempio: =AGGREGA(14;3;A1:A100*(A1:A100>0);1)' },
-            ref1: { name: 'ref1', detail: 'Obbligatorio. Primo argomento numerico per le funzioni che accettano più argomenti numerici di cui si vuole calcolare il valore aggregato.' },
-            ref2: { name: 'ref2', detail: 'Opzionale. Argomenti numerici da 2 a 253 di cui si desidera il valore aggregato. Per le funzioni che accettano matrici, rif1 è una matrice o una formula matrice oppure un riferimento a un intervallo di celle di cui si desidera il valore aggregato. Rif2 è un secondo argomento obbligatorio per determinate funzioni. Le funzioni seguenti richiedono un argomento rif2:' },
+            functionNum: { name: 'num_funzione', detail: 'Obbligatorio. Numero compreso tra 1 e 19 che specifica la funzione da utilizzare.' },
+            options: { name: 'opzioni', detail: 'Obbligatorio. Valore numerico che determina i valori da ignorare nell\'intervallo di valutazione della funzione. Nota La funzione non ignorerà le righe nascoste, i subtotali annidati o le aggregazioni annidate se l\'argomento matrice include un calcolo, ad esempio: =AGGREGA(14;3;A1:A100*(A1:A100>0);1)' },
+            ref1: { name: 'rif1', detail: 'Obbligatorio. Primo argomento numerico per le funzioni che accettano più argomenti numerici di cui si vuole calcolare il valore aggregato.' },
+            ref2: { name: 'rif2', detail: 'Opzionale. Argomenti numerici da 2 a 253 di cui si desidera il valore aggregato. Per le funzioni che accettano matrici, rif1 è una matrice o una formula matrice oppure un riferimento a un intervallo di celle di cui si desidera il valore aggregato. Rif2 è un secondo argomento obbligatorio per determinate funzioni. Le funzioni seguenti richiedono un argomento rif2:' },
         },
     },
     ARABIC: {
@@ -103,12 +103,12 @@ const locale: typeof enUS = {
         abstract: 'Converte un numero romano in numero arabo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/arabic-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio. Stringa tra virgolette, stringa vuota (""), o riferimento a una cella contenente testo.' },
+            text: { name: 'testo', detail: 'Obbligatorio. Stringa tra virgolette, stringa vuota (""), o riferimento a una cella contenente testo.' },
         },
     },
     ASIN: {
@@ -121,7 +121,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Seno dell\'angolo desiderato e deve essere un valore compreso tra -1 e 1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Seno dell\'angolo desiderato e deve essere un valore compreso tra -1 e 1.' },
         },
     },
     ASINH: {
@@ -129,12 +129,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa del seno iperbolico di un numero. L\'inversa del seno iperbolico è il valore il cui seno iperbolico è num , quindi ASINH(SINH(num)) equivale a num .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/asinh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale.' },
         },
     },
     ATAN: {
@@ -142,12 +142,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'arcotangente, o inversa della tangente, di un numero. L\'arcotangente è l\'angolo la cui tangente è num . L\'angolo risultante viene espresso in radianti con un valore compreso tra -pi greco/2 e pi greco/2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/atan-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Tangente dell\'angolo desiderato.' },
+            number: { name: 'num', detail: 'Obbligatorio. Tangente dell\'angolo desiderato.' },
         },
     },
     ATAN2: {
@@ -155,13 +155,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'arcotangente, o inversa della tangente, delle coordinate x e y specificate. L\'arcotangente è l\'angolo compreso tra l\'asse x e una linea contenente l\'origine (0; 0) e un punto con coordinate (x; y). L\'angolo viene espresso in radianti con valori compresi tra -pi greco e pi greco, a esclusione di -pi greco.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/atan2-function',
             },
         ],
         functionParameter: {
-            xNum: { name: 'x_num', detail: 'Obbligatorio. Ascissa del punto.' },
-            yNum: { name: 'y_num', detail: 'Obbligatorio. Ordinata del punto.' },
+            xNum: { name: 'x', detail: 'Obbligatorio. Ascissa del punto.' },
+            yNum: { name: 'y', detail: 'Obbligatorio. Ordinata del punto.' },
         },
     },
     ATANH: {
@@ -169,12 +169,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce l\'inversa della tangente iperbolica di un numero. Num deve essere compreso tra -1 e 1 (esclusi -1 e 1). L\'inversa della tangente iperbolica è il valore la cui tangente iperbolica è num , quindi ARCTANH(TANH(num)) equivale a num .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/atanh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale compreso tra 1 e -1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale compreso tra 1 e -1.' },
         },
     },
     BASE: {
@@ -182,14 +182,14 @@ const locale: typeof enUS = {
         abstract: 'Converte un numero in una rappresentazione in formato testo con la radice data (base).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/base-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero da convertire. Deve essere un numero intero maggiore o uguale a 0 e minore di 2^53.' },
-            radix: { name: 'radix', detail: 'Obbligatorio. Radice base nella quale si vuole convertire il numero. Deve essere un numero intero maggiore o uguale a 2 e minore o uguale a 36.' },
-            minLength: { name: 'min_length', detail: 'Opzionale. Lunghezza minima della stringa restituita. Deve essere un numero intero maggiore o uguale a 0.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero da convertire. Deve essere un numero intero maggiore o uguale a 0 e minore di 2^53.' },
+            radix: { name: 'radice', detail: 'Obbligatorio. Radice base nella quale si vuole convertire il numero. Deve essere un numero intero maggiore o uguale a 2 e minore o uguale a 36.' },
+            minLength: { name: 'lungh_min', detail: 'Opzionale. Lunghezza minima della stringa restituita. Deve essere un numero intero maggiore o uguale a 0.' },
         },
     },
     CEILING: {
@@ -202,8 +202,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore che si desidera arrotondare.' },
-            significance: { name: 'significance', detail: 'Obbligatorio. Multiplo a cui si desidera arrotondare il numero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore che si desidera arrotondare.' },
+            significance: { name: 'peso', detail: 'Obbligatorio. Multiplo a cui si desidera arrotondare il numero.' },
         },
     },
     CEILING_MATH: {
@@ -216,8 +216,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. (deve essere compreso tra -2,229E-308.e 9,99E+307.)' },
-            significance: { name: 'significance', detail: 'Opzionale. Numero di cifre significative dopo la virgola decimale a cui arrotondare num .' },
+            number: { name: 'num', detail: 'Obbligatorio. (deve essere compreso tra -2,229E-308.e 9,99E+307.)' },
+            significance: { name: 'peso', detail: 'Opzionale. Numero di cifre significative dopo la virgola decimale a cui arrotondare num .' },
             mode: { name: 'mode', detail: 'Opzionale. Controlla se i numeri negativi vengono arrotondati per eccesso o per eccesso.' },
         },
     },
@@ -226,13 +226,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero arrotondato per eccesso all\'intero più vicino o al multiplo più vicino a peso. Indipendentemente dal segno di num, il numero viene arrotondato per eccesso. Se tuttavia num o peso è zero, verrà restituito il valore zero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/ceiling-precise-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da arrotondare.' },
-            significance: { name: 'significance', detail: 'Opzionale. Multiplo al quale arrotondare num. Se il valore di peso viene omesso, il valore predefinito è 1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da arrotondare.' },
+            significance: { name: 'peso', detail: 'Opzionale. Multiplo al quale arrotondare num. Se il valore di peso viene omesso, il valore predefinito è 1.' },
         },
     },
     COMBIN: {
@@ -245,8 +245,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero di elementi.' },
-            numberChosen: { name: 'number_chosen', detail: 'Obbligatorio. Numero di elementi in ogni combinazione.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero di elementi.' },
+            numberChosen: { name: 'classe', detail: 'Obbligatorio. Numero di elementi in ogni combinazione.' },
         },
     },
     COMBINA: {
@@ -259,8 +259,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0 e maggiore di o uguale a classe. I valori non interi vengono troncati.' },
-            numberChosen: { name: 'number_chosen', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0. I valori non interi vengono troncati.' },
+            number: { name: 'num', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0 e maggiore di o uguale a classe. I valori non interi vengono troncati.' },
+            numberChosen: { name: 'classe', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0. I valori non interi vengono troncati.' },
         },
     },
     COS: {
@@ -268,12 +268,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il coseno dell\'angolo specificato.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/cos-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Angolo in radianti di cui si desidera il coseno.' },
+            number: { name: 'num', detail: 'Obbligatorio. Angolo in radianti di cui si desidera il coseno.' },
         },
     },
     COSH: {
@@ -281,12 +281,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il coseno iperbolico di un numero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/cosh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Qualsiasi numero reale di cui si desidera trovare il coseno iperbolico.' },
+            number: { name: 'num', detail: 'Qualsiasi numero reale di cui si desidera trovare il coseno iperbolico.' },
         },
     },
     COT: {
@@ -294,12 +294,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la COTgente di un angolo espresso in radianti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/cot-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Angolo in radianti di cui si vuole la cotangente.' },
+            number: { name: 'num', detail: 'Obbligatorio. Angolo in radianti di cui si vuole la cotangente.' },
         },
     },
     COTH: {
@@ -307,12 +307,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la cotangente iperbolico di un angolo iperbolico.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/coth-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio.' },
+            number: { name: 'num', detail: 'Obbligatorio. Qualsiasi numero reale di cui si desidera calcolare la cotangente iperbolica.' },
         },
     },
     CSC: {
@@ -320,12 +320,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la cosecante di un angolo espresso in radianti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/csc-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio.' },
+            number: { name: 'num', detail: 'Obbligatorio. L’angolo in radianti di cui si desidera calcolare la cosecante.' },
         },
     },
     CSCH: {
@@ -333,12 +333,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la cosecante iperbolica di un angolo espresso in radianti.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/csch-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio.' },
+            number: { name: 'num', detail: 'Obbligatorio. L’angolo in radianti di cui si desidera calcolare la cosecante iperbolica.' },
         },
     },
     DECIMAL: {
@@ -346,13 +346,13 @@ const locale: typeof enUS = {
         abstract: 'Converte la rappresentazione di un numero in formato testo di una determinata base in un numero decimale.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/decimal-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio.' },
-            radix: { name: 'radix', detail: 'Obbligatorio. La radice deve essere un numero intero.' },
+            text: { name: 'testo', detail: 'Obbligatorio. La lunghezza della stringa di testo deve essere minore o uguale a 255 caratteri.' },
+            radix: { name: 'radice', detail: 'Obbligatorio. La radice deve essere un numero intero.' },
         },
     },
     DEGREES: {
@@ -365,7 +365,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            angle: { name: 'angle', detail: 'Obbligatorio. Angolo espresso in radianti che si desidera convertire.' },
+            angle: { name: 'angolo', detail: 'Obbligatorio. Angolo espresso in radianti che si desidera convertire.' },
         },
     },
     EVEN: {
@@ -378,7 +378,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da arrotondare.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da arrotondare.' },
         },
     },
     EXP: {
@@ -391,7 +391,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Esponente applicato alla base e.' },
+            number: { name: 'num', detail: 'Obbligatorio. Esponente applicato alla base e.' },
         },
     },
     FACT: {
@@ -404,7 +404,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero non negativo di cui si desidera calcolare il fattoriale. Se num non è un numero intero, la parte decimale verrà troncata.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero non negativo di cui si desidera calcolare il fattoriale. Se num non è un numero intero, la parte decimale verrà troncata.' },
         },
     },
     FACTDOUBLE: {
@@ -417,7 +417,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore di cui calcolare il fattoriale doppio. Se num non è un numero intero, la parte decimale verrà troncata.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore di cui calcolare il fattoriale doppio. Se num non è un numero intero, la parte decimale verrà troncata.' },
         },
     },
     FLOOR: {
@@ -425,13 +425,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione ARROTONDA.DIFETTO di Excel arrotonda un numero specificato per difetto al multiplo specificato più vicino a peso. I numeri negativi vengono arrotondati per difetto (ulteriori negativi) al multiplo intero più vicino sotto lo zero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/floor-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore numerico che si desidera arrotondare.' },
-            significance: { name: 'significance', detail: 'Obbligatorio. Multiplo a cui si desidera arrotondare il numero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore numerico che si desidera arrotondare.' },
+            significance: { name: 'peso', detail: 'Obbligatorio. Multiplo a cui si desidera arrotondare il numero.' },
         },
     },
     FLOOR_MATH: {
@@ -439,13 +439,13 @@ const locale: typeof enUS = {
         abstract: 'Arrotonda un numero per difetto all\'intero più vicino o al multiplo più vicino a peso.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/floor-math-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero da arrotondare per difetto.' },
-            significance: { name: 'significance', detail: 'Opzionale. Multiplo a cui arrotondare il numero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero da arrotondare per difetto.' },
+            significance: { name: 'peso', detail: 'Opzionale. Multiplo a cui arrotondare il numero.' },
             mode: { name: 'mode', detail: 'Opzionale. Direzione (per difetto o per eccesso) in cui arrotondare i numeri negativi.' },
         },
     },
@@ -454,13 +454,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero arrotondato per difetto all\'intero più vicino o al multiplo più vicino al peso. Indipendentemente dal segno di num, il numero viene arrotondato per difetto. Se tuttavia num o peso è zero, verrà restituito il valore zero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/floor-precise-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da arrotondare.' },
-            significance: { name: 'significance', detail: 'Opzionale. Multiplo al quale arrotondare num. Se il valore di peso viene omesso, il valore predefinito è 1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da arrotondare.' },
+            significance: { name: 'peso', detail: 'Opzionale. Multiplo al quale arrotondare num. Se il valore di peso viene omesso, il valore predefinito è 1.' },
         },
     },
     GCD: {
@@ -468,13 +468,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il massimo comun divisore di due o più numeri interi. Il massimo comun divisore è il più grande numero intero che divide perfettamente sia num1 che num2.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/gcd-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 valori. Se uno di questi valori non è un numero intero, la relativa parte decimale verrà troncata.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 valori. Se uno di questi valori non è un numero intero, la relativa parte decimale verrà troncata.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 valori. Se uno di questi valori non è un numero intero, la relativa parte decimale verrà troncata.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio, i numeri successivi sono facoltativi. Da 1 a 255 valori. Se uno di questi valori non è un numero intero, la relativa parte decimale verrà troncata.' },
         },
     },
     INT: {
@@ -482,12 +482,12 @@ const locale: typeof enUS = {
         abstract: 'Arrotonda un numero per difetto all\'intero più vicino.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/int-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale che si desidera arrotondare per difetto a un intero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale che si desidera arrotondare per difetto a un intero.' },
         },
     },
     ISO_CEILING: {
@@ -495,13 +495,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero arrotondato per eccesso all\'intero più vicino o al multiplo più vicino a peso. Indipendentemente dal segno di num, il numero viene arrotondato per eccesso. Se tuttavia num o peso è zero, verrà restituito il valore zero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/iso-ceiling-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da arrotondare.' },
-            significance: { name: 'significance', detail: 'Opzionale. Multiplo al quale arrotondare num. Se il valore di peso viene omesso, il valore predefinito è 1.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da arrotondare.' },
+            significance: { name: 'peso', detail: 'Opzionale. Multiplo al quale arrotondare num. Se il valore di peso viene omesso, il valore predefinito è 1.' },
         },
     },
     LCM: {
@@ -509,13 +509,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il minimo comune multiplo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/lcm-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Primo numero del minimo comune multiplo. In alternativa ai parametri separati da virgole, è possibile usare una singola matrice o un riferimento a una matrice.' },
-            number2: { name: 'number2', detail: 'Secondo numero di cui trovare il minimo comune multiplo. È possibile specificare fino a 255 numeri.' },
+            number1: { name: 'num1', detail: 'Primo numero del minimo comune multiplo. In alternativa ai parametri separati da virgole, è possibile usare una singola matrice o un riferimento a una matrice.' },
+            number2: { name: 'num2', detail: 'Secondo numero di cui trovare il minimo comune multiplo. È possibile specificare fino a 255 numeri.' },
         },
     },
     LN: {
@@ -528,7 +528,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale positivo di cui si desidera calcolare il logaritmo naturale.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale positivo di cui si desidera calcolare il logaritmo naturale.' },
         },
     },
     LOG: {
@@ -541,7 +541,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale positivo di cui si desidera calcolare il logaritmo.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale positivo di cui si desidera calcolare il logaritmo.' },
             base: { name: 'base', detail: 'Opzionale. Base del logaritmo. Se base viene omesso, verrà considerato uguale a 10.' },
         },
     },
@@ -555,7 +555,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale positivo di cui si desidera calcolare il logaritmo in base 10.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale positivo di cui si desidera calcolare il logaritmo in base 10.' },
         },
     },
     MDETERM: {
@@ -563,12 +563,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il determinante di una matrice.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/mdeterm-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice numerica con lo stesso numero di righe e colonne.' },
+            array: { name: 'matrice', detail: 'Matrice numerica con lo stesso numero di righe e colonne.' },
         },
     },
     MINVERSE: {
@@ -581,7 +581,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice numerica quadrata.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice numerica quadrata.' },
         },
     },
     MMULT: {
@@ -589,13 +589,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il prodotto matriciale di due matrici.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/mmult-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Le matrici che si desidera moltiplicare.' },
-            array2: { name: 'array2', detail: 'Le matrici che si desidera moltiplicare.' },
+            array1: { name: 'matrice1', detail: 'Le matrici che si desidera moltiplicare.' },
+            array2: { name: 'matrice2', detail: 'Le matrici che si desidera moltiplicare.' },
         },
     },
     MOD: {
@@ -608,8 +608,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero di cui si desidera calcolare il resto.' },
-            divisor: { name: 'divisor', detail: 'Obbligatorio. Numero per il quale si desidera dividere il dividendo.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero di cui si desidera calcolare il resto.' },
+            divisor: { name: 'divisore', detail: 'Obbligatorio. Numero per il quale si desidera dividere il dividendo.' },
         },
     },
     MROUND: {
@@ -622,8 +622,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da arrotondare.' },
-            multiple: { name: 'multiple', detail: 'Obbligatorio. Multiplo a cui si desidera arrotondare il numero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da arrotondare.' },
+            multiple: { name: 'multiplo', detail: 'Obbligatorio. Multiplo a cui si desidera arrotondare il numero.' },
         },
     },
     MULTINOMIAL: {
@@ -631,13 +631,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il multinomiale di un insieme di numeri.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/multinomial-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Primo valore o intervallo da usare nel calcolo.' },
-            number2: { name: 'number2', detail: 'Valori o intervalli aggiuntivi da usare nel calcolo.' },
+            number1: { name: 'num1', detail: 'Primo valore o intervallo da usare nel calcolo.' },
+            number2: { name: 'num2', detail: 'Valori o intervalli aggiuntivi da usare nel calcolo.' },
         },
     },
     MUNIT: {
@@ -650,7 +650,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dimension: { name: 'dimension', detail: 'Intero che specifica la dimensione della matrice unitaria da restituire. Restituisce una matrice e la dimensione deve essere maggiore di zero.' },
+            dimension: { name: 'dimensione', detail: 'Intero che specifica la dimensione della matrice unitaria da restituire. Restituisce una matrice e la dimensione deve essere maggiore di zero.' },
         },
     },
     ODD: {
@@ -658,12 +658,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce num arrotondato per eccesso all\'intero dispari più vicino.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/odd-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da arrotondare.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da arrotondare.' },
         },
     },
     PI: {
@@ -688,8 +688,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero della base. Può essere qualsiasi numero reale.' },
-            power: { name: 'power', detail: 'Obbligatorio. Esponente a cui elevare il numero della base.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero della base. Può essere qualsiasi numero reale.' },
+            power: { name: 'potenza', detail: 'Obbligatorio. Esponente a cui elevare il numero della base.' },
         },
     },
     PRODUCT: {
@@ -702,8 +702,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo numero o intervallo da moltiplicare.' },
-            number2: { name: 'number2', detail: 'Opzionale. Ulteriori numeri o intervalli da moltiplicare, fino a un massimo di 255 argomenti.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo numero o intervallo da moltiplicare.' },
+            number2: { name: 'num2', detail: 'Opzionale. Ulteriori numeri o intervalli da moltiplicare, fino a un massimo di 255 argomenti.' },
         },
     },
     QUOTIENT: {
@@ -716,8 +716,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numerator: { name: 'numerator', detail: 'Obbligatorio. Dividendo.' },
-            denominator: { name: 'denominator', detail: 'Obbligatorio. Divisore.' },
+            numerator: { name: 'numeratore', detail: 'Obbligatorio. Dividendo.' },
+            denominator: { name: 'denominatore', detail: 'Obbligatorio. Divisore.' },
         },
     },
     RADIANS: {
@@ -730,7 +730,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            angle: { name: 'angle', detail: 'Obbligatorio. Angolo espresso in gradi che si desidera convertire.' },
+            angle: { name: 'angolo', detail: 'Obbligatorio. Angolo espresso in gradi che si desidera convertire.' },
         },
     },
     RAND: {
@@ -755,8 +755,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rows: { name: 'rows', detail: 'Il numero di righe da restituire' },
-            columns: { name: 'columns', detail: 'Il numero di colonne da restituire' },
+            rows: { name: 'righe', detail: 'Il numero di righe da restituire' },
+            columns: { name: 'colonne', detail: 'Il numero di colonne da restituire' },
             min: { name: 'min', detail: 'Il numero minimo che si desidera venga restituito' },
             max: { name: 'max', detail: 'Il numero massimo che si desidera venga restituito' },
             wholeNumber: { name: 'whole_number', detail: 'Restituisce un numero intero o decimale VERO per un numero intero. FALSE per un numero decimale' },
@@ -772,8 +772,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            bottom: { name: 'bottom', detail: 'Obbligatorio. Intero più piccolo restituito da CASUALE.TRA.' },
-            top: { name: 'top', detail: 'Obbligatorio. Intero più grande restituito da CASUALE.TRA.' },
+            bottom: { name: 'minore', detail: 'Obbligatorio. Intero più piccolo restituito da CASUALE.TRA.' },
+            top: { name: 'maggiore', detail: 'Obbligatorio. Intero più grande restituito da CASUALE.TRA.' },
         },
     },
     ROMAN: {
@@ -786,13 +786,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero arabo che si desidera convertire.' },
-            form: { name: 'form', detail: 'Opzionale. Numero che specifica il tipo di numero romano desiderato. Lo stile dei numeri romani varia da Classico a Semplificato, diventando più conciso con l\'aumentare del valore di forma. Vedere l\'esempio relativo a ROMANO(499,0) seguente.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero arabo che si desidera convertire.' },
+            form: { name: 'forma', detail: 'Opzionale. Numero che specifica il tipo di numero romano desiderato. Lo stile dei numeri romani varia da Classico a Semplificato, diventando più conciso con l\'aumentare del valore di forma. Vedere l\'esempio relativo a ROMANO(499,0) seguente.' },
         },
     },
     ROUND: {
-        description: 'La funzione ARROTONDA arrotonda un numero al numero di cifre specificato. Se ad esempio la cella A1 contiene 23,7825 e si desidera arrotondare tale valore a due posizioni decimali, sarà possibile usare la formula seguente:',
-        abstract: 'La funzione ARROTONDA arrotonda un numero al numero di cifre specificato. Se ad esempio la cella A1 contiene 23,7825 e si desidera arrotondare tale valore a due posizioni decimali, sarà possibile usare la formula seguente:',
+        description: 'La funzione ARROTONDA arrotonda un numero al numero di cifre specificato.',
+        abstract: 'La funzione ARROTONDA arrotonda un numero al numero di cifre specificato.',
         links: [
             {
                 title: 'Istruzioni',
@@ -800,8 +800,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero da arrotondare.' },
-            numDigits: { name: 'num_digits', detail: 'Obbligatorio. Numero di cifre a cui arrotondare l\'argomento num.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero da arrotondare.' },
+            numDigits: { name: 'num_cifre', detail: 'Obbligatorio. Numero di cifre a cui arrotondare l\'argomento num.' },
         },
     },
     ROUNDBANK: {
@@ -809,13 +809,13 @@ const locale: typeof enUS = {
         abstract: 'Arrotonda un numero con il metodo dell\'arrotondamento bancario.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: '',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Numero che si desidera arrotondare con il metodo dell\'arrotondamento bancario.' },
-            numDigits: { name: 'num_digits', detail: 'Numero di cifre a cui si desidera arrotondare con il metodo dell\'arrotondamento bancario.' },
+            number: { name: 'num', detail: 'Numero che si desidera arrotondare con il metodo dell\'arrotondamento bancario.' },
+            numDigits: { name: 'num_cifre', detail: 'Numero di cifre a cui si desidera arrotondare con il metodo dell\'arrotondamento bancario.' },
         },
     },
     ROUNDDOWN: {
@@ -823,13 +823,13 @@ const locale: typeof enUS = {
         abstract: 'Arrotonda il valore assoluto di un numero per difetto.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/rounddown-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale che si desidera arrotondare per difetto.' },
-            numDigits: { name: 'num_digits', detail: 'Obbligatorio. Numero di cifre a cui si desidera arrotondare num.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale che si desidera arrotondare per difetto.' },
+            numDigits: { name: 'num_cifre', detail: 'Obbligatorio. Numero di cifre a cui si desidera arrotondare num.' },
         },
     },
     ROUNDUP: {
@@ -837,13 +837,13 @@ const locale: typeof enUS = {
         abstract: 'Arrotonda il valore assoluto di un numero, escluso zero, per eccesso.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/roundup-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale che si desidera arrotondare per eccesso.' },
-            numDigits: { name: 'num_digits', detail: 'Obbligatorio. Numero di cifre a cui si desidera arrotondare num.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale che si desidera arrotondare per eccesso.' },
+            numDigits: { name: 'num_cifre', detail: 'Obbligatorio. Numero di cifre a cui si desidera arrotondare num.' },
         },
     },
     SEC: {
@@ -851,12 +851,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la secante di un angolo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sec-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Angolo in radianti di cui si desidera ottenere la secante.' },
+            number: { name: 'num', detail: 'Angolo in radianti di cui si desidera ottenere la secante.' },
         },
     },
     SECH: {
@@ -869,7 +869,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Angolo in radianti di cui si desidera ottenere la secante iperbolica.' },
+            number: { name: 'num', detail: 'Angolo in radianti di cui si desidera ottenere la secante iperbolica.' },
         },
     },
     SERIESSUM: {
@@ -885,7 +885,7 @@ const locale: typeof enUS = {
             x: { name: 'x', detail: 'Obbligatorio. Valore di input della serie di potenze.' },
             n: { name: 'n', detail: 'Obbligatorio. Potenza iniziale alla quale si desidera elevare x.' },
             m: { name: 'm', detail: 'Obbligatorio. Incremento di n per ciascun termine della serie.' },
-            coefficients: { name: 'coefficients', detail: 'Obbligatorio. Insieme di coefficienti per ogni potenza successiva di x. Il numero di valori in coefficienti determina il numero di termini nella serie di potenze. Ad esempio, se coefficienti contiene tre valori, nella serie di potenze saranno presenti tre termini.' },
+            coefficients: { name: 'coefficienti', detail: 'Obbligatorio. Insieme di coefficienti per ogni potenza successiva di x. Il numero di valori in coefficienti determina il numero di termini nella serie di potenze. Ad esempio, se coefficienti contiene tre valori, nella serie di potenze saranno presenti tre termini.' },
         },
     },
     SEQUENCE: {
@@ -898,10 +898,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rows: { name: 'rows', detail: 'Il numero di righe da restituire' },
-            columns: { name: 'columns', detail: 'Il numero di colonne da restituire.' },
-            start: { name: 'start', detail: 'Il primo numero della sequenza' },
-            step: { name: 'step', detail: 'La quantità di incremento di ciascun valore successivo nella matrice' },
+            rows: { name: 'righe', detail: 'Il numero di righe da restituire' },
+            columns: { name: 'colonne', detail: 'Il numero di colonne da restituire.' },
+            start: { name: 'inizio', detail: 'Il primo numero della sequenza' },
+            step: { name: 'val_soglia', detail: 'La quantità di incremento di ciascun valore successivo nella matrice' },
         },
     },
     SIGN: {
@@ -914,7 +914,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale.' },
         },
     },
     SIN: {
@@ -922,12 +922,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il seno dell\'angolo specificato.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sin-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Angolo in radianti di cui si desidera il seno.' },
+            number: { name: 'num', detail: 'Obbligatorio. Angolo in radianti di cui si desidera il seno.' },
         },
     },
     SINH: {
@@ -940,7 +940,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale.' },
         },
     },
     SQRT: {
@@ -948,12 +948,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce una radice quadrata positiva.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sqrt-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero di cui si desidera la radice quadrata.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero di cui si desidera la radice quadrata.' },
         },
     },
     SQRTPI: {
@@ -961,12 +961,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la radice quadrata di (num * pi).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sqrtpi-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero per il quale viene moltiplicato pi greco.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero per il quale viene moltiplicato pi greco.' },
         },
     },
     SUBTOTAL: {
@@ -974,14 +974,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un subtotale in un elenco o in un database. In genere, risulta più semplice creare un elenco con i subtotali scegliendo Subtotale nel gruppo Struttura della scheda Dati nell\'applicazione desktop Excel. Dopo la creazione dell\'elenco con i subtotali, sarà possibile apportarvi delle modifiche modificando la funzione SUBTOTALE.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/subtotal-function',
             },
         ],
         functionParameter: {
-            functionNum: { name: 'function_num', detail: 'Obbligatorio. Numero 1-11 o 101-111 che specifica la funzione da usare per il subtotale. 1-11 include le righe nascoste manualmente, mentre 101-111 le esclude; le celle filtrate sono sempre escluse.' },
-            ref1: { name: 'ref1', detail: 'Obbligatorio. Primo riferimento o intervallo denominato del quale si desidera calcolare il subtotale.' },
-            ref2: { name: 'ref2', detail: 'Opzionale. Da 2 a 254 riferimenti o intervalli denominati dei quali si desidera calcolare il subtotale.' },
+            functionNum: { name: 'num_funzione', detail: 'Obbligatorio. Numero 1-11 o 101-111 che specifica la funzione da usare per il subtotale. 1-11 include le righe nascoste manualmente, mentre 101-111 le esclude; le celle filtrate sono sempre escluse.' },
+            ref1: { name: 'rif1', detail: 'Obbligatorio. Primo riferimento o intervallo denominato del quale si desidera calcolare il subtotale.' },
+            ref2: { name: 'rif2', detail: 'Opzionale. Da 2 a 254 riferimenti o intervalli denominati dei quali si desidera calcolare il subtotale.' },
         },
     },
     SUM: {
@@ -989,13 +989,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione SOMMA somma i valori. È possibile sommare singoli valori, riferimenti o intervalli di celle, o una combinazione dei tre.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sum-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'Number 1', detail: 'Primo numero da sommare. Il numero può essere simile a 4, a un riferimento di cella come B6 o a un intervallo di celle come B2:B8.' },
-            number2: { name: 'Number 2', detail: 'Secondo numero da sommare. È possibile specificare fino a 255 numeri in questo modo.' },
+            number1: { name: 'num1', detail: 'Primo numero da sommare. Il numero può essere simile a 4, a un riferimento di cella come B6 o a un intervallo di celle come B2:B8.' },
+            number2: { name: 'num2', detail: 'Secondo numero da sommare. È possibile specificare fino a 255 numeri in questo modo.' },
         },
     },
     SUMIF: {
@@ -1003,14 +1003,14 @@ const locale: typeof enUS = {
         abstract: 'Usare la funzione SOMMA.SE per sommare i valori di un intervallo che soddisfano i criteri specificati. Supponiamo ad esempio di voler sommare in una colonna contenente numeri solo i valori maggiori di 5. È possibile usare la formula seguente: =SOMMA.SE(B2:B25;">5")',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sumif-function',
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'Obbligatorio. Intervallo di celle da valutare in base ai criteri. Le celle di ogni intervallo devono contenere numeri oppure nomi, matrici o riferimenti che includono numeri. Le celle vuote e i valori di testo verranno ignorati. L\'intervallo selezionato può contenere date nel formato standard di Excel (vedere gli esempi di seguito).' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Criteri in forma di numero, espressione, riferimento di cella, testo o funzione che definisce le celle che verranno sommate. È possibile includere caratteri jolly: un punto interrogativo (?) per la corrispondenza con qualsiasi carattere singolo, un asterisco (*) per la corrispondenza con qualsiasi sequenza di caratteri. Per trovare un punto interrogativo o un asterisco, digitare una tilde ( ~ ) prima del carattere. Ad esempio, i criteri possono essere espressi come 32, ">32", B5, "3?", "mela*", "*~?" o OGGI(). Importante Qualsiasi criterio di testo o di altro tipo comprendente simboli logici o matematici deve essere racchiuso tra virgolette doppie ( " ). Se il criterio è numerico, le virgolette doppie non saranno necessarie.' },
-            sumRange: { name: 'sum_range', detail: 'Opzionale. Celle effettive da aggiungere, se si desidera aggiungere celle diverse da quelle specificate nell\'argomento intervallo . Se l\'argomento sum_range viene omesso, Verranno sommate le celle specificate nell\'argomento intervallo , ovvero le stesse celle a cui vengono applicati i criteri. Sum_range devono avere le stesse dimensioni e la stessa forma di intervallo . In caso contrario, potrebbero verificarsi problemi di prestazioni e la formula sommerà un intervallo di celle che inizia con la prima cella di sum_range ma ha le stesse dimensioni di intervallo . Ad esempio: intervallo int_somma Celle effettive sommate A1:A5 B1:B5 B1:B5 A1:A5 B1:K5 B1:B5' },
+            range: { name: 'intervallo', detail: 'Obbligatorio. Intervallo di celle da valutare in base ai criteri. Le celle di ogni intervallo devono contenere numeri oppure nomi, matrici o riferimenti che includono numeri. Le celle vuote e i valori di testo verranno ignorati. L\'intervallo selezionato può contenere date nel formato standard di Excel (vedere gli esempi di seguito).' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Criteri in forma di numero, espressione, riferimento di cella, testo o funzione che definisce le celle che verranno sommate. È possibile includere caratteri jolly: un punto interrogativo (?) per la corrispondenza con qualsiasi carattere singolo, un asterisco (*) per la corrispondenza con qualsiasi sequenza di caratteri. Per trovare un punto interrogativo o un asterisco, digitare una tilde ( ~ ) prima del carattere. Ad esempio, i criteri possono essere espressi come 32, ">32", B5, "3?", "mela*", "*~?" o OGGI(). Importante Qualsiasi criterio di testo o di altro tipo comprendente simboli logici o matematici deve essere racchiuso tra virgolette doppie ( " ). Se il criterio è numerico, le virgolette doppie non saranno necessarie.' },
+            sumRange: { name: 'int_somma', detail: 'Opzionale. Celle effettive da aggiungere, se si desidera aggiungere celle diverse da quelle specificate nell\'argomento intervallo . Se l\'argomento sum_range viene omesso, Verranno sommate le celle specificate nell\'argomento intervallo , ovvero le stesse celle a cui vengono applicati i criteri. Sum_range devono avere le stesse dimensioni e la stessa forma di intervallo . In caso contrario, potrebbero verificarsi problemi di prestazioni e la formula sommerà un intervallo di celle che inizia con la prima cella di sum_range ma ha le stesse dimensioni di intervallo . Ad esempio: intervallo int_somma Celle effettive sommate A1:A5 B1:B5 B1:B5 A1:A5 B1:K5 B1:B5' },
         },
     },
     SUMIFS: {
@@ -1018,16 +1018,16 @@ const locale: typeof enUS = {
         abstract: 'La funzione SOMMA.PIÙ.SE, una delle funzioni matematiche e trigonometriche , somma tutti i suoi argomenti che soddisfano più criteri. Ad esempio, si può usare SUMIFS per sommare il numero di rivenditori del paese che (1) risiedono in un singolo codice postale e (2) i cui profitti superano un determinato valore in dollari.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sumifs-function',
             },
         ],
         functionParameter: {
-            sumRange: { name: 'sum_range', detail: 'Intervallo di celle da sommare.' },
-            criteriaRange1: { name: 'criteria_range1', detail: 'Intervallo testato con Criteri1 . Criteria_range1 e Criteri1 impostano una coppia di ricerca in base alla quale viene eseguita la ricerca di criteri specifici in un intervallo. Una volta trovati gli elementi nell\'intervallo, vengono aggiunti i valori corrispondenti in Sum_range .' },
-            criteria1: { name: 'criteria1', detail: 'Criteri che definiscono quali celle in Criteria_range1 verranno aggiunte. Ad esempio, i criteri possono essere immessi come 32, "32", B4 , "mele" o "32". For example, criteria can be entered as 32 , ">32" , B4, "apples" or "32".' },
-            criteriaRange2: { name: 'criteriaRange2', detail: 'Intervalli aggiuntivi e criteri associati. È possibile immettere fino a 127 coppie di intervalli/criteri.' },
-            criteria2: { name: 'criteria2', detail: 'Intervalli aggiuntivi e criteri associati. È possibile immettere fino a 127 coppie di intervalli/criteri.' },
+            sumRange: { name: 'int_somma', detail: 'Intervallo di celle da sommare.' },
+            criteriaRange1: { name: 'intervallo_criteri1', detail: 'Intervallo testato con Criteri1 . Criteria_range1 e Criteri1 impostano una coppia di ricerca in base alla quale viene eseguita la ricerca di criteri specifici in un intervallo. Una volta trovati gli elementi nell\'intervallo, vengono aggiunti i valori corrispondenti in Sum_range .' },
+            criteria1: { name: 'criteri1', detail: 'Criteri che definiscono quali celle in Criteria_range1 verranno aggiunte. Ad esempio, i criteri possono essere immessi come 32, "32", B4 , "mele" o "32". For example, criteria can be entered as 32 , ">32" , B4, "apples" or "32".' },
+            criteriaRange2: { name: 'intervallo_criteri2', detail: 'Intervalli aggiuntivi e criteri associati. È possibile immettere fino a 127 coppie di intervalli/criteri.' },
+            criteria2: { name: 'criteri2', detail: 'Intervalli aggiuntivi e criteri associati. È possibile immettere fino a 127 coppie di intervalli/criteri.' },
         },
     },
     SUMPRODUCT: {
@@ -1035,13 +1035,13 @@ const locale: typeof enUS = {
         abstract: 'MATR.SOMMA.PRODOTTO corrisponde a tutte le istanze dell\'elemento Y/Dimensione M e le somma, quindi per questo esempio 21 più 41 è uguale a 62.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sumproduct-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Il primo argomento matrice di cui si desidera moltiplicare e quindi sommare gli elementi.' },
-            array2: { name: 'array', detail: 'Argomenti matrice da 2 a 255 di cui si desidera moltiplicare e quindi sommare i componenti.' },
+            array1: { name: 'matrice', detail: 'Il primo argomento matrice di cui si desidera moltiplicare e quindi sommare gli elementi.' },
+            array2: { name: 'matrice', detail: 'Argomenti matrice da 2 a 255 di cui si desidera moltiplicare e quindi sommare i componenti.' },
         },
     },
     SUMSQ: {
@@ -1054,8 +1054,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Num1 è obbligatorio. I numeri successivi sono facoltativi. Possono essere presenti un massimo di 255 argomenti di cui si desidera la somma dei quadrati.' },
-            number2: { name: 'number2', detail: 'Num1 è obbligatorio. I numeri successivi sono facoltativi. Possono essere presenti un massimo di 255 argomenti di cui si desidera la somma dei quadrati.' },
+            number1: { name: 'num1', detail: 'Num1 è obbligatorio. I numeri successivi sono facoltativi. Possono essere presenti un massimo di 255 argomenti di cui si desidera la somma dei quadrati.' },
+            number2: { name: 'num2', detail: 'Num1 è obbligatorio. I numeri successivi sono facoltativi. Possono essere presenti un massimo di 255 argomenti di cui si desidera la somma dei quadrati.' },
         },
     },
     SUMX2MY2: {
@@ -1068,8 +1068,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Obbligatorio. Prima matrice o primo intervallo di valori.' },
-            arrayY: { name: 'array_y', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di valori.' },
+            arrayX: { name: 'matrice_x', detail: 'Obbligatorio. Prima matrice o primo intervallo di valori.' },
+            arrayY: { name: 'matrice_y', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di valori.' },
         },
     },
     SUMX2PY2: {
@@ -1082,8 +1082,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Obbligatorio. Prima matrice o primo intervallo di valori.' },
-            arrayY: { name: 'array_y', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di valori.' },
+            arrayX: { name: 'matrice_x', detail: 'Obbligatorio. Prima matrice o primo intervallo di valori.' },
+            arrayY: { name: 'matrice_y', detail: 'Obbligatorio. Seconda matrice o secondo intervallo di valori.' },
         },
     },
     SUMXMY2: {
@@ -1096,8 +1096,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            arrayX: { name: 'array_x', detail: 'Prima matrice o primo intervallo di valori. Obbligatorio.' },
-            arrayY: { name: 'array_y', detail: 'Seconda matrice o secondo intervallo di valori. Obbligatorio.' },
+            arrayX: { name: 'matrice_x', detail: 'Prima matrice o primo intervallo di valori. Obbligatorio.' },
+            arrayY: { name: 'matrice_y', detail: 'Seconda matrice o secondo intervallo di valori. Obbligatorio.' },
         },
     },
     TAN: {
@@ -1105,12 +1105,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la tangente dell\'angolo specificato.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/tan-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Angolo in radianti di cui si desidera la tangente.' },
+            number: { name: 'num', detail: 'Obbligatorio. Angolo in radianti di cui si desidera la tangente.' },
         },
     },
     TANH: {
@@ -1118,12 +1118,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la tangente iperbolica di un numero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/tanh-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero reale.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero reale.' },
         },
     },
     TRUNC: {
@@ -1131,13 +1131,13 @@ const locale: typeof enUS = {
         abstract: 'La funzione TRONCA tronca un numero in un numero intero rimuovendo la parte frazionaria del numero.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/trunc-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero che si desidera troncare.' },
-            numDigits: { name: 'num_digits', detail: 'Opzionale. Numero che specifica la precisione del troncamento. Il valore predefinito di num_cifre è 0 (zero).' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero che si desidera troncare.' },
+            numDigits: { name: 'num_cifre', detail: 'Opzionale. Numero che specifica la precisione del troncamento. Il valore predefinito di num_cifre è 0 (zero).' },
         },
     },
 };

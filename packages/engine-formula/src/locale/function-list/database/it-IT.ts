@@ -28,8 +28,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'è l\'intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'indica la colonna usata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'è l\'intervallo di celle che contiene le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'indica la colonna usata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'è l\'intervallo di celle che contiene le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DCOUNT: {
@@ -43,8 +43,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile usare qualsiasi intervallo per l\'argomento di criteri, purché l\'argomento includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile usare qualsiasi intervallo per l\'argomento di criteri, purché l\'argomento includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DCOUNTA: {
@@ -58,8 +58,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Opzionale. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Opzionale. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DGET: {
@@ -73,8 +73,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DMAX: {
@@ -88,8 +88,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DMIN: {
@@ -103,8 +103,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DPRODUCT: {
@@ -118,8 +118,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DSTDEV: {
@@ -127,14 +127,14 @@ const locale: typeof enUS = {
         abstract: 'Calcola la deviazione standard di una popolazione in base a un campione utilizzando i numeri di un campo (colonna) di record di un elenco o database che soddisfano le condizioni specificate.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/dstdev-function',
             },
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DSTDEVP: {
@@ -148,8 +148,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DSUM: {
@@ -163,8 +163,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Questo è l\'intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate sono record e le colonne di dati sono campi . La prima riga di un elenco contiene le etichette per ogni colonna contenuta.' },
-            field: { name: 'field', detail: 'Obbligatorio. Specifica quale colonna viene usata nella funzione. Specificare l\'etichetta di colonna racchiusa tra virgolette doppie, ad esempio "Età" o "Rendimento". In alternativa, è possibile specificare un numero, senza virgolette, che rappresenta la posizione della colonna all\'interno dell\'elenco, ad esempio 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Questo è l\'intervallo di celle che contiene le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Specifica quale colonna viene usata nella funzione. Specificare l\'etichetta di colonna racchiusa tra virgolette doppie, ad esempio "Età" o "Rendimento". In alternativa, è possibile specificare un numero, senza virgolette, che rappresenta la posizione della colonna all\'interno dell\'elenco, ad esempio 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Questo è l\'intervallo di celle che contiene le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DVAR: {
@@ -178,8 +178,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
     DVARP: {
@@ -193,8 +193,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             database: { name: 'database', detail: 'Obbligatorio. Intervallo di celle che costituisce l\'elenco o il database. Un database è un elenco di dati correlati in cui le righe di informazioni correlate costituiscono i record e le colonne di dati i campi. La prima riga dell\'elenco contiene le etichette relative a ciascuna colonna.' },
-            field: { name: 'field', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
-            criteria: { name: 'criteria', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
+            field: { name: 'campo', detail: 'Obbligatorio. Indica quale colonna viene utilizzata nella funzione. Immettere l\'etichetta di colonna racchiusa tra virgolette doppie, quale "Età" o "Rendimento", oppure immettere un numero, senza racchiuderlo tra virgolette, che rappresenta la posizione della colonna nell\'elenco, ovvero 1 per la prima colonna, 2 per la seconda colonna e così via.' },
+            criteria: { name: 'criteri', detail: 'Obbligatorio. Intervallo di celle contenente le condizioni specificate. È possibile utilizzare qualsiasi intervallo per l\'argomento di criteri, purché includa almeno un\'etichetta di colonna e una cella sottostante l\'etichetta di colonna in cui specificare una condizione per la colonna.' },
         },
     },
 };

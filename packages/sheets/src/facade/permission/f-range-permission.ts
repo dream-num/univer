@@ -14,17 +14,15 @@
  * limitations under the License.
  */
 
-import type { ICollaborator } from '@univerjs/protocol';
-import type { IAddRangeProtectionMutationParams } from '@univerjs/sheets';
+import type { IRangeProtectionRule } from '@univerjs/sheets';
+import { Inject, Injector, Rectangle } from '@univerjs/core';
+import { FBase } from '@univerjs/core/facade';
+import { RangeProtectionRuleModel } from '@univerjs/sheets';
 import type { FRange } from '../f-range';
 import type { FWorksheet } from '../f-worksheet';
+import type { FRangeProtectionRule } from './f-range-protection-rule';
 import type { IRangeProtectionOptions } from './permission-types';
-import { generateRandomId, IAuthzIoService, ICommandService, Inject, Injector, Rectangle } from '@univerjs/core';
-import { FBase } from '@univerjs/core/facade';
-import { UnitObject, UnitRole } from '@univerjs/protocol';
-import { AddRangeProtectionMutation, EditStateEnum, RangeProtectionRuleModel } from '@univerjs/sheets';
-import { FRangeProtectionRule } from './f-range-protection-rule';
-import { determineEditState, determineScope, determineViewState, getListRangeProtectionRules } from './util';
+import { getListRangeProtectionRules } from './util';
 
 /**
  * Implementation class for RangePermission
@@ -39,8 +37,6 @@ export class FRangePermission extends FBase {
         private readonly _range: FRange,
         private readonly _worksheet: FWorksheet,
         @Inject(Injector) private readonly _injector: Injector,
-        @Inject(IAuthzIoService) private readonly _authzIoService: IAuthzIoService,
-        @Inject(ICommandService) private readonly _commandService: ICommandService,
         @Inject(RangeProtectionRuleModel) private readonly _rangeProtectionRuleModel: RangeProtectionRuleModel
     ) {
         super();
@@ -61,14 +57,14 @@ export class FRangePermission extends FBase {
      * ```
      */
     isProtected(): boolean {
-        const rules = this._rangeProtectionRuleModel.getSubunitRuleList(this._unitId, this._subUnitId);
+        return this._getIntersectingRules().length > 0;
+    }
 
-        // Filter rules that intersect with the current range
-        const matchingRules = rules.filter((rule) =>
+    private _getIntersectingRules(): IRangeProtectionRule[] {
+        const rules = this._rangeProtectionRuleModel.getSubunitRuleList(this._unitId, this._subUnitId);
+        return rules.filter((rule) =>
             rule.ranges.some((ruleRange) => Rectangle.intersects(ruleRange, this._range.getRange()))
         );
-
-        return matchingRules.length > 0;
     }
 
     /**
@@ -94,76 +90,7 @@ export class FRangePermission extends FBase {
             throw new Error('Range is already protected');
         }
 
-        const editState = determineEditState(options?.allowedUsers);
-        const viewState = determineViewState(options?.allowViewByOthers);
-        const scope = determineScope(editState, viewState);
-
-        // Fetch existing collaborators if allowedUsers is provided
-        const collaborators: ICollaborator[] = [];
-        if (editState === EditStateEnum.DesignedUserCanEdit) {
-            const existingCollaborators = await this._authzIoService.listCollaborators({
-                objectID: this._unitId,
-                unitID: this._unitId,
-            });
-
-            options!.allowedUsers!.forEach((userId) => {
-                const existingCollaborator = existingCollaborators.find((c) => c.subject?.userID === userId || c.id === userId);
-                if (!existingCollaborator) {
-                    console.error(`User ${userId} not found in existing collaborators`);
-                    return;
-                }
-
-                collaborators.push({
-                    id: existingCollaborator.id,
-                    role: UnitRole.Editor,
-                    subject: existingCollaborator.subject,
-                });
-            });
-        }
-
-        // Create permission ID with collaborators support
-        const permissionId = await this._authzIoService.create({
-            objectType: UnitObject.SelectRange,
-            selectRangeObject: {
-                collaborators,
-                unitID: this._unitId,
-                name: options?.name || '',
-                scope,
-            },
-        });
-        const ruleId = `ruleId_${generateRandomId(6)}`;
-
-        const result = this._commandService.syncExecuteCommand<IAddRangeProtectionMutationParams>(AddRangeProtectionMutation.id, {
-            unitId: this._unitId,
-            subUnitId: this._subUnitId,
-            rules: [{
-                ranges: [this._range.getRange()],
-                permissionId,
-                id: ruleId,
-                description: options?.name,
-                unitType: UnitObject.SelectRange,
-                unitId: this._unitId,
-                subUnitId: this._subUnitId,
-                viewState,
-                editState,
-            }],
-        });
-
-        if (!result) {
-            throw new Error('Failed to add range protection');
-        }
-
-        // Create and return FRangeProtectionRule instance
-        const rule = this._injector.createInstance(
-            FRangeProtectionRule,
-            this._unitId,
-            this._subUnitId,
-            ruleId,
-            permissionId,
-            [this._range],
-            options || {}
-        );
-
+        const [rule] = await this._worksheet.getWorksheetPermission().protectRanges([{ ranges: [this._range], options }]);
         return rule;
     }
 
@@ -181,19 +108,8 @@ export class FRangePermission extends FBase {
      * ```
      */
     async unprotect(): Promise<boolean> {
-        const rules = await this.listRules({ ignoreCollaborators: true });
-        if (rules.length === 0) return true;
-
-        const results = await Promise.all(rules.map((rule) => rule.remove()));
-
-        for (const result of results) {
-            if (!result) {
-                console.error('Failed to remove some range protection rules');
-                return false;
-            }
-        }
-
-        return true;
+        const ids = this._getIntersectingRules().map((rule) => rule.id);
+        return this._worksheet.getWorksheetPermission().unprotectRules(ids);
     }
 
     /**

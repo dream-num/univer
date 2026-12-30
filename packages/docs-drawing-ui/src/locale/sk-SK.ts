@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'Zvisle',
             absolutePosition: 'Absolútna pozícia (px)',
             toTheRightOf: 'vpravo od',
-            bellow: 'pod',
+            below: 'pod',
             options: 'Možnosti',
             moveObjectWithText: 'Presunúť objekt s textom',
             column: 'Stĺpec',

@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '限制特定大小的陣列結果。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3267036?hl=zh-Hant',
             },
         ],
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: '將一或多個範圍中的所有值合併至單一欄。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/10307761?hl=zh-Hant',
             },
         ],

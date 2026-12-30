@@ -14,10 +14,9 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IMutation, IMutationInfo } from '@univerjs/core';
+import type { IMutation } from '@univerjs/core';
+import { CommandType, Tools } from '@univerjs/core';
 import type { IRangeProtectionRule } from '../../models/range-protection-rule.model';
-
-import { CommandType } from '@univerjs/core';
 import { RangeProtectionRuleModel } from '../../models/range-protection-rule.model';
 
 export interface ISetRangeProtectionMutationParams {
@@ -33,23 +32,8 @@ export const SetRangeProtectionMutation: IMutation<ISetRangeProtectionMutationPa
     handler: (accessor, params) => {
         const { unitId, subUnitId, rule, ruleId } = params;
         const selectionProtectionRuleModel = accessor.get(RangeProtectionRuleModel);
-        selectionProtectionRuleModel.setRule(unitId, subUnitId, ruleId, rule);
+        // Structural edits shift the live coordinates in place. Keep the undo/redo payload independent.
+        selectionProtectionRuleModel.setRule(unitId, subUnitId, ruleId, Tools.deepClone(rule));
         return true;
     },
-};
-export const FactorySetRangeProtectionMutation = (accessor: IAccessor, param: ISetRangeProtectionMutationParams) => {
-    const { unitId, subUnitId, ruleId } = param;
-    const selectionProtectionRuleModel = accessor.get(RangeProtectionRuleModel);
-    const oldRule = selectionProtectionRuleModel.getRule(unitId, subUnitId, ruleId);
-    if (!oldRule) {
-        return null;
-    }
-    const result: IMutationInfo<ISetRangeProtectionMutationParams> = {
-        id: SetRangeProtectionMutation.id,
-        params: {
-            ...param,
-            rule: oldRule,
-        },
-    };
-    return result;
 };

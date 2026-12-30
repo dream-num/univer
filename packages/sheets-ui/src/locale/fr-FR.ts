@@ -176,7 +176,7 @@ const locale: typeof enUS = {
             copy: 'Copier',
             cut: 'Couper',
             paste: 'Coller',
-            copySpecial: 'Collage spécial',
+            copySpecial: 'Copie spéciale',
             pasteSpecial: 'Collage spécial',
             pasteValue: 'Coller la valeur',
             pasteFormat: 'Coller le format',

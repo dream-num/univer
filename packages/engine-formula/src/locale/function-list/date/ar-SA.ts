@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'start_date', detail: 'تاريخ يمثل التاريخ الأول أو تاريخ البدء لفترة معينة. يمكن إدخال التواريخ كسلاسل نصية داخل علامات اقتباس (مثلاً، "30/1/2001")، أو كأرقام تسلسلية (مثلاً، 36921 الذي يمثل 30 يناير 2001، إذا كنت تستخدم نظام تاريخ 1900)، أو كنتائج صيغ أو دالات أخرى (مثلاً، DATEVALUE("2001/1/30")‎).' },
             endDate: { name: 'end_date', detail: 'تاريخ يمثّل آخر تاريخ، أو تاريخ الانتهاء، في الفترة الزمنية.' },
-            unit: { name: 'Unit', detail: 'نوع المعلومات التي تريد إرجاعها، حيث: الوحدة****إرجاع " Y "عدد السنوات الكاملة في الفترة." M "عدد الأشهر المكتملة في الفترة." D "عدد الأيام في الفترة." MD "الفرق بين الأيام في start_date end_date. يتم تجاهل الأشهر والسنوات في التواريخ. الهامه: لا نوصي باستخدام الوسيطة "MD"، حيث توجد قيود معروفة عليها. راجع قسم المشكلات المعروفة أدناه." YM "الفرق بين الأشهر في start_date end_date. يتم تجاهل أيام وسنوات التواريخ" YD "الفرق بين أيام start_date end_date. يتم تجاهل السنوات في التواريخ.' },
+            unit: { name: 'Unit', detail: 'نوع المعلومات التي تريد إرجاعها، حيث: "Y": عدد السنوات الكاملة في الفترة. "M": عدد الأشهر المكتملة في الفترة. "D": عدد الأيام في الفترة. "MD": الفرق بين الأيام في start_date وend_date مع تجاهل الأشهر والسنوات (لا يُنصح باستخدامه لوجود قيود معروفة). "YM": الفرق بين الأشهر في start_date وend_date مع تجاهل الأيام والسنوات. "YD": الفرق بين الأيام في start_date وend_date مع تجاهل السنوات.' },
         },
     },
     DATEVALUE: {
@@ -135,7 +135,7 @@ const locale: typeof enUS = {
         abstract: 'يحوّل طابع وقت حقبة Unix بالثواني أو المللي ثانية أو الميكروثانية إلى تاريخ ووقت بالتوقيت العالمي المنسق (UTC).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/13193461?hl=ar',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الرقم العشري لوقت محدد. إذا كانت الخلية بالتنسيق عام قبل إدخال الدالة، فيتم تنسيق الخلية كتاريخ.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/time-function',
             },
         ],
@@ -285,7 +285,7 @@ const locale: typeof enUS = {
         abstract: 'يحوّل رقماً مقدماً إلى تاريخ.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/3094239?hl=ar',
             },
         ],
@@ -310,7 +310,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة يوم الأسبوع المطابق لأحد التواريخ. يتم تقديم اليوم كعدد صحيح، وهو يتراوح من 1 (الأحد) إلى 7 (السبت)، بشكل افتراضي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/weekday-function',
             },
         ],

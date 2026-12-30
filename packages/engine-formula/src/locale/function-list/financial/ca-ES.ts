@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'interès acumulat d\'un valor que paga interessos periòdics',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/accrint-function',
             },
         ],
@@ -42,7 +42,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'interès acumulat d\'un valor que paga interessos al venciment.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/accrintm-function',
             },
         ],
@@ -59,7 +59,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització de cada període comptable mitjançant un coeficient d\'amortització.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/amordegrc-function',
             },
         ],
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització de cada període comptable.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/amorlinc-function',
             },
         ],
@@ -97,7 +97,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de dies des de l\'inici del període de cupó fins a la data de liquidació.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/coupdaybs-function',
             },
         ],
@@ -113,7 +113,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de dies del període de cupó que conté la data de liquidació.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/coupdays-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de dies des de la data de liquidació fins a la data del cupó següent.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/coupdaysnc-function',
             },
         ],
@@ -145,7 +145,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la data del cupó següent després de la data de liquidació.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/coupncd-function',
             },
         ],
@@ -161,7 +161,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de cupons pagables entre la data de liquidació i la data de venciment.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/coupnum-function',
             },
         ],
@@ -177,7 +177,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la data del cupó anterior a la data de liquidació.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/couppcd-function',
             },
         ],
@@ -193,7 +193,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna els interessos acumulats pagats entre dos períodes.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/cumipmt-function',
             },
         ],
@@ -211,7 +211,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el principal acumulat pagat d\'un préstec entre dos períodes.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/cumprinc-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització d\'un actiu per a un període especificat mitjançant el mètode de saldo decreixent a tipus fix.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/db-function',
             },
         ],
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització d\'un actiu per a un període especificat mitjançant el mètode de saldo decreixent doble o un altre mètode que especifiqueu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ddb-function',
             },
         ],
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la taxa de descompte d\'un valor.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/disc-function',
             },
         ],
@@ -280,7 +280,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix un preu en dòlars expressat com a fracció en un preu en dòlars expressat com a nombre decimal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/dollarde-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: 'Converteix un preu en dòlars expressat com a nombre decimal en un preu en dòlars expressat com a fracció.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/dollarfr-function',
             },
         ],
@@ -308,7 +308,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la durada anual d\'un valor amb pagaments d\'interessos periòdics.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/duration-function',
             },
         ],
@@ -322,17 +322,17 @@ const locale: typeof enUS = {
         },
     },
     EFFECT: {
-        description: 'Devuelve la tasa de interés anual efectiva',
-        abstract: 'Devuelve la tasa de interés anual efectiva',
+        description: 'Retorna el tipus d’interès anual efectiu.',
+        abstract: 'Retorna el tipus d’interès anual efectiu.',
         links: [
             {
-                title: 'Instrucciones',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/effect-function',
             },
         ],
         functionParameter: {
-            nominalRate: { name: 'tasa_nominal', detail: 'La tasa de interés nominal.' },
-            npery: { name: 'núm_per_año', detail: 'El número de periodos de composición por año.' },
+            nominalRate: { name: 'taxa_nominal', detail: 'El tipus d’interès nominal.' },
+            npery: { name: 'núm_per_any', detail: 'El nombre de períodes de composició per any.' },
         },
     },
     FV: {
@@ -340,7 +340,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor futur d\'una inversió.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/fv-function',
             },
         ],
@@ -357,7 +357,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor futur d\'un principal inicial després d\'aplicar una sèrie de tipus d\'interès compostos.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/fvschedule-function',
             },
         ],
@@ -367,38 +367,38 @@ const locale: typeof enUS = {
         },
     },
     INTRATE: {
-        description: 'Devuelve la tasa de interés para la inversión total en un valor bursátil.',
-        abstract: 'Devuelve la tasa de interés para la inversión total en un valor bursátil.',
+        description: 'Retorna el tipus d’interès per a la inversió total en un valor borsari.',
+        abstract: 'Retorna el tipus d’interès per a la inversió total en un valor borsari.',
         links: [
             {
-                title: 'Instrucciones',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/intrate-function',
             },
         ],
         functionParameter: {
-            settlement: { name: 'liquidación', detail: 'Obligatorio. La fecha de liquidación del valor bursátil. La fecha de liquidación del valor bursátil es la fecha posterior a la fecha de emisión en la que el comprador adquiere el valor bursátil.' },
-            maturity: { name: 'vencimiento', detail: 'Obligatorio. La fecha de vencimiento del valor bursátil. La fecha de vencimiento es aquella en la que expira el valor bursátil.' },
-            investment: { name: 'inversión', detail: 'Obligatorio. Es la cantidad de dinero invertido en el valor bursátil.' },
-            redemption: { name: 'rescate', detail: 'Obligatorio. Es el valor que se recibirá en la fecha de vencimiento.' },
-            basis: { name: 'base', detail: 'Opcional. Determina en qué tipo de base deben contarse los días.' },
+            settlement: { name: 'liquidació', detail: 'Obligatori. La data de liquidació del valor borsari, que és la data posterior a la data d’emissió en què el comprador adquireix el valor.' },
+            maturity: { name: 'venciment', detail: 'Obligatori. La data de venciment del valor borsari, quan expira el valor.' },
+            investment: { name: 'inversió', detail: 'Obligatori. La quantitat de diners invertida en el valor borsari.' },
+            redemption: { name: 'rescat', detail: 'Obligatori. El valor que es rebrà en la data de venciment.' },
+            basis: { name: 'base', detail: 'Opcional. Determina amb quin tipus de base s’han de comptar els dies.' },
         },
     },
     IPMT: {
-        description: 'Devuelve el pago de intereses de una inversión durante un periodo determinado',
-        abstract: 'Devuelve el pago de intereses de una inversión durante un periodo determinado',
+        description: 'Retorna el pagament d’interessos d’una inversió durant un període determinat.',
+        abstract: 'Retorna el pagament d’interessos d’una inversió durant un període determinat.',
         links: [
             {
-                title: 'Instrucciones',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ipmt-function',
             },
         ],
         functionParameter: {
-            rate: { name: 'tasa', detail: 'La tasa de interés por periodo.' },
-            per: { name: 'periodo', detail: 'El periodo para el cual desea buscar el interés y debe estar en el rango de 1 a núm_pagos.' },
-            nper: { name: 'núm_pagos', detail: 'El número total de periodos de pago en una anualidad.' },
-            pv: { name: 'va', detail: 'El valor actual, o la cantidad total que vale ahora una serie de pagos futuros.' },
-            fv: { name: 'vf', detail: 'El valor futuro, o un saldo en efectivo que desea lograr después de realizar el último pago.' },
-            type: { name: 'tipo', detail: 'El número 0 o 1 e indica cuándo vencen los pagos.' },
+            rate: { name: 'taxa', detail: 'El tipus d’interès per període.' },
+            per: { name: 'per', detail: 'El període pel qual voleu trobar l’interès; ha d’estar entre 1 i núm_per.' },
+            nper: { name: 'núm_per', detail: 'El nombre total de períodes de pagament d’una anualitat.' },
+            pv: { name: 'va', detail: 'El valor actual o la quantitat total que val ara una sèrie de pagaments futurs.' },
+            fv: { name: 'vf', detail: 'El valor futur o un saldo en efectiu que voleu assolir després d’efectuar l’últim pagament.' },
+            type: { name: 'tipus', detail: 'El nombre 0 o 1 que indica quan vencen els pagaments.' },
         },
     },
     IRR: {
@@ -406,7 +406,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la taxa interna de rendiment d\'una sèrie de fluxos d\'efectiu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/irr-function',
             },
         ],
@@ -420,7 +420,7 @@ const locale: typeof enUS = {
         abstract: 'Calcula els interessos pagats durant un període específic d\'una inversió.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ispmt-function',
             },
         ],
@@ -436,7 +436,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la durada modificada de Macaulay d\'un valor amb un valor nominal suposat de 100 dòlars.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/mduration-function',
             },
         ],
@@ -454,7 +454,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la taxa interna de rendiment quan els fluxos d\'efectiu positius i negatius es financen a tipus diferents.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/mirr-function',
             },
         ],
@@ -469,7 +469,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la taxa d\'interès nominal anual.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/nominal-function',
             },
         ],
@@ -483,7 +483,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de períodes d\'una inversió.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/nper-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor actual net d\'una inversió basat en una sèrie de fluxos d\'efectiu periòdics i una taxa de descompte.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/npv-function',
             },
         ],
@@ -515,7 +515,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el preu per un valor nominal de 100 dòlars d\'un valor amb un primer període irregular.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/oddfprice-function',
             },
         ],
@@ -536,7 +536,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment d\'un valor amb un primer període irregular.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/oddfyield-function',
             },
         ],
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el preu per un valor nominal de 100 dòlars d\'un valor amb un últim període irregular.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/oddlprice-function',
             },
         ],
@@ -577,7 +577,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment d\'un valor amb un últim període irregular.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/oddlyield-function',
             },
         ],
@@ -597,7 +597,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el nombre de períodes necessaris perquè una inversió arribi a un valor especificat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/pduration-function',
             },
         ],
@@ -612,7 +612,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el pagament periòdic d\'una anualitat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/pmt-function',
             },
         ],
@@ -629,7 +629,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el pagament del principal d\'una inversió per a un període determinat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/ppmt-function',
             },
         ],
@@ -647,7 +647,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el preu per un valor nominal de 100 dòlars d\'un valor que paga interessos periòdics.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/price-function',
             },
         ],
@@ -666,7 +666,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el preu per un valor nominal de 100 dòlars d\'un valor descomptat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/pricedisc-function',
             },
         ],
@@ -683,7 +683,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el preu per un valor nominal de 100 dòlars d\'un valor que paga interessos al venciment.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/pricemat-function',
             },
         ],
@@ -701,7 +701,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor actual d\'una inversió.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/pv-function',
             },
         ],
@@ -718,7 +718,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la taxa d\'interès per període d\'una anualitat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/rate-function',
             },
         ],
@@ -736,7 +736,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'import rebut al venciment per un valor totalment invertit.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/received-function',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna un tipus d\'interès equivalent per al creixement d\'una inversió.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/rri-function',
             },
         ],
@@ -768,7 +768,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització lineal d\'un actiu per a un període.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/sln-function',
             },
         ],
@@ -783,7 +783,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització d\'un actiu per a un període especificat mitjançant el mètode de la suma dels dígits dels anys.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/syd-function',
             },
         ],
@@ -799,7 +799,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment equivalent a un bo d\'una lletra del Tresor.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/tbilleq-function',
             },
         ],
@@ -814,7 +814,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el preu per un valor nominal de 100 dòlars d\'una lletra del Tresor.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/tbillprice-function',
             },
         ],
@@ -829,7 +829,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment d\'una lletra del Tresor.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/tbillyield-function',
             },
         ],
@@ -844,7 +844,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna l\'amortització d\'un actiu per a un període especificat o parcial mitjançant un mètode de saldo decreixent.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/vdb-function',
             },
         ],
@@ -863,7 +863,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna la taxa interna de rendiment d\'un calendari de fluxos d\'efectiu que no és necessàriament periòdic.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/xirr-function',
             },
         ],
@@ -878,7 +878,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el valor actual net d\'un calendari de fluxos d\'efectiu que no és necessàriament periòdic.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/xnpv-function',
             },
         ],
@@ -893,7 +893,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment d\'un valor que paga interessos periòdics.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/yield-function',
             },
         ],
@@ -912,7 +912,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment anual d\'un valor descomptat; per exemple, una lletra del Tresor.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/yielddisc-function',
             },
         ],
@@ -929,7 +929,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna el rendiment anual d\'un valor que paga interessos al venciment.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruccions',
                 url: 'https://support.microsoft.com/ca-es/excel/functions/yieldmat-function',
             },
         ],

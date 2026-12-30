@@ -15,13 +15,37 @@
  */
 
 import { UnitAction } from '@univerjs/protocol';
-import { WorksheetCopyPermission, WorksheetDeleteColumnPermission, WorksheetDeleteProtectionPermission, WorksheetDeleteRowPermission, WorksheetEditExtraObjectPermission, WorksheetEditPermission, WorksheetFilterPermission, WorksheetInsertColumnPermission, WorksheetInsertHyperlinkPermission, WorksheetInsertRowPermission, WorksheetManageCollaboratorPermission, WorksheetPivotTablePermission, WorksheetSetCellStylePermission, WorksheetSetCellValuePermission, WorksheetSetColumnStylePermission, WorksheetSetRowStylePermission, WorksheetSortPermission, WorksheetViewPermission } from '../permission-point';
+import { WorksheetCopyPermission } from '../permission-point/worksheet/copy';
+import { WorksheetDeleteColumnPermission } from '../permission-point/worksheet/delete-column';
+import { WorksheetDeleteProtectionPermission } from '../permission-point/worksheet/delete-protection';
+import { WorksheetDeleteRowPermission } from '../permission-point/worksheet/delete-row';
+import { WorksheetEditPermission } from '../permission-point/worksheet/edit';
+import { WorksheetEditExtraObjectPermission } from '../permission-point/worksheet/edit-extra-object';
+import { WorksheetFilterPermission } from '../permission-point/worksheet/filter';
+import { WorksheetInsertColumnPermission } from '../permission-point/worksheet/insert-column';
+import { WorksheetInsertHyperlinkPermission } from '../permission-point/worksheet/insert-hyperlink';
+import { WorksheetInsertRowPermission } from '../permission-point/worksheet/insert-row';
+import { WorksheetManageCollaboratorPermission } from '../permission-point/worksheet/manage-collaborator';
+import { WorksheetPivotTablePermission } from '../permission-point/worksheet/pivot-table';
+import { WorksheetSelectProtectedCellsPermission } from '../permission-point/worksheet/select-protected-cells';
+import { WorksheetSelectUnProtectedCellsPermission } from '../permission-point/worksheet/select-un-protected-cells';
+import { WorksheetSetCellStylePermission } from '../permission-point/worksheet/set-cell-style';
+import { WorksheetSetCellValuePermission } from '../permission-point/worksheet/set-cell-value';
+import { WorksheetSetColumnStylePermission } from '../permission-point/worksheet/set-column-style';
+import { WorksheetSetRowStylePermission } from '../permission-point/worksheet/set-row-style';
+import { WorksheetSortPermission } from '../permission-point/worksheet/sort';
+import { WorksheetViewPermission } from '../permission-point/worksheet/view';
+import { baseProtectionActions } from '../range-permission/util';
+
+export const worksheetProtectionActions = [...baseProtectionActions, UnitAction.SelectProtectedCells, UnitAction.SelectUnProtectedCells];
 
 export const getAllWorksheetPermissionPoint = () => [
     WorksheetEditPermission,
     WorksheetViewPermission,
     WorksheetManageCollaboratorPermission,
     WorksheetDeleteProtectionPermission,
+    WorksheetSelectProtectedCellsPermission,
+    WorksheetSelectUnProtectedCellsPermission,
 ];
 
 // Changes require synchronization of the following arrays

@@ -147,6 +147,10 @@ export class ConditionalFormattingFormulaService extends Disposable {
     }
 
     public registerFormulaWithRange(unitId: string, subUnitId: string, cfId: string, formulaText: string, ranges: IRange[] = [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]) {
+        // The primary registers each rule and syncs its formula ID to the calculation worker.
+        if (this._registerOtherFormulaService.isSyncReplica) {
+            return;
+        }
         const formulaMap = this._ensureSubunitFormulaMap(unitId, subUnitId);
         const cfFormulaId = this.createCFormulaId(cfId, formulaText);
         if (formulaMap.getValue(cfFormulaId, ['id'])) {

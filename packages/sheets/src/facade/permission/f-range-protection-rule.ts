@@ -14,15 +14,31 @@
  * limitations under the License.
  */
 
-import type { IDeleteRangeProtectionMutationParams, ISetRangeProtectionMutationParams } from '@univerjs/sheets';
+import type { IRange } from '@univerjs/core';
+import type { IDeleteRangeProtectionCommandParams, ISetProtectionParams } from '@univerjs/sheets';
+import { ICommandService, Inject, IPermissionService, Rectangle, Tools } from '@univerjs/core';
+import {
+    DeleteRangeProtectionCommand,
+    RangeProtectionRuleModel,
+    SetProtectionCommand,
+    SetRangePermissionPointCommand,
+    SheetPermissionInitController,
+} from '@univerjs/sheets';
 import type { FRange } from '../f-range';
+import type { FWorksheet } from '../f-worksheet';
 import type { IRangeProtectionOptions, RangePermissionSnapshot } from './permission-types';
-import { IAuthzIoService, ICommandService, Inject, Injector, IPermissionService, Rectangle } from '@univerjs/core';
-import { UnitObject, UnitRole } from '@univerjs/protocol';
-import { DeleteRangeProtectionMutation, RangeProtectionRuleModel, SetRangeProtectionMutation } from '@univerjs/sheets';
 import { RANGE_PERMISSION_POINT_MAP } from './permission-point-map';
 import { RangePermissionPoint } from './permission-types';
-import { handleWorksheetRangePermissionIsEmpty } from './util';
+
+export function getProtectionRanges(ranges: FRange[], unitId: string, subUnitId: string): IRange[] {
+    if (!ranges?.length) throw new Error('Ranges cannot be empty');
+    return ranges.map((range) => {
+        if (range.getUnitId() !== unitId || range.getSheetId() !== subUnitId) {
+            throw new Error('Protection ranges must belong to the target worksheet');
+        }
+        return { ...range.getRange() };
+    });
+}
 
 /**
  * Implementation class for range protection rules
@@ -36,13 +52,12 @@ export class FRangeProtectionRule {
         private readonly _subUnitId: string,
         private readonly _ruleId: string,
         private readonly _permissionId: string,
-        private readonly _ranges: FRange[],
+        private readonly _worksheet: FWorksheet,
         private readonly _options: IRangeProtectionOptions,
-        @Inject(Injector) private readonly _injector: Injector,
         @IPermissionService private readonly _permissionService: IPermissionService,
-        @IAuthzIoService private readonly _authzIoService: IAuthzIoService,
         @ICommandService private readonly _commandService: ICommandService,
-        @Inject(RangeProtectionRuleModel) private readonly _rangeProtectionRuleModel: RangeProtectionRuleModel
+        @Inject(RangeProtectionRuleModel) private readonly _rangeProtectionRuleModel: RangeProtectionRuleModel,
+        @Inject(SheetPermissionInitController) private readonly _permissionInit: SheetPermissionInitController
     ) {}
 
     /**
@@ -63,7 +78,9 @@ export class FRangeProtectionRule {
      * Get the protected ranges.
      */
     get ranges(): FRange[] {
-        return this._ranges;
+        const rule = this._rangeProtectionRuleModel.getRule(this._unitId, this._subUnitId, this._ruleId);
+        if (!rule || rule.permissionId !== this._permissionId) return [];
+        return rule.ranges.map((range) => this._worksheet.getRange({ ...range }));
     }
 
     /**
@@ -92,48 +109,25 @@ export class FRangeProtectionRule {
      * ```
      */
     async updateRanges(ranges: FRange[]): Promise<boolean> {
-        if (!ranges || ranges.length === 0) {
-            throw new Error('Ranges cannot be empty');
-        }
+        const next = getProtectionRanges(ranges, this._unitId, this._subUnitId);
 
         const rule = this._rangeProtectionRuleModel.getRule(this._unitId, this._subUnitId, this._ruleId);
-        if (!rule) {
+        if (!rule || rule.permissionId !== this._permissionId) {
             throw new Error(`Rule ${this._ruleId} not found`);
         }
 
-        // Check for overlap with other rules
-        const subUnitRuleList = this._rangeProtectionRuleModel
-            .getSubunitRuleList(this._unitId, this._subUnitId)
-            .filter((r) => r.id !== this._ruleId);
+        const pending = this._permissionInit.getPendingProtectionRead([rule]);
+        if (pending && !await pending) return false;
+        if (next.length === rule.ranges.length && next.every((area, i) => Rectangle.equals(area, rule.ranges[i]))) return true;
 
-        const hasOverlap = subUnitRuleList.some((otherRule) =>
-            otherRule.ranges.some((otherRange) =>
-                ranges.some((newRange) => Rectangle.intersects(otherRange, newRange.getRange()))
-            )
-        );
-
-        if (hasOverlap) {
+        if (this._rangeProtectionRuleModel.findConflictingRule(this._unitId, this._subUnitId, [{ ranges: next }], rule.id) !== -1) {
             throw new Error('Range protection cannot intersect with other protection rules');
         }
 
-        // Execute update
-        const result = await this._commandService.executeCommand<ISetRangeProtectionMutationParams>(SetRangeProtectionMutation.id, {
-            unitId: this._unitId,
-            subUnitId: this._subUnitId,
-            ruleId: this._ruleId,
-            rule: {
-                ...rule,
-                ranges: ranges.map((range) => range.getRange()),
-            },
+        return this._commandService.executeCommand<ISetProtectionParams>(SetProtectionCommand.id, {
+            oldRule: Tools.deepClone(rule),
+            rule: { ...rule, ranges: next },
         });
-
-        if (result) {
-            // Update local reference
-            this._ranges.length = 0;
-            this._ranges.push(...ranges);
-        }
-
-        return result;
     }
 
     /**
@@ -154,17 +148,15 @@ export class FRangeProtectionRule {
      * ```
      */
     async remove(): Promise<boolean> {
-        const result = await this._commandService.executeCommand<IDeleteRangeProtectionMutationParams>(DeleteRangeProtectionMutation.id, {
+        const rule = this._rangeProtectionRuleModel.getRule(this._unitId, this._subUnitId, this._ruleId);
+        if (!rule || rule.permissionId !== this._permissionId) return false;
+        const pending = this._permissionInit.getPendingProtectionRead([rule]);
+        if (pending && !await pending) return false;
+        return this._commandService.syncExecuteCommand<IDeleteRangeProtectionCommandParams>(DeleteRangeProtectionCommand.id, {
             unitId: this._unitId,
             subUnitId: this._subUnitId,
-            ruleIds: [this._ruleId],
+            rule,
         });
-
-        if (result) {
-            handleWorksheetRangePermissionIsEmpty(this._injector, this._unitId, this._subUnitId);
-        }
-
-        return result;
     }
 
     /**
@@ -204,31 +196,15 @@ export class FRangeProtectionRule {
         }
 
         const instance = new PermissionPointClass(this._unitId, this._subUnitId, this._permissionId);
-        const permissionPoint = this._permissionService.getPermissionPoint(instance.id);
-
-        if (permissionPoint && permissionPoint.value === value) {
-            return; // Value unchanged, no update needed
-        }
-
-        if (!permissionPoint) {
-            this._permissionService.addPermissionPoint(instance);
-        }
-
-        await this._authzIoService.update({
-            objectType: UnitObject.SelectRange,
-            objectID: this._permissionId,
-            unitID: this._unitId,
-            share: undefined,
-            name: this._options.name || '',
-            strategies: [{
-                action: instance.subType,
-                role: value ? UnitRole.Editor : UnitRole.Owner,
-            }],
-            scope: undefined,
-            collaborators: undefined,
+        const saved = await this._commandService.executeCommand(SetRangePermissionPointCommand.id, {
+            unitId: this._unitId,
+            subUnitId: this._subUnitId,
+            ruleId: this._ruleId,
+            permissionId: this._permissionId,
+            action: instance.subType,
+            allowed: value,
         });
-
-        this._permissionService.updatePermissionPoint(instance.id, value);
+        if (!saved) throw new Error('Failed to set range permission point');
     }
 
     /**

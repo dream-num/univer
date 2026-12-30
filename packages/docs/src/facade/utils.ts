@@ -124,7 +124,8 @@ export function replaceBodyRange(
     docDataModel: DocumentDataModel,
     commandService: ICommandService
 ): boolean {
-    const { startOffset, endOffset, segmentId } = range;
+    const { startOffset, endOffset } = range;
+    const segmentId = range.segmentId ?? '';
     const result = commandService.syncExecuteCommand(
         InsertTextCommand.id,
         {
@@ -154,7 +155,8 @@ export function retainBodyRange(
     docDataModel: DocumentDataModel,
     injector: Injector
 ): boolean {
-    const { startOffset, endOffset, segmentId } = range;
+    const { startOffset, endOffset } = range;
+    const segmentId = range.segmentId ?? '';
     const commandService = injector.get(ICommandService);
 
     if (updateBody.textRuns?.length && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns == null) {

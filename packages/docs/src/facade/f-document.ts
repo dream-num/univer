@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, IDocumentBody, IDocumentData, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType } from '@univerjs/core';
 import type { IHeaderFooterProps } from '@univerjs/docs';
-import type { IFDocumentTextRange } from './utils';
 import {
     BooleanNumber,
     createSectionId,
@@ -36,6 +35,7 @@ import {
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
 import { CreateHeaderFooterCommand, generateParagraphs, getDocumentEntityParentPermissionObjectIds, getDocumentEntityPermissionObjectId, getTopLevelSectionBreaks, HeaderFooterType, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, SetDocumentNameCommand } from '@univerjs/docs';
+import type { IFDocumentTextRange } from './utils';
 import { FDocumentParagraph } from './f-document-paragraph';
 import { FDocumentObjectPermission, FDocumentPermission } from './f-document-permission';
 import { DocsSectionUnsupportedDocumentFlavorError, FDocumentSection } from './f-document-section';
@@ -904,7 +904,8 @@ export class FDocument extends FBaseInitialable {
     }
 
     private _normalizeDeleteRange(range: IFDocumentTextRange): IFDocumentTextRange {
-        const body = this.getBody(range.segmentId);
+        const segmentId = range.segmentId ?? '';
+        const body = this.getBody(segmentId);
         const protectedEndOffset = body.dataStream.endsWith('\r\n')
             ? Math.max(0, body.dataStream.length - 2)
             : body.dataStream.length;
@@ -912,6 +913,7 @@ export class FDocument extends FBaseInitialable {
 
         return {
             ...range,
+            segmentId,
             startOffset: Math.min(Math.max(range.startOffset, 0), endOffset),
             endOffset,
         };

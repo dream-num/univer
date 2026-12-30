@@ -24,12 +24,14 @@ import {
     ICommandService,
     IResourceManagerService,
     IUndoRedoService,
+    IUniverInstanceService,
     PageOrientType,
     PositionedObjectLayoutType,
     SectionType,
     ThemeColorType,
     UniverInstanceType,
 } from '@univerjs/core';
+import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FDocument } from '../f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
@@ -322,6 +324,183 @@ describe('FDocument', () => {
             headers: { 'header-drawing': { body: { customBlocks: [] } } },
             drawings: {},
             drawingsOrder: [],
+        });
+    });
+
+    it.each([
+        { label: 'header with omitted segmentId', savedSegmentId: 'header-b', deleteSegmentId: undefined },
+        { label: 'header with explicit empty segmentId', savedSegmentId: 'header-b', deleteSegmentId: '' },
+        { label: 'footer with omitted segmentId', savedSegmentId: 'footer-b', deleteSegmentId: undefined },
+        { label: 'footer with explicit empty segmentId', savedSegmentId: 'footer-b', deleteSegmentId: '' },
+    ])('deletes background body text without touching its saved $label through save, reopen, undo, and redo', ({ savedSegmentId, deleteSegmentId }) => {
+        univer.dispose();
+        const docAData = createDocumentData('doc-a', {
+            dataStream: 'Alpha\r\n',
+            paragraphs: [{ startIndex: 5, paragraphId: 'para-doc-a' }],
+        });
+        const docBData = createDocumentData('doc-b', {
+            dataStream: 'Body\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para-doc-b' }],
+        });
+        docBData.documentStyle = {
+            ...docBData.documentStyle,
+            defaultHeaderId: 'header-b',
+            defaultFooterId: 'footer-b',
+        };
+        docBData.headers = {
+            'header-b': {
+                headerId: 'header-b',
+                body: {
+                    dataStream: 'Head\r\n',
+                    paragraphs: [{ startIndex: 4, paragraphId: 'para-header-b' }],
+                },
+            },
+        };
+        docBData.footers = {
+            'footer-b': {
+                footerId: 'footer-b',
+                body: {
+                    dataStream: 'Foot\r\n',
+                    paragraphs: [{ startIndex: 4, paragraphId: 'para-footer-b' }],
+                },
+            },
+        };
+
+        createDocumentFacade(docAData);
+        get(IUndoRedoService);
+        const instanceService = get(IUniverInstanceService);
+        const selectionManager = get(DocSelectionManagerService);
+        univerAPI.createDocument(docBData);
+
+        instanceService.focusUnit('doc-b');
+        selectionManager.__replaceTextRangesWithNoRefresh({
+            textRanges: [{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                isActive: true,
+                segmentId: savedSegmentId,
+                segmentPage: 0,
+            }],
+            rectRanges: [],
+            segmentId: savedSegmentId,
+            segmentPage: 0,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        }, { unitId: 'doc-b', subUnitId: 'doc-b' });
+
+        instanceService.focusUnit('doc-a');
+        selectionManager.__replaceTextRangesWithNoRefresh({
+            textRanges: [{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                isActive: true,
+                segmentId: '',
+                segmentPage: -1,
+            }],
+            rectRanges: [],
+            segmentId: '',
+            segmentPage: -1,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        }, { unitId: 'doc-a', subUnitId: 'doc-a' });
+
+        const docB = univerAPI.getDocument('doc-b')!;
+        const range = deleteSegmentId === undefined
+            ? { startOffset: 0, endOffset: 1 }
+            : { startOffset: 0, endOffset: 1, segmentId: deleteSegmentId };
+
+        expect(docB.deleteRange(range)).toBe(true);
+        expect(univerAPI.getActiveDocument()?.getId()).toBe('doc-a');
+        expect(univerAPI.getDocument('doc-a')?.save().body?.dataStream).toBe('Alpha\r\n');
+        expect(selectionManager.getSelectionInfo({ unitId: 'doc-b', subUnitId: 'doc-b' })?.segmentId).toBe(savedSegmentId);
+
+        const saved = docB.save();
+        const reopenedSnapshot = JSON.parse(JSON.stringify(saved)) as IDocumentData;
+        const reopened = univerAPI.createDocument({ ...reopenedSnapshot, id: 'doc-b-reopened' });
+        expect(reopened.save()).toMatchObject({
+            body: { dataStream: 'ody\r\n' },
+            headers: { 'header-b': { body: { dataStream: 'Head\r\n' } } },
+            footers: { 'footer-b': { body: { dataStream: 'Foot\r\n' } } },
+        });
+
+        expect(docB.undo()).toBe(true);
+        expect(docB.save()).toMatchObject({
+            body: { dataStream: 'Body\r\n' },
+            headers: { 'header-b': { body: { dataStream: 'Head\r\n' } } },
+            footers: { 'footer-b': { body: { dataStream: 'Foot\r\n' } } },
+        });
+        expect(selectionManager.getSelectionInfo({ unitId: 'doc-b', subUnitId: 'doc-b' })?.segmentId).toBe(savedSegmentId);
+
+        expect(docB.redo()).toBe(true);
+        expect(docB.save()).toMatchObject({
+            body: { dataStream: 'ody\r\n' },
+            headers: { 'header-b': { body: { dataStream: 'Head\r\n' } } },
+            footers: { 'footer-b': { body: { dataStream: 'Foot\r\n' } } },
+        });
+        expect(selectionManager.getSelectionInfo({ unitId: 'doc-b', subUnitId: 'doc-b' })?.segmentId).toBe(savedSegmentId);
+    });
+
+    it('targets the body when segmentId is omitted and targets the header when segmentId is explicit while focused in a header', () => {
+        univer.dispose();
+        const docData = createDocumentData('focused-header-doc', {
+            dataStream: 'Body\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para-body' }],
+        });
+        docData.documentStyle = {
+            ...docData.documentStyle,
+            defaultHeaderId: 'header-focused',
+        };
+        docData.headers = {
+            'header-focused': {
+                headerId: 'header-focused',
+                body: {
+                    dataStream: 'Head\r\n',
+                    paragraphs: [{ startIndex: 4, paragraphId: 'para-header' }],
+                },
+            },
+        };
+        createDocumentFacade(docData);
+        get(IUndoRedoService);
+        get(DocSelectionManagerService).__replaceTextRangesWithNoRefresh({
+            textRanges: [{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                isActive: true,
+                segmentId: 'header-focused',
+                segmentPage: 0,
+            }],
+            rectRanges: [],
+            segmentId: 'header-focused',
+            segmentPage: 0,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        }, { unitId: 'focused-header-doc', subUnitId: 'focused-header-doc' });
+
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1 })).toBe(true);
+        expect(document.save()).toMatchObject({
+            body: { dataStream: 'ody\r\n' },
+            headers: { 'header-focused': { body: { dataStream: 'Head\r\n' } } },
+        });
+
+        expect(document.deleteRange({ startOffset: 0, endOffset: 1, segmentId: 'header-focused' })).toBe(true);
+        expect(document.save()).toMatchObject({
+            body: { dataStream: 'ody\r\n' },
+            headers: { 'header-focused': { body: { dataStream: 'ead\r\n' } } },
+        });
+
+        expect(document.undo()).toBe(true);
+        expect(document.save()).toMatchObject({
+            body: { dataStream: 'ody\r\n' },
+            headers: { 'header-focused': { body: { dataStream: 'Head\r\n' } } },
+        });
+
+        expect(document.undo()).toBe(true);
+        expect(document.save()).toMatchObject({
+            body: { dataStream: 'Body\r\n' },
+            headers: { 'header-focused': { body: { dataStream: 'Head\r\n' } } },
         });
     });
 

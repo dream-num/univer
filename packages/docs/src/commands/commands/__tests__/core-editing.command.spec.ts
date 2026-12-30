@@ -22,12 +22,15 @@ import {
     getRichTextEditPath,
     ICommandService,
     IUndoRedoService,
+    IUniverInstanceService,
     JSONX,
     PositionedObjectLayoutType,
     TextXActionType,
 } from '@univerjs/core';
+import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createTestBed } from '../../../facade/__tests__/create-test-bed';
+import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
+import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
 import { RichTextEditingMutation } from '../../mutations/core-editing.mutation';
 import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../core-editing.command';
 
@@ -509,5 +512,92 @@ describe('core editing commands', () => {
                 collapsed: true,
             },
         })).toBe(false);
+    });
+
+    it('keeps target-document selection fallback for InsertTextCommand when segmentId is omitted while respecting explicit empty segmentId', () => {
+        testBed.univer.dispose();
+        const docAData = createDocumentData('doc-a', {
+            dataStream: 'Alpha\r\n',
+            paragraphs: [{ startIndex: 5, paragraphId: 'para-a' }],
+        });
+        const docBData = createDocumentData('doc-b', {
+            dataStream: 'Body\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para-b' }],
+        });
+        docBData.documentStyle = {
+            ...docBData.documentStyle,
+            defaultHeaderId: 'header-b',
+        };
+        docBData.headers = {
+            'header-b': {
+                headerId: 'header-b',
+                body: {
+                    dataStream: 'Head\r\n',
+                    paragraphs: [{ startIndex: 4, paragraphId: 'para-hb' }],
+                },
+            },
+        };
+        testBed = createTestBed(docAData);
+        commandService = testBed.get(ICommandService);
+        const instanceService = testBed.get(IUniverInstanceService);
+        const selectionManager = testBed.get(DocSelectionManagerService);
+        const docB = testBed.univerAPI.createDocument(docBData);
+
+        instanceService.focusUnit('doc-b');
+        selectionManager.__replaceTextRangesWithNoRefresh({
+            textRanges: [{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                isActive: true,
+                segmentId: 'header-b',
+                segmentPage: 0,
+            }],
+            rectRanges: [],
+            segmentId: 'header-b',
+            segmentPage: 0,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        }, { unitId: 'doc-b', subUnitId: 'doc-b' });
+
+        instanceService.focusUnit('doc-a');
+        selectionManager.__replaceTextRangesWithNoRefresh({
+            textRanges: [{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                isActive: true,
+                segmentId: '',
+                segmentPage: -1,
+            }],
+            rectRanges: [],
+            segmentId: '',
+            segmentPage: -1,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        }, { unitId: 'doc-a', subUnitId: 'doc-a' });
+
+        expect(commandService.syncExecuteCommand(InsertTextCommand.id, {
+            unitId: 'doc-b',
+            body: { dataStream: '!' },
+            range: { startOffset: 0, endOffset: 0, collapsed: true },
+            debounce: false,
+        })).toBe(true);
+        expect(docB.save()).toMatchObject({
+            body: { dataStream: 'Body\r\n' },
+            headers: { 'header-b': { body: { dataStream: '!Head\r\n' } } },
+        });
+
+        expect(commandService.syncExecuteCommand(InsertTextCommand.id, {
+            unitId: 'doc-b',
+            segmentId: '',
+            body: { dataStream: '>' },
+            range: { startOffset: 0, endOffset: 0, collapsed: true, segmentId: '' },
+            debounce: false,
+        })).toBe(true);
+        expect(docB.save()).toMatchObject({
+            body: { dataStream: '>Body\r\n' },
+            headers: { 'header-b': { body: { dataStream: '!Head\r\n' } } },
+        });
     });
 });

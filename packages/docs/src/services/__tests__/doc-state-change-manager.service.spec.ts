@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { IDocumentData } from '@univerjs/core';
 import {
     CommandService,
     ConfigService,
@@ -27,10 +28,17 @@ import {
     Injector,
     IUndoRedoService,
     IUniverInstanceService,
+    JSONX,
     LocalUndoRedoService,
+    RedoCommand,
+    UndoCommand,
     UniverInstanceService,
+    UniverInstanceType,
 } from '@univerjs/core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { IDocStateChangeParams } from '../doc-state-emit.service';
+import { InsertTextCommand } from '../../commands/commands/core-editing.command';
+import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import { DocStateChangeManagerService, IDocStateChangeInterceptorService } from '../doc-state-change-manager.service';
 import { DocStateEmitService } from '../doc-state-emit.service';
 
@@ -42,6 +50,7 @@ class DropDocStateChangeInterceptorService {
 
 function createService(intercept = false) {
     const injector = new Injector();
+    onTestFinished(() => injector.dispose());
     injector.add([ILogService, { useClass: DesktopLogService }]);
     injector.add([IConfigService, { useClass: ConfigService }]);
     injector.add([IContextService, { useClass: ContextService }]);
@@ -59,6 +68,14 @@ function createService(intercept = false) {
         undoRedoService: injector.get(IUndoRedoService),
         univerInstanceService: injector.get(IUniverInstanceService) as UniverInstanceService,
     };
+}
+
+function collectChanges(service: DocStateChangeManagerService) {
+    const changes: IDocStateChangeParams[] = [];
+    service.docStateChange$.subscribe((change) => {
+        if (change) changes.push(change);
+    });
+    return changes;
 }
 
 describe('DocStateChangeManagerService', () => {
@@ -84,14 +101,16 @@ describe('DocStateChangeManagerService', () => {
         const completed = vi.fn();
         service.docStateChange$.subscribe({ next: (value) => changes.push(value), complete: completed });
         emitter.emitStateChangeInfo(createChange({ debounce: true }));
-        expect(vi.getTimerCount()).toBe(2);
+        emitter.emitStateChangeInfo(createChange({ unitId: 'doc-2', debounce: true }));
 
         service.dispose();
 
         expect(vi.getTimerCount()).toBe(0);
         expect(service.getStateCache('doc-1')).toEqual({ history: [], collaboration: [] });
+        expect(service.getStateCache('doc-2')).toEqual({ history: [], collaboration: [] });
         vi.advanceTimersByTime(300);
-        expect(undoRedoService.pitchTopUndoElement()).toBeNull();
+        expect(undoRedoService.getUndoRedoStatus('doc-1').undos).toBe(0);
+        expect(undoRedoService.getUndoRedoStatus('doc-2').undos).toBe(0);
         expect(changes).toEqual([null]);
         expect(completed).toHaveBeenCalledOnce();
     });
@@ -197,6 +216,84 @@ describe('DocStateChangeManagerService', () => {
         sub.unsubscribe();
     });
 
+    it('flushes background typing while another document keeps typing and groups undo per document', () => {
+        vi.useFakeTimers();
+        const emptyDoc = (id: string) => createDocumentData(id, { dataStream: '\r\n' });
+        const bed = createTestBed(emptyDoc('doc-1'), { render: false });
+        onTestFinished(() => bed.univer.dispose());
+        const second = bed.univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, emptyDoc('doc-2'));
+        const instances = bed.get(IUniverInstanceService);
+        const commands = bed.get(ICommandService);
+        const history = bed.get(IUndoRedoService);
+        const changes = collectChanges(bed.get(DocStateChangeManagerService));
+        const insertText = (unitId: string, dataStream: string, offset: number) => {
+            instances.focusUnit(unitId);
+            expect(commands.syncExecuteCommand(InsertTextCommand.id, {
+                unitId,
+                body: { dataStream },
+                range: { startOffset: offset, endOffset: offset, collapsed: true },
+            })).toBe(true);
+        };
+
+        const gap = 80;
+        insertText('doc-1', 'A', 0);
+        vi.advanceTimersByTime(gap);
+        insertText('doc-2', 'B', 0);
+        vi.advanceTimersByTime(gap);
+        insertText('doc-2', 'C', 1);
+        vi.advanceTimersByTime(300 - 2 * gap);
+
+        expect(history.getUndoRedoStatus('doc-1').undos).toBe(1);
+        expect(history.getUndoRedoStatus('doc-2').undos).toBe(0);
+        expect(changes).toMatchObject([{ unitId: 'doc-1' }]);
+        vi.advanceTimersByTime(2 * gap);
+        expect(changes.map(({ unitId, redoState }) => JSONX.apply(emptyDoc(unitId), redoState.actions))).toMatchObject([
+            { id: 'doc-1', body: { dataStream: 'A\r\n' } },
+            { id: 'doc-2', body: { dataStream: 'BC\r\n' } },
+        ]);
+        expect(history.getUndoRedoStatus('doc-2').undos).toBe(1);
+        expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(second.getBody()?.dataStream).toBe('\r\n');
+        expect(bed.doc.getBody()?.dataStream).toBe('A\r\n');
+        expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(second.getBody()?.dataStream).toBe('BC\r\n');
+    });
+
+    it('keeps collaboration pending when clearing history and flushing another document', () => {
+        vi.useFakeTimers();
+        const { service, emitter, undoRedoService } = createService();
+        const changes = collectChanges(service);
+        emitter.emitStateChangeInfo(createChange({ debounce: true }));
+        emitter.emitStateChangeInfo(createChange({ unitId: 'doc-2', debounce: true }));
+
+        service.flushPendingChanges('doc-2');
+        service.clearHistory('doc-1');
+        expect(changes).toMatchObject([{ unitId: 'doc-2' }]);
+        expect(vi.getTimerCount()).toBe(1);
+        vi.advanceTimersByTime(300);
+        expect(changes).toMatchObject([{ unitId: 'doc-2' }, { unitId: 'doc-1' }]);
+        expect(undoRedoService.getUndoRedoStatus('doc-1').undos).toBe(0);
+        expect(undoRedoService.getUndoRedoStatus('doc-2').undos).toBe(1);
+    });
+
+    it('drops pending edits only for the disposed document before its ID is reused', () => {
+        vi.useFakeTimers();
+        const { service, emitter, undoRedoService, univerInstanceService } = createService();
+        const changes = collectChanges(service);
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-2' }));
+        emitter.emitStateChangeInfo(createChange({ unitId: 'doc-2', debounce: true }));
+        emitter.emitStateChangeInfo(createChange({ debounce: true }));
+        expect(univerInstanceService.disposeUnit('doc-1')).toBe(true);
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
+
+        expect(service.getStateCache('doc-1')).toEqual({ history: [], collaboration: [] });
+        vi.advanceTimersByTime(300);
+        expect(changes).toMatchObject([{ unitId: 'doc-2' }]);
+        expect(undoRedoService.getUndoRedoStatus('doc-1').undos).toBe(0);
+        expect(undoRedoService.getUndoRedoStatus('doc-2').undos).toBe(1);
+    });
+
     it('preserves segment and whole-document selection state in undo and redo mutations', () => {
         const { emitter, undoRedoService, univerInstanceService } = createService();
         univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
@@ -257,19 +354,26 @@ describe('DocStateChangeManagerService', () => {
         expect(service.getStateCache('doc-1')).toEqual({ history: [], collaboration: [] });
     });
 
-    it('can restore pre-existing state caches for a document', () => {
-        const { service } = createService();
-        const state = createChange();
+    it('uses the replaced state caches at the original debounce deadline', () => {
+        vi.useFakeTimers();
+        const { service, emitter, undoRedoService, univerInstanceService } = createService();
+        const changes = collectChanges(service);
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
+        univerInstanceService.focusUnit('doc-1');
+        emitter.emitStateChangeInfo(createChange({ debounce: true }));
+        vi.advanceTimersByTime(100);
 
-        service.setStateCache('doc-1', {
-            history: [state],
-            collaboration: [state],
-        });
+        const state = createChange({ segmentId: 'header-1', debounce: true });
+        const replacement = { history: [state], collaboration: [state] };
+        service.setStateCache('doc-1', replacement);
 
-        expect(service.getStateCache('doc-1')).toEqual({
-            history: [state],
-            collaboration: [state],
+        expect(service.getStateCache('doc-1')).toEqual(replacement);
+        expect(changes).toEqual([]);
+        vi.advanceTimersByTime(200);
+        expect(undoRedoService.pitchTopUndoElement()).toMatchObject({
+            undoMutations: [{ params: { segmentId: 'header-1' } }],
         });
+        expect(changes).toMatchObject([{ segmentId: 'header-1' }]);
     });
 
     it('splits debounced body typing from document-level header creation and preserves noNeedSetTextRange symmetrically', () => {

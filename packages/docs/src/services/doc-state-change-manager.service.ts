@@ -58,8 +58,10 @@ export class DocStateChangeManagerService extends RxDisposable {
     private _historyStateCache: Map<string, IDocStateChangeParams[]> = new Map();
     // This cache used for collaboration state compose.
     private _changeStateCache: Map<string, IDocStateChangeParams[]> = new Map();
-    private _historyTimer: Nullable<ReturnType<typeof setTimeout>> = null;
-    private _changeStateCacheTimer: Nullable<ReturnType<typeof setTimeout>> = null;
+    private readonly _debounceTimers: Record<ChangeStateCacheType, Map<string, ReturnType<typeof setTimeout>>> = {
+        history: new Map(),
+        collaboration: new Map(),
+    };
 
     constructor(
         @Optional(IUndoRedoService) private _undoRedoService: Nullable<IUndoRedoService>,
@@ -76,13 +78,9 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     override dispose(): void {
-        if (this._historyTimer != null) {
-            clearTimeout(this._historyTimer);
-            this._historyTimer = null;
-        }
-        if (this._changeStateCacheTimer != null) {
-            clearTimeout(this._changeStateCacheTimer);
-            this._changeStateCacheTimer = null;
+        for (const timers of Object.values(this._debounceTimers)) {
+            timers.forEach((timer) => clearTimeout(timer));
+            timers.clear();
         }
         this._historyStateCache.clear();
         this._changeStateCache.clear();
@@ -103,8 +101,8 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     clearHistory(unitId: string): void {
+        this._cancelDebounce(unitId, 'history');
         this._historyStateCache.delete(unitId);
-        this._clearTimerIfCacheEmpty('history');
     }
 
     flushPendingChanges(unitId: string): void {
@@ -119,6 +117,15 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     private _initialize() {
+        this._univerInstanceService.getTypeOfUnitDisposed$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)
+            .pipe(takeUntil(this.dispose$))
+            .subscribe((unit) => {
+                const unitId = unit.getUnitId();
+                this.clearHistory(unitId);
+                this._cancelDebounce(unitId, 'collaboration');
+                this._changeStateCache.delete(unitId);
+            });
+
         this.disposeWithMe(
             this._commandService.beforeCommandExecuted((command) => {
                 if (command.id === UndoCommandId || command.id === RedoCommandId) {
@@ -127,10 +134,7 @@ export class DocStateChangeManagerService extends RxDisposable {
                         return;
                     }
 
-                    const unitId = univerDoc.getUnitId();
-
-                    this._pushHistory(unitId);
-                    this._emitChangeState(unitId);
+                    this.flushPendingChanges(univerDoc.getUnitId());
                 }
             })
         );
@@ -211,49 +215,24 @@ export class DocStateChangeManagerService extends RxDisposable {
         stateCache.set(unitId, states);
 
         if (debounce) {
-            if (type === 'history') {
-                if (this._historyTimer) {
-                    clearTimeout(this._historyTimer);
-                }
-
-                this._historyTimer = setTimeout(() => {
-                    this._historyTimer = null;
-                    cb(unitId);
-                }, DEBOUNCE_DELAY);
-            } else {
-                if (this._changeStateCacheTimer) {
-                    clearTimeout(this._changeStateCacheTimer);
-                }
-
-                this._changeStateCacheTimer = setTimeout(() => {
-                    this._changeStateCacheTimer = null;
-                    cb(unitId);
-                }, DEBOUNCE_DELAY);
-            }
+            this._cancelDebounce(unitId, type);
+            this._debounceTimers[type].set(unitId, setTimeout(() => cb(unitId), DEBOUNCE_DELAY));
         } else {
             cb(unitId);
         }
     }
 
-    private _clearTimerIfCacheEmpty(type: ChangeStateCacheType): void {
-        const stateCache = type === 'history' ? this._historyStateCache : this._changeStateCache;
-        for (const entries of stateCache.values()) {
-            if (entries.length > 0) {
-                return;
-            }
-        }
-        if (type === 'history') {
-            if (this._historyTimer != null) {
-                clearTimeout(this._historyTimer);
-                this._historyTimer = null;
-            }
-        } else if (this._changeStateCacheTimer != null) {
-            clearTimeout(this._changeStateCacheTimer);
-            this._changeStateCacheTimer = null;
+    private _cancelDebounce(unitId: string, type: ChangeStateCacheType): void {
+        const timers = this._debounceTimers[type];
+        const timer = timers.get(unitId);
+        if (timer != null) {
+            clearTimeout(timer);
+            timers.delete(unitId);
         }
     }
 
     private _pushHistory(unitId: string) {
+        this._cancelDebounce(unitId, 'history');
         const undoRedoService = this._undoRedoService;
         const cacheStates = this._historyStateCache.get(unitId);
 
@@ -301,10 +280,10 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         // Empty the cacheState.
         cacheStates.length = 0;
-        this._clearTimerIfCacheEmpty('history');
     }
 
     private _emitChangeState(unitId: string) {
+        this._cancelDebounce(unitId, 'collaboration');
         const cacheStates = this._changeStateCache.get(unitId);
 
         if (!Array.isArray(cacheStates) || cacheStates.length === 0) {
@@ -352,7 +331,6 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         // Empty the cacheState.
         cacheStates.length = 0;
-        this._clearTimerIfCacheEmpty('collaboration');
 
         this._docStateChange$.next(changeState);
     }

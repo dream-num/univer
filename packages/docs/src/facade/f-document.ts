@@ -1055,11 +1055,10 @@ export class FDocument extends FBaseInitialable {
 
         const pageNumberStart = documentStyle.pageNumberStart ?? 1;
         const variant = resolvePageHeaderFooterVariant(documentStyle, pageNumberStart + pageIndex, pageNumberStart);
-        const segmentId = variant === 'first'
-            ? (kind === 'header' ? documentStyle.firstPageHeaderId : documentStyle.firstPageFooterId)
-            : variant === 'even'
-                ? (kind === 'header' ? documentStyle.evenPageHeaderId : documentStyle.evenPageFooterId)
-                : (kind === 'header' ? documentStyle.defaultHeaderId : documentStyle.defaultFooterId);
+        const ids = kind === 'header'
+            ? { first: documentStyle.firstPageHeaderId, even: documentStyle.evenPageHeaderId, default: documentStyle.defaultHeaderId }
+            : { first: documentStyle.firstPageFooterId, even: documentStyle.evenPageFooterId, default: documentStyle.defaultFooterId };
+        const segmentId = ids[variant];
         return {
             createType: toCreateType(variant),
             segmentId: segmentId ?? '',

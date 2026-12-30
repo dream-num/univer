@@ -54,7 +54,7 @@ export function getSectionHeaderFooterReferenceKey(
     kind: SectionHeaderFooterKind,
     variant: SectionHeaderFooterVariant
 ): SectionHeaderFooterReferenceKey {
-    const prefix = variant === 'default' ? 'default' : variant === 'first' ? 'firstPage' : 'evenPage';
+    const prefix = variant === 'default' ? 'default' : `${variant}Page`;
     return `${prefix}${kind === 'header' ? 'Header' : 'Footer'}Id` as SectionHeaderFooterReferenceKey;
 }
 
@@ -68,11 +68,9 @@ export function resolveSectionHeaderFooterFlags(
     section?: Readonly<Partial<ISectionBreak>>,
     documentFlavor: DocumentFlavor | undefined = documentStyle.documentFlavor
 ): IResolvedSectionHeaderFooterFlags {
-    const useFirstPageHeaderFooter = section?.useFirstPageHeaderFooter !== undefined
-        ? section.useFirstPageHeaderFooter
-        : documentFlavor === DocumentFlavor.TRADITIONAL && section != null
-            ? BooleanNumber.FALSE
-            : (documentStyle.useFirstPageHeaderFooter ?? BooleanNumber.FALSE);
+    const useDocumentDefault = section == null || documentFlavor !== DocumentFlavor.TRADITIONAL;
+    const firstPageDefault = useDocumentDefault ? documentStyle.useFirstPageHeaderFooter : BooleanNumber.FALSE;
+    const useFirstPageHeaderFooter = section?.useFirstPageHeaderFooter ?? firstPageDefault ?? BooleanNumber.FALSE;
     const evenAndOddHeaders = section?.evenAndOddHeaders !== undefined
         ? section.evenAndOddHeaders
         : (documentStyle.evenAndOddHeaders ?? BooleanNumber.FALSE);

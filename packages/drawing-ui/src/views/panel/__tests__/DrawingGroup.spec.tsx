@@ -29,8 +29,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     CancelDrawingGroupOperation,
     SetDrawingGroupOperation,
-} from '../../commands/operations/drawing-group.operation';
-import { DrawingGroup } from '../panel/DrawingGroup';
+} from '../../../commands/operations/drawing-group.operation';
+import { DrawingGroup } from '../DrawingGroup';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

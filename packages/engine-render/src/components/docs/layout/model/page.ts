@@ -133,16 +133,15 @@ export function createSkeletonPage(
         pageNumberStart
     );
 
-    const headerId = headerFooterVariant === 'first'
-        ? (firstPageHeaderId ?? '')
-        : headerFooterVariant === 'even'
-            ? (evenPageHeaderId ?? '')
-            : (defaultHeaderId ?? '');
-    const footerId = headerFooterVariant === 'first'
-        ? (firstPageFooterId ?? '')
-        : headerFooterVariant === 'even'
-            ? (evenPageFooterId ?? '')
-            : (defaultFooterId ?? '');
+    let headerId = defaultHeaderId;
+    let footerId = defaultFooterId;
+    if (headerFooterVariant === 'first') {
+        headerId = firstPageHeaderId;
+        footerId = firstPageFooterId;
+    } else if (headerFooterVariant === 'even') {
+        headerId = evenPageHeaderId;
+        footerId = evenPageFooterId;
+    }
 
     let header: Nullable<IDocumentSkeletonHeaderFooter>;
     let footer: Nullable<IDocumentSkeletonHeaderFooter>;

@@ -300,7 +300,7 @@ export { DEFINED_NAME_CONTAINER } from './views/defined-name/component-name';
 export { EditorContainer } from './views/editor-container/EditorContainer';
 export { useKeyEventConfig } from './views/editor-container/hooks';
 export { FormulaBar } from './views/formula-bar';
-export { useActiveWorkbook, useActiveWorksheet, useWorkbooks } from './views/hook';
+export { useActiveWorkbook, useActiveWorksheet, useVisibleDefinedNames, useWorkbooks } from './views/hook';
 export type { IRangeProtectionRenderCellData } from './views/permission/extensions/range-protection.render';
 export type { IPermissionDetailUserPartProps } from './views/permission/panel-detail/PermissionDetailUserPart';
 export type { IBaseSheetBarProps } from './views/sheet-bar/sheet-bar-tabs/SheetBarItem';

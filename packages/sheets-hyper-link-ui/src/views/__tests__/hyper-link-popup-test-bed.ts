@@ -27,7 +27,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
-import { IDefinedNamesService } from '@univerjs/engine-formula';
+import { DefinedNamesService, IDefinedNamesService } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
     SetRangeValuesMutation,
@@ -127,24 +127,6 @@ class TestEditorBridgeService {
     }
 }
 
-class TestDefinedNamesService {
-    getValueById() {
-        return undefined;
-    }
-
-    getDefinedNameMap() {
-        return {};
-    }
-
-    getWorksheetByRef() {
-        return undefined;
-    }
-
-    focusRange() {
-        // Defined-name navigation is outside these popup component scenarios.
-    }
-}
-
 class TestMessageService {
     readonly messages: unknown[] = [];
 
@@ -210,27 +192,27 @@ function createWorkbookData(customRange: ICustomRange): IWorkbookData {
     };
 }
 
-function createHyperLinkRange(): ICustomRange {
+function createHyperLinkRange(url: string): ICustomRange {
     return {
         rangeId: 'link-range',
         rangeType: CustomRangeType.HYPERLINK,
         startIndex: 0,
         endIndex: 5,
         properties: {
-            url: 'https://univer.ai',
+            url,
         },
     };
 }
 
-function createPopupTestBed() {
-    const customRange = createHyperLinkRange();
+function createPopupTestBed(url = 'https://univer.ai') {
+    const customRange = createHyperLinkRange(url);
     const univer = new Univer();
     const injector = univer.__getInjector();
 
     injector.add([SheetInterceptorService]);
     injector.add([HyperLinkModel]);
     injector.add([DocSelectionManagerService]);
-    injector.add([IDefinedNamesService, { useClass: TestDefinedNamesService as never }]);
+    injector.add([IDefinedNamesService, { useClass: DefinedNamesService }]);
     injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     injector.add([IMessageService, { useClass: TestMessageService as never }]);
     injector.add([IDialogService, { useClass: TestDialogService }]);

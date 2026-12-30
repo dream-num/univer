@@ -380,7 +380,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             redoState: {
                 ...(presentation ? { layoutState: params.layoutState } : {}),
                 actions: appliedActions,
-                textRanges: textRanges == null ? null : (normalizedTextRanges.length > 0 ? normalizedTextRanges : textRanges),
+                textRanges: normalizedTextRanges.length > 0 ? normalizedTextRanges : textRanges ?? null,
                 options: stripTransientSelectionOptions(params.options),
                 isEditing,
                 ...(suppressSelection ? { noNeedSetTextRange: true } : {}),

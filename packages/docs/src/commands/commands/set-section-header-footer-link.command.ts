@@ -114,11 +114,12 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
             }
             const targetSegmentId = params.focusSegmentId!;
             const resources = params.kind === 'header' ? snapshot.headers : snapshot.footers;
-            const targetBody: IDocumentBody | undefined = targetSegmentId === ''
-                ? snapshot.body
-                : params.linkedToPrevious
-                    ? resources?.[targetSegmentId]?.body
-                    : unlinked?.body;
+            let targetBody: IDocumentBody | undefined;
+            if (targetSegmentId === '') {
+                targetBody = snapshot.body;
+            } else {
+                targetBody = params.linkedToPrevious ? resources?.[targetSegmentId]?.body : unlinked?.body;
+            }
             const maxOffset = Math.max(0, (targetBody?.dataStream.length ?? 2) - 2);
             const selectionInfo = accessor.has(DocSelectionManagerService)
                 ? accessor.get(DocSelectionManagerService).getSelectionInfo({ unitId: params.unitId, subUnitId: params.unitId })

@@ -241,7 +241,13 @@ function getProtectedSliceToken(
     const blocks: Array<[number, string]> = (body.customBlocks ?? [])
         .filter((block) => block.startIndex >= startIndex && block.startIndex < endIndex)
         .map((block): [number, string] => [block.startIndex - startIndex, block.blockId])
-        .sort((left, right) => left[0] - right[0] || (left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0));
+        .sort((left, right) => {
+            const position = left[0] - right[0];
+            if (position || left[1] === right[1]) {
+                return position;
+            }
+            return left[1] < right[1] ? -1 : 1;
+        });
     return [text, blocks];
 }
 

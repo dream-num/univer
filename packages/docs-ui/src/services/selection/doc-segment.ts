@@ -236,9 +236,10 @@ export class DocSegment extends Disposable implements IDocSegment {
             return { state: prev, committed: true };
         }
 
-        const nextState = stateChanged
-            ? (next === DOC_BODY_SEGMENT_STATE ? DOC_BODY_SEGMENT_STATE : Object.freeze({ ...next }))
-            : prev;
+        let nextState = prev;
+        if (stateChanged) {
+            nextState = next === DOC_BODY_SEGMENT_STATE ? DOC_BODY_SEGMENT_STATE : Object.freeze({ ...next });
+        }
         const segmentChanged = prev.id !== nextState.id;
         const editAreaChanged = prev.editArea !== nextState.editArea || viewModelEditAreaChanged;
 

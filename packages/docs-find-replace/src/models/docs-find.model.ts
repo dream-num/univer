@@ -122,11 +122,13 @@ export class DocsFindModel extends FindModel {
             const selection = this._selectionManager.getActiveTextRange();
             const isBodySelection = selection != null && (selection.segmentId ?? '') === '';
             const selectedMatch = params?.stayIfOnMatch ? this._selectionMatchIndex() : -1;
-            index = selectedMatch >= 0
-                ? selectedMatch
-                : isBodySelection
-                    ? this._matches.findIndex((match) => match.range.startOffset >= selection.endOffset)
-                    : 0;
+            if (selectedMatch >= 0) {
+                index = selectedMatch;
+            } else if (isBodySelection) {
+                index = this._matches.findIndex((match) => match.range.startOffset >= selection.endOffset);
+            } else {
+                index = 0;
+            }
         }
 
         if (index < 0 || index >= this._matches.length) index = params?.loop ? 0 : -1;
@@ -153,11 +155,13 @@ export class DocsFindModel extends FindModel {
             const selection = this._selectionManager.getActiveTextRange();
             const isBodySelection = selection != null && (selection.segmentId ?? '') === '';
             const selectedMatch = params?.stayIfOnMatch ? this._selectionMatchIndex() : -1;
-            index = selectedMatch >= 0
-                ? selectedMatch
-                : isBodySelection
-                    ? this._matches.findLastIndex((match) => match.range.endOffset <= selection.startOffset)
-                    : this._matches.length - 1;
+            if (selectedMatch >= 0) {
+                index = selectedMatch;
+            } else if (isBodySelection) {
+                index = this._matches.findLastIndex((match) => match.range.endOffset <= selection.startOffset);
+            } else {
+                index = this._matches.length - 1;
+            }
         }
 
         if (index < 0) index = params?.loop ? this._matches.length - 1 : -1;

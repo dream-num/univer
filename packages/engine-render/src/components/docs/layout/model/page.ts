@@ -163,9 +163,23 @@ export function createSkeletonPage(
         const dynamic = fieldRanges?.some((range) => range.rangeType === CustomRangeType.FIELD &&
             (range.properties?.fieldType === 'PAGE' || range.properties?.fieldType === 'NUMPAGES'));
         const pageNumbers = ctx.headerFooterFieldPageNumbers?.get(JSON.stringify(['header', headerId]));
-        const key = dynamic || referenceBody
-            ? JSON.stringify([sectionId, pageNumber, pageNumberFormat, pageWidth, marginLeft, marginRight, ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined, pageNumbers, ...(referenceBody ? [referenceKey] : []), ...(hostPageMargins ? [hostPageMargins] : [])])
-            : hostPageMargins ? JSON.stringify([pageWidth, marginLeft, marginRight, hostPageMargins]) : pageWidth;
+        let key: number | string = pageWidth;
+        if (dynamic || referenceBody) {
+            key = JSON.stringify([
+                sectionId,
+                pageNumber,
+                pageNumberFormat,
+                pageWidth,
+                marginLeft,
+                marginRight,
+                ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined,
+                pageNumbers,
+                ...(referenceBody ? [referenceKey] : []),
+                ...(hostPageMargins ? [hostPageMargins] : []),
+            ]);
+        } else if (hostPageMargins) {
+            key = JSON.stringify([pageWidth, marginLeft, marginRight, hostPageMargins]);
+        }
         if (typeof key === 'string') {
             page.headerLayoutKey = key;
         }
@@ -213,9 +227,23 @@ export function createSkeletonPage(
         const dynamic = fieldRanges?.some((range) => range.rangeType === CustomRangeType.FIELD &&
             (range.properties?.fieldType === 'PAGE' || range.properties?.fieldType === 'NUMPAGES'));
         const pageNumbers = ctx.headerFooterFieldPageNumbers?.get(JSON.stringify(['footer', footerId]));
-        const key = dynamic || referenceBody
-            ? JSON.stringify([sectionId, pageNumber, pageNumberFormat, pageWidth, marginLeft, marginRight, ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined, pageNumbers, ...(referenceBody ? [referenceKey] : []), ...(hostPageMargins ? [hostPageMargins] : [])])
-            : hostPageMargins ? JSON.stringify([pageWidth, marginLeft, marginRight, hostPageMargins]) : pageWidth;
+        let key: number | string = pageWidth;
+        if (dynamic || referenceBody) {
+            key = JSON.stringify([
+                sectionId,
+                pageNumber,
+                pageNumberFormat,
+                pageWidth,
+                marginLeft,
+                marginRight,
+                ctx.hasPageCountDependentFields ? ctx.fieldPageCount : undefined,
+                pageNumbers,
+                ...(referenceBody ? [referenceKey] : []),
+                ...(hostPageMargins ? [hostPageMargins] : []),
+            ]);
+        } else if (hostPageMargins) {
+            key = JSON.stringify([pageWidth, marginLeft, marginRight, hostPageMargins]);
+        }
         if (typeof key === 'string') {
             page.footerLayoutKey = key;
         }

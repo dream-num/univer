@@ -3554,7 +3554,7 @@ function __getWrapTableLeft(
     // Page and margin anchors use page coordinates; table skeletons use the content origin.
     const horizontalOrigin = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
         positionH.relativeFrom === ObjectRelativeFromH.MARGIN
-        ? (storyPage ? storyPage.marginLeft : page.marginLeft)
+        ? (storyPage ?? page).marginLeft
         : 0;
     const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, storyPage) ?? 0) - horizontalOrigin;
     // Word keeps an oversized, aligned nested table at the cell's content start.

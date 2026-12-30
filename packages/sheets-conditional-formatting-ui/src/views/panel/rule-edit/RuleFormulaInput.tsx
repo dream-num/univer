@@ -63,7 +63,7 @@ export function RuleFormulaInput(props: IRuleFormulaInputProps) {
             {...editorProps}
             ref={editorRef}
             className={clsx(`
-              univer-box-border univer-h-8 univer-w-full univer-cursor-pointer univer-items-center univer-rounded-lg
+              univer-box-border univer-h-8 univer-w-full univer-cursor-pointer univer-items-center univer-rounded-md
               univer-bg-gray-0 univer-pt-2 univer-transition-colors
               hover:univer-border-primary-600
               dark:!univer-bg-gray-700 dark:!univer-text-gray-0

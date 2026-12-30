@@ -262,16 +262,19 @@ export const RuleEdit = (props: IRuleEditProps) => {
         if (beforeSubmitResult) {
             const result = interceptorManager.fetchThroughInterceptors(interceptorManager.getInterceptPoints().submit)(null, null);
             if (result) {
-                let rule = {} as IConditionFormattingRule;
-                if (props.rule && props.rule.cfId) {
-                    rule = { ...props.rule, ranges, rule: result, stopIfTrue: result.type === CFRuleType.highlightCell && stopIfTrue };
-                    commandService.executeCommand(SetCfCommand.id, { unitId, subUnitId, rule } as ISetCfCommandParams);
+                const stop = result.type === CFRuleType.highlightCell && stopIfTrue;
+                let saved: boolean;
+                if (props.rule?.cfId) {
+                    const rule = { ...props.rule, ranges, rule: result, stopIfTrue: stop };
+                    saved = commandService.syncExecuteCommand<ISetCfCommandParams>(SetCfCommand.id, { unitId, subUnitId, rule });
                 } else {
                     const cfId = conditionalFormattingRuleModel.createCfId(unitId, subUnitId);
-                    rule = { cfId, ranges, rule: result, stopIfTrue: result.type === CFRuleType.highlightCell && stopIfTrue };
-                    commandService.executeCommand(AddCfCommand.id, { unitId, subUnitId, rule } as IAddCfCommandParams);
+                    const rule = { cfId, ranges, rule: result, stopIfTrue: stop };
+                    saved = commandService.syncExecuteCommand<IAddCfCommandParams>(AddCfCommand.id, { unitId, subUnitId, rule });
                 }
-                exitEditor();
+                if (saved) {
+                    exitEditor();
+                }
             }
         }
     };

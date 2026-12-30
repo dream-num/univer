@@ -17,12 +17,24 @@
 import type { DocumentDataModel, IWorkbookData, Workbook } from '@univerjs/core';
 import type { IPointerEvent } from '@univerjs/engine-render';
 import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
-import { ICommandService, IUniverInstanceService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    ICommandService,
+    IPermissionService,
+    IUniverInstanceService,
+    LocaleType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { render, unmount } from '@univerjs/design';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SetWorksheetActiveOperation, SetWorksheetHideCommand } from '@univerjs/sheets';
 import {
+    SetWorksheetActiveOperation,
+    SetWorksheetHideCommand,
+    WorksheetSetCellStylePermission,
+} from '@univerjs/sheets';
+import {
+    AddCfCommand,
     CFNumberOperator,
     CFRuleType,
     CFSubRuleType,
@@ -106,7 +118,7 @@ describe('conditional formatting formula references', () => {
         vi.restoreAllMocks();
     });
 
-    async function openRule(config: IConditionFormattingRule['rule']) {
+    async function openRule(config: IConditionFormattingRule['rule'], existing = false) {
         // jsdom has no canvas backend. Keep the actual renderers, editors and selection services.
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
             return new Proxy({
@@ -138,6 +150,11 @@ describe('conditional formatting formula references', () => {
         sheet.engine.resizeBySize(800, 600);
         injector.get(ISidebarService).setContainer(container);
         const rule = { ...createDefaultRule(), ranges, rule: config };
+        const commands = injector.get(ICommandService);
+        if (existing) {
+            rule.cfId = 'existing';
+            commands.syncExecuteCommand(AddCfCommand.id, { unitId, subUnitId, rule });
+        }
         const onCancel = vi.fn();
         await act(async () => {
             render(
@@ -180,7 +197,6 @@ describe('conditional formatting formula references', () => {
                 );
             });
         };
-        const commands = injector.get(ICommandService);
         const switchSheet = async () => {
             await act(async () => {
                 commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: targetId });
@@ -281,6 +297,30 @@ describe('conditional formatting formula references', () => {
             ranges: action === 'range' ? [{ startRow: 8, endRow: 8, startColumn: 1, endColumn: 1 }] : ranges,
             stopIfTrue: action === 'style',
         }]);
+        expect(getRuleFormulas(rules[0])).toEqual(['=A1>Other!B2']);
+    });
+
+    it.each(['add', 'edit'])('keeps a rejected %s draft open for retry after a cross-sheet pick', async (action) => {
+        const { focus, switchSheet, pick, getButton, onCancel, model, finish } = await openRule(customFormula, action === 'edit');
+        const permissions = univer.__getInjector().get(IPermissionService);
+        const stylePermission = new WorksheetSetCellStylePermission(unitId, subUnitId);
+        await focus(0);
+        await switchSheet();
+        await pick(1);
+
+        await act(async () => {
+            permissions.updatePermissionPoint(stylePermission.id, false);
+            getButton('Submit').click();
+        });
+        expect(onCancel).not.toHaveBeenCalled();
+        const unchanged = model.getSubunitRules(unitId, subUnitId) ?? [];
+        expect(unchanged.map((rule) => rule.rule)).toEqual(action === 'edit' ? [customFormula] : []);
+
+        await act(async () => {
+            permissions.updatePermissionPoint(stylePermission.id, true);
+        });
+        const rules = await finish('Submit');
+        expect(rules).toHaveLength(1);
         expect(getRuleFormulas(rules[0])).toEqual(['=A1>Other!B2']);
     });
 

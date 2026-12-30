@@ -51,7 +51,14 @@ import { ISheetsHyperLinkPopupService } from '../../services/popup.service';
 import { HyperLinkEditSourceType } from '../../types/enums/edit-source';
 import { CellLinkEdit } from '../CellLinkEdit';
 import { MobileCellLinkEdit } from '../MobileCellLinkEdit';
-import { createPopupTestBed, inputText, MERGED_RANGE, selectOption, SUB_UNIT_ID, UNIT_ID } from './hyper-link-popup-test-bed';
+import {
+    createPopupTestBed,
+    inputText,
+    MERGED_RANGE,
+    selectOption,
+    SUB_UNIT_ID,
+    UNIT_ID,
+} from './hyper-link-popup-test-bed';
 
 describe('CellLinkEdit', () => {
     let root: Root | undefined;
@@ -92,12 +99,16 @@ describe('CellLinkEdit', () => {
         document.body.appendChild(container);
         root = createRoot(container);
         act(() => {
-            popupService.startAddEditing({ unitId: UNIT_ID, subUnitId: SUB_UNIT_ID, row, col, type: HyperLinkEditSourceType.VIEWING });
             root!.render(
                 <RediContext.Provider value={{ injector }}>
                     <LinkEdit />
                 </RediContext.Provider>
             );
+        });
+        // The popup can mount before the editing state is published on legacy React hosts.
+        expect(container.querySelector('input')).toBeNull();
+        act(() => {
+            popupService.startAddEditing({ unitId: UNIT_ID, subUnitId: SUB_UNIT_ID, row, col, type: HyperLinkEditSourceType.VIEWING });
         });
         expect(markSelectionService.getShapeMap().size).toBe(1);
         expect([...markSelectionService.getShapeMap().values()][0].selection.range).toEqual(MERGED_RANGE);

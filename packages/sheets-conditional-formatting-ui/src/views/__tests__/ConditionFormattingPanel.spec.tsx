@@ -17,7 +17,15 @@
 import type { IRange, Workbook } from '@univerjs/core';
 import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
 import type { Root } from 'react-dom/client';
-import { BooleanNumber, createIdentifier, IUniverInstanceService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import {
+    BooleanNumber,
+    createIdentifier,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    RedoCommand,
+    UndoCommand,
+} from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';

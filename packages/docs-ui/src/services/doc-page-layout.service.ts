@@ -22,6 +22,8 @@ import { neoGetDocObject } from '../basics/component-tools';
 import { VIEWPORT_KEY } from '../basics/docs-view-key';
 import { DocViewScaleService, resolveDocFitPaddingX } from './doc-view-scale';
 
+export const DOC_OFFSCREEN_POSITION = -10000;
+
 export class DocPageLayoutService extends Disposable implements IRenderModule {
     private _bottomReserve = 0;
 
@@ -73,6 +75,8 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
         const alignmentWidth = centerPages
             ? Math.min(docsWidth, Math.max(0, engineWidth / viewScale - horizontalMargin * 2))
             : undefined;
+        const documentAlignmentChanged = docsComponent.pageAlignmentWidth !== alignmentWidth;
+        const backgroundAlignmentChanged = docBackground.pageAlignmentWidth !== alignmentWidth;
         docsComponent.pageAlignmentWidth = alignmentWidth;
         docBackground.pageAlignmentWidth = alignmentWidth;
         let docsLeft = 0;
@@ -110,12 +114,20 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
         // the engine width is 1, when engine has no container.
         // Use to fix flickering issues into the page.
         if (engineWidth <= 1) {
-            docsLeft = -10000;
-            docsTop = -10000;
+            docsLeft = DOC_OFFSCREEN_POSITION;
+            docsTop = DOC_OFFSCREEN_POSITION;
         }
 
-        docsComponent.translate(docsLeft, docsTop);
-        docBackground.translate(docsLeft, docsTop);
+        if (docsComponent.left !== docsLeft || docsComponent.top !== docsTop) {
+            docsComponent.translate(docsLeft, docsTop);
+        } else if (documentAlignmentChanged) {
+            docsComponent.makeDirty();
+        }
+        if (docBackground.left !== docsLeft || docBackground.top !== docsTop) {
+            docBackground.translate(docsLeft, docsTop);
+        } else if (backgroundAlignmentChanged) {
+            docBackground.makeDirty();
+        }
 
         const viewport = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
         if (scrollToX !== Number.POSITIVE_INFINITY && viewport != null && viewport.viewportScrollX !== scrollToX) {

@@ -812,7 +812,7 @@ const locale: typeof enUS = {
         abstract: '은행가 반올림 방식으로 숫자를 반올림합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: '',
             },
         ],

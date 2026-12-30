@@ -19,6 +19,7 @@ export {
     DeleteCommentCommand,
     DeleteCommentTreeCommand,
     ResolveCommentCommand,
+    SetCommentReactionCommand,
     UpdateCommentCommand,
 } from './commands/commands/comment.command';
 export type {
@@ -77,5 +78,6 @@ export type {
     IThreadCommentElementAnchor,
     IThreadCommentPositionAnchor,
 } from './types/comment-anchor';
+export type { ISetThreadCommentReactionOptions, IThreadCommentReaction, IThreadCommentReactionResult, IThreadCommentReactionTarget } from './types/comment-reaction';
 export { TC_PLUGIN_NAME } from './types/const';
 export type { IBaseComment, IThreadComment, IThreadCommentMention } from './types/interfaces/i-thread-comment';

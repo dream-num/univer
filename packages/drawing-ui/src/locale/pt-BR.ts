@@ -111,8 +111,8 @@ const locale: typeof enUS = {
         'image-panel': {
             arrange: {
                 title: 'Organizar',
-                forward: 'Trazer para frente',
-                backward: 'Enviar para trás',
+                forward: 'Avançar',
+                backward: 'Recuar',
                 front: 'Trazer para a frente',
                 back: 'Enviar para trás',
             },
@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'Nenhum objeto selecionado',
         },
         'image-text-wrap': {
+            title: 'Quebra de texto',
             square: 'Quadrado',
             topAndBottom: 'Superior e inferior',
             inline: 'Em linha com o texto',
             behindText: 'Atrás do texto',
             inFrontText: 'À frente do texto',
+            tight: 'Justa',
+            through: 'Através',
         },
     },
 };

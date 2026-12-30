@@ -63,7 +63,7 @@ export type {
 } from './ts/univer/snapshot';
 export type { IUnit } from './ts/univer/univer-file';
 export { CellValueType } from './ts/univer/workbook';
-export type { ICellData, ISheetBlock, ISheetBlockMeta, IWorkbookMeta, IWorksheetMeta } from './ts/univer/workbook';
+export type { ISheetBlock, ISheetBlockMeta, IWorkbookMeta, IWorksheetMeta } from './ts/univer/workbook';
 export type {
     IRecord,
 } from './ts/univercloud/stats/v1/stats';
@@ -149,7 +149,7 @@ export type {
 export type {
     IAddCommentRequest,
     IAddCommentResponse,
-    ICommentService,
+    ICommentReaction,
     IDeleteCommentRequest,
     IDeleteCommentResponse,
     IEditCommentRequest,
@@ -159,23 +159,12 @@ export type {
     IReply,
     IReplyCommentRequest,
     IReplyCommentResponse,
+    ISetCommentReactionRequest,
+    ISetCommentReactionResponse,
     ISolvedCommentRequest,
     ISolvedCommentResponse,
     IThread,
 } from './ts/universer/v1/comment';
-export type {
-    IReviewCommentFreezeRequest,
-    IReviewCommentFreezeResponse,
-    IReviewCommentOperationRequest,
-    IReviewCommentOperationResponse,
-    IReviewCommentPendingOperation,
-    IReviewCommentQueryRequest,
-    IReviewCommentQueryResponse,
-    IReviewCommentReply,
-    IReviewCommentSelection,
-    IReviewCommentSummary,
-    IReviewCommentThread,
-} from './ts/universer/v1/comment-review';
 export { FileSource } from './ts/universer/v1/file';
 export type { IFileService, IFileUploadRequest } from './ts/universer/v1/file';
 export type {
@@ -234,8 +223,6 @@ export type {
     IGetSessionTicketResponse,
     IGetUserResponse,
     IListUsersResponse,
-    IMigrateRequest,
-    IMigrateResponse,
     IUser,
 } from './ts/universer/v1/user';
 export { isError } from './utils';

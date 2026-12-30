@@ -304,11 +304,13 @@ export class TableManager extends Disposable {
 
                 for (let i = 0; i < count; i++) {
                     // There is no need to enforce column name uniqueness.
-                    const columnPrefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
                     const definition = columnsJson?.[i];
                     const column = new TableColumn(
                         definition?.id ?? generateRandomId(),
-                        definition?.displayName ?? getColumnName(table.getColumnsCount() + 1 + i, columnPrefix)
+                        definition?.displayName ?? getColumnName(
+                            table.getColumnsCount() + 1 + i,
+                            this._localeService.t<LocaleKey>('sheets-table.columnPrefix')
+                        )
                     );
                     if (definition) {
                         column.fromJSON(definition);

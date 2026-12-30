@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Gauche',
                 right: 'Droite',
                 firstLine: 'Première ligne',
-                hanging: 'Retrait',
+                hanging: 'Retrait négatif',
                 spacing: 'Espacement',
                 before: 'Avant',
                 after: 'Après',
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Liste non ordonnée',
             orderList: 'Liste ordonnée',
             checkList: 'Liste de tâches',
-            insertBellow: 'Insérer dans le bas',
+            insertBelow: 'Insérer dans le bas',
         },
         paragraphMenu: {
             alignAndIndent: 'Alignement et retrait',

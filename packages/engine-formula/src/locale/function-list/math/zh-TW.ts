@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的絕對值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/abs-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的反餘弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/acos-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的反雙曲餘弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/acosh-function',
             },
         ],
@@ -63,12 +63,12 @@ const locale: typeof enUS = {
         abstract: '傳回一個數的反餘切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/acot-function',
             },
         ],
         functionParameter: {
-            number: { name: '數值', detail: '數字是需要的角度的正切值。 這必須是實數。 ' },
+            number: { name: '數值', detail: '數字是需要的角度的餘切值。 這必須是實數。' },
         },
     },
     ACOTH: {
@@ -76,7 +76,7 @@ const locale: typeof enUS = {
         abstract: '傳回一個數的雙曲反餘切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/acoth-function',
             },
         ],
@@ -89,7 +89,7 @@ const locale: typeof enUS = {
         abstract: '傳回清單或資料庫中的聚合',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/aggregate-function',
             },
         ],
@@ -105,12 +105,12 @@ const locale: typeof enUS = {
         abstract: '將羅馬數字轉換為阿拉伯數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/arabic-function',
             },
         ],
         functionParameter: {
-            text: { name: '文字', detail: '以引弧括住的字串、空字串 (“) ，或包含文字的單元格參照。' },
+            text: { name: '文字', detail: '以引號括住的字串、空字串 ("")，或包含文字的儲存格參照。' },
         },
     },
     ASIN: {
@@ -118,7 +118,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的反正弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/asin-function',
             },
         ],
@@ -131,7 +131,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的反雙曲正弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/asinh-function',
             },
         ],
@@ -144,7 +144,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的反正切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/atan-function',
             },
         ],
@@ -153,11 +153,11 @@ const locale: typeof enUS = {
         },
     },
     ATAN2: {
-        description: '傳回指定 X 和 Y 座標的反正切值 (正切值的倒數)。 反正切是從 X 軸到穿過原點 (0, 0) 和和一個座標點 (x_num, y_num) 之線段的角度。 該角度是以弧度表示，有效範圍是 -pi 和 pi 之間 (不含 -pi)。',
-        abstract: '傳回指定 X 和 Y 座標的反正切值 (正切值的倒數)。 反正切是從 X 軸到穿過原點 (0, 0) 和和一個座標點 (x_num, y_num) 之線段的角度。 該角度是以弧度表示，有效範圍是 -pi 和 pi 之間 (不含 -pi)。',
+        description: '傳回指定 X 和 Y 座標的反正切值 (正切值的倒數)。 反正切是從 X 軸到穿過原點 (0, 0) 和一個座標點 (x_num, y_num) 之線段的角度。 該角度是以弧度表示，有效範圍是 -pi 和 pi 之間 (不含 -pi)。',
+        abstract: '傳回指定 X 和 Y 座標的反正切值 (正切值的倒數)。 反正切是從 X 軸到穿過原點 (0, 0) 和一個座標點 (x_num, y_num) 之線段的角度。 該角度是以弧度表示，有效範圍是 -pi 和 pi 之間 (不含 -pi)。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/atan2-function',
             },
         ],
@@ -171,7 +171,7 @@ const locale: typeof enUS = {
         abstract: '傳回數值的反雙曲線正切值。 數值必須介於 -1 和 1 (不含 -1 和 1) 之間。 反雙曲線正切是一個值，其雙曲線正切是一個 數字 ，所以 ATANH(TANH(number)) 等於 數字 。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/atanh-function',
             },
         ],
@@ -184,22 +184,22 @@ const locale: typeof enUS = {
         abstract: '將一個數轉換為具有給定基數的文字表示',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/base-function',
             },
         ],
         functionParameter: {
-            number: { name: '數值', detail: '要轉換的數位。必須是大於或等於 0 且小於 2^53 的整數。' },
+            number: { name: '數值', detail: '要轉換的數字。必須是大於或等於 0 且小於 2^53 的整數。' },
             radix: { name: '基數', detail: '要將數字轉換為底數的基數。必須是大於或等於 2 且小於或等於 36 的整數。' },
             minLength: { name: '最小長度', detail: '傳回之字串的最小長度。必須是大於或等於 0 的整數。' },
         },
     },
     CEILING: {
-        description: '將數字舍入為最接近的整數或最接近的指定基數的倍數',
-        abstract: '將數字舍入為最接近的整數或最接近的指定基數的倍數',
+        description: '將數字捨入為最接近的整數或最接近的指定基數的倍數',
+        abstract: '將數字捨入為最接近的整數或最接近的指定基數的倍數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ceiling-function',
             },
         ],
@@ -213,22 +213,22 @@ const locale: typeof enUS = {
         abstract: '將數字向上捨入為最接近的整數或最接近的指定基數的倍數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ceiling-math-function',
             },
         ],
         functionParameter: {
             number: { name: '數值', detail: '要捨位的數值。' },
             significance: { name: '倍數', detail: '要捨位的倍數。' },
-            mode: { name: '眾數', detail: '對於負數，請控制數位是否趨於或背離於零。' },
+            mode: { name: '模式', detail: '對於負數，請控制數字是否趨於或背離於零。' },
         },
     },
     CEILING_PRECISE: {
-        description: '將數字舍入為最接近的整數或最接近的指定基數的倍數。 無論該數字的符號為何，該數字都向上捨入。 ',
-        abstract: '將數字捨去為最接近的整數或最接近的指定基數的倍數。 無論該數字的符號為何，該數字都向上捨入。 ',
+        description: '將數字捨入為最接近的整數或最接近的指定基數的倍數。 無論該數字的符號為何，該數字都向上捨入。',
+        abstract: '將數字捨入為最接近的整數或最接近的指定基數的倍數。 無論該數字的符號為何，該數字都向上捨入。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ceiling-precise-function',
             },
         ],
@@ -242,7 +242,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定數目物件的組合數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/combin-function',
             },
         ],
@@ -256,7 +256,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定數目物件具有重複項的組合數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/combina-function',
             },
         ],
@@ -270,7 +270,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的餘弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cos-function',
             },
         ],
@@ -283,7 +283,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的雙曲餘弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cosh-function',
             },
         ],
@@ -292,11 +292,11 @@ const locale: typeof enUS = {
         },
     },
     COT: {
-        description: '返回角度的餘弦值',
-        abstract: '返回角度的餘弦值',
+        description: '傳回角度的餘切值',
+        abstract: '傳回角度的餘切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cot-function',
             },
         ],
@@ -309,7 +309,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的雙曲餘切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/coth-function',
             },
         ],
@@ -319,10 +319,10 @@ const locale: typeof enUS = {
     },
     CSC: {
         description: '傳回角度的餘割值',
-        abstract: '傳回角度的餘值值',
+        abstract: '傳回角度的餘割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/csc-function',
             },
         ],
@@ -331,11 +331,11 @@ const locale: typeof enUS = {
         },
     },
     CSCH: {
-        description: '返回角度的雙曲餘割值',
-        abstract: '返回角度的雙曲餘割值',
+        description: '傳回角度的雙曲餘割值',
+        abstract: '傳回角度的雙曲餘割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/csch-function',
             },
         ],
@@ -344,11 +344,11 @@ const locale: typeof enUS = {
         },
     },
     DECIMAL: {
-        description: '將給定基數內的數的文字表示轉換為十進制數',
-        abstract: '將給定基數內的數的文字表示轉換為十進制數',
+        description: '將給定基數內的數的文字表示轉換為十進位數',
+        abstract: '將給定基數內的數的文字表示轉換為十進位數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/decimal-function',
             },
         ],
@@ -362,7 +362,7 @@ const locale: typeof enUS = {
         abstract: '將弧度轉換為度',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/degrees-function',
             },
         ],
@@ -375,7 +375,7 @@ const locale: typeof enUS = {
         abstract: '將數字向上捨入到最接近的偶數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/even-function',
             },
         ],
@@ -384,11 +384,11 @@ const locale: typeof enUS = {
         },
     },
     EXP: {
-        description: '返回e的 n 次方',
-        abstract: '返回e的 n 次方',
+        description: '傳回 e 的 n 次方',
+        abstract: '傳回 e 的 n 次方',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/exp-function',
             },
         ],
@@ -401,7 +401,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的階乘',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fact-function',
             },
         ],
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的雙倍階乘',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/factdouble-function',
             },
         ],
@@ -423,11 +423,11 @@ const locale: typeof enUS = {
         },
     },
     FLOOR: {
-        description: '向絕對值減小的方向舍入數字',
+        description: '向絕對值減小的方向捨入數字',
         abstract: '向絕對值減小的方向捨去數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/floor-function',
             },
         ],
@@ -441,14 +441,14 @@ const locale: typeof enUS = {
         abstract: '將數字向下捨去為最接近的整數或最接近的指定基數的倍數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/floor-math-function',
             },
         ],
         functionParameter: {
             number: { name: '數值', detail: '要捨位的數值。' },
             significance: { name: '倍數', detail: '要捨位的倍數。' },
-            mode: { name: '眾數', detail: '對於負數，請控制數位是否趨於或背離於零。' },
+            mode: { name: '模式', detail: '對於負數，請控制數字是否趨於或背離於零。' },
         },
     },
     FLOOR_PRECISE: {
@@ -456,7 +456,7 @@ const locale: typeof enUS = {
         abstract: '將數字向下捨去為最接近的整數或最接近的指定基數的倍數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/floor-precise-function',
             },
         ],
@@ -466,11 +466,11 @@ const locale: typeof enUS = {
         },
     },
     GCD: {
-        description: '傳回最大公約數',
-        abstract: '傳回最大公約數',
+        description: '傳回最大公因數',
+        abstract: '傳回最大公因數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gcd-function',
             },
         ],
@@ -484,7 +484,7 @@ const locale: typeof enUS = {
         abstract: '將數字向下捨去到最接近的整數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/int-function',
             },
         ],
@@ -497,7 +497,7 @@ const locale: typeof enUS = {
         abstract: '傳回一個數字，該數字向上捨入為最接近的整數或最接近的有效位的倍數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/iso-ceiling-function',
             },
         ],
@@ -511,7 +511,7 @@ const locale: typeof enUS = {
         abstract: '傳回最小公倍數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lcm-function',
             },
         ],
@@ -525,7 +525,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的自然對數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ln-function',
             },
         ],
@@ -538,7 +538,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的以指定底為底的對數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/log-function',
             },
         ],
@@ -552,7 +552,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的以 10 為底的對數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/log10-function',
             },
         ],
@@ -565,7 +565,7 @@ const locale: typeof enUS = {
         abstract: '傳回陣列的矩陣行列式的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mdeterm-function',
             },
         ],
@@ -578,7 +578,7 @@ const locale: typeof enUS = {
         abstract: '傳回陣列的逆矩陣',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/minverse-function',
             },
         ],
@@ -591,7 +591,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個陣列的矩陣乘積',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mmult-function',
             },
         ],
@@ -605,7 +605,7 @@ const locale: typeof enUS = {
         abstract: '傳回除法的餘數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mod-function',
             },
         ],
@@ -619,7 +619,7 @@ const locale: typeof enUS = {
         abstract: '傳回一個捨去到所需倍數的數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mround-function',
             },
         ],
@@ -633,7 +633,7 @@ const locale: typeof enUS = {
         abstract: '傳回一組數字的多項式',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/multinomial-function',
             },
         ],
@@ -643,16 +643,16 @@ const locale: typeof enUS = {
         },
     },
     MUNIT: {
-        description: '返回單位矩陣或指定維度',
-        abstract: '返回單位矩陣或指定維度',
+        description: '傳回指定維度的單位矩陣',
+        abstract: '傳回指定維度的單位矩陣',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/munit-function',
             },
         ],
         functionParameter: {
-            dimension: { name: '维度', detail: '是指定要傳回之單位矩陣維度的整數。 它會傳回陣列。 維度必須大於零。' },
+            dimension: { name: '維度', detail: '是指定要傳回之單位矩陣維度的整數。 它會傳回陣列。 維度必須大於零。' },
         },
     },
     ODD: {
@@ -660,7 +660,7 @@ const locale: typeof enUS = {
         abstract: '將數字向上捨入為最接近的奇數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/odd-function',
             },
         ],
@@ -673,7 +673,7 @@ const locale: typeof enUS = {
         abstract: '傳回 pi 的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/pi-function',
             },
         ],
@@ -681,11 +681,11 @@ const locale: typeof enUS = {
         },
     },
     POWER: {
-        description: '傳回數字乘冪的結果。 ',
-        abstract: '回傳數的乘冪',
+        description: '傳回數字乘冪的結果。',
+        abstract: '傳回數字的乘冪',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/power-function',
             },
         ],
@@ -699,7 +699,7 @@ const locale: typeof enUS = {
         abstract: '將其參數相乘',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/product-function',
             },
         ],
@@ -713,7 +713,7 @@ const locale: typeof enUS = {
         abstract: '傳回除法的整數部分',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/quotient-function',
             },
         ],
@@ -726,7 +726,7 @@ const locale: typeof enUS = {
         description: '將度轉換為弧度',
         abstract: '將度轉換為弧度',
         links: [{
-            title: '教導',
+            title: '教學',
             url: 'https://support.microsoft.com/zh-tw/excel/functions/radians-function',
         }],
         functionParameter: {
@@ -738,7 +738,7 @@ const locale: typeof enUS = {
         abstract: '傳回 0 和 1 之間的隨機數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rand-function',
             },
         ],
@@ -750,7 +750,7 @@ const locale: typeof enUS = {
         abstract: 'RANDARRAY 函數傳回 0 和 1 之間的隨機數字陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/randarray-function',
             },
         ],
@@ -767,7 +767,7 @@ const locale: typeof enUS = {
         abstract: '傳回位於兩個指定數之間的一個隨機數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/randbetween-function',
             },
         ],
@@ -777,25 +777,25 @@ const locale: typeof enUS = {
         },
     },
     ROMAN: {
-        description: '將阿拉伯數字轉換為文本式羅馬數字',
-        abstract: '將阿拉伯數字轉換為文本式羅馬數字',
+        description: '將阿拉伯數字轉換為文字式羅馬數字',
+        abstract: '將阿拉伯數字轉換為文字式羅馬數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/roman-function',
             },
         ],
         functionParameter: {
             number: { name: '數值', detail: '這是要轉換的阿拉伯數字。' },
-            form: { name: '形式', detail: '這是指定所需羅馬數字類型的數字。羅馬數位風格從經典到簡化，隨著形式值的增加而變得更加簡潔。' },
+            form: { name: '形式', detail: '這是指定所需羅馬數字類型的數字。羅馬數字風格從經典到簡化，隨著形式值的增加而變得更加簡潔。' },
         },
     },
     ROUND: {
-        description: '將數字按指定位數舍入',
-        abstract: '將數字依指定位數捨去',
+        description: '將數字依指定位數捨入',
+        abstract: '將數字依指定位數捨入',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/round-function',
             },
         ],
@@ -805,25 +805,25 @@ const locale: typeof enUS = {
         },
     },
     ROUNDBANK: {
-        description: '依照「四舍六入五成雙」舍入數字',
-        abstract: '依照「四舍六入五成雙」舍入數字',
+        description: '依照「四捨六入五成雙」捨入數字',
+        abstract: '依照「四捨六入五成雙」捨入數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: '',
             },
         ],
         functionParameter: {
-            number: { name: '數值', detail: '要「四舍六入五成雙」的數字。' },
-            numDigits: { name: '位數', detail: '要進行「四舍六入五成雙」運算的位數。' },
+            number: { name: '數值', detail: '要「四捨六入五成雙」的數字。' },
+            numDigits: { name: '位數', detail: '要進行「四捨六入五成雙」運算的位數。' },
         },
     },
     ROUNDDOWN: {
-        description: '向絕對值減小的方向舍入數字',
+        description: '向絕對值減小的方向捨入數字',
         abstract: '向絕對值減小的方向捨去數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rounddown-function',
             },
         ],
@@ -833,11 +833,11 @@ const locale: typeof enUS = {
         },
     },
     ROUNDUP: {
-        description: '向絕對值增大的方向舍入數字',
-        abstract: '向絕對值增大的方向舍入數字',
+        description: '向絕對值增大的方向捨入數字',
+        abstract: '向絕對值增大的方向捨入數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/roundup-function',
             },
         ],
@@ -848,10 +848,10 @@ const locale: typeof enUS = {
     },
     SEC: {
         description: '傳回角度的正割值',
-        abstract: '返回角度的正割值',
+        abstract: '傳回角度的正割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sec-function',
             },
         ],
@@ -860,11 +860,11 @@ const locale: typeof enUS = {
         },
     },
     SECH: {
-        description: '返回角度的雙曲正割值',
-        abstract: '返回角度的雙曲正割值',
+        description: '傳回角度的雙曲正割值',
+        abstract: '傳回角度的雙曲正割值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sech-function',
             },
         ],
@@ -877,7 +877,7 @@ const locale: typeof enUS = {
         abstract: '傳回基於公式的冪級數的和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/seriessum-function',
             },
         ],
@@ -893,7 +893,7 @@ const locale: typeof enUS = {
         abstract: 'SEQUENCE 函數可在陣列中產生一系列連續數字，例如，1、2、3、4。 ',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sequence-function',
             },
         ],
@@ -909,7 +909,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的符號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sign-function',
             },
         ],
@@ -922,7 +922,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定角度的正弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sin-function',
             },
         ],
@@ -935,7 +935,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的雙曲正弦值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sinh-function',
             },
         ],
@@ -944,11 +944,11 @@ const locale: typeof enUS = {
         },
     },
     SQRT: {
-        description: '返回正平方根',
-        abstract: '返回正平方根',
+        description: '傳回正平方根',
+        abstract: '傳回正平方根',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sqrt-function',
             },
         ],
@@ -961,7 +961,7 @@ const locale: typeof enUS = {
         abstract: '傳回某數與 pi 的乘積的平方根',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sqrtpi-function',
             },
         ],
@@ -974,57 +974,57 @@ const locale: typeof enUS = {
         abstract: '傳回清單或資料庫中的分類總和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/subtotal-function',
             },
         ],
         functionParameter: {
             functionNum: { name: '函數編號', detail: '數字 1-11 或 101-111，用於指定要為分類總和所使用的函數。 如果使用 1-11，將包括手動隱藏的列，如果使用 101-111，則排除手動隱藏的列；始終排除已篩選掉的儲存格。 ' },
-            ref1: { name: '引用1', detail: '要對其進行分類總和計算的第一個命名區域或引用。 ' },
-            ref2: { name: '引用2', detail: '要對其進行分類匯總計算的第 2 個至第 254 個命名區域或引用。 ' },
+            ref1: { name: '參照1', detail: '要對其進行分類總和計算的第一個命名範圍或參照。' },
+            ref2: { name: '參照2', detail: '要對其進行分類總和計算的第 2 個至第 254 個命名範圍或參照。' },
         },
     },
     SUM: {
-        description: '將單一值、儲存格引用或是區域相加，或將三者的組合相加。 ',
-        abstract: '求參數的和',
+        description: '將單一值、儲存格參照或是範圍相加，或將三者的組合相加。',
+        abstract: '求參數的總和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sum-function',
             },
         ],
         functionParameter: {
             number1: {
                 name: '數值 1',
-                detail: '要相加的第一個數字。 該數字可以是 4 之類的數字，B6 之類的單元格引用或 B2:B8 之類的單元格範圍。 ',
+                detail: '要相加的第一個數字。 該數字可以是 4 之類的數字，B6 之類的儲存格參照或 B2:B8 之類的儲存格範圍。',
             },
             number2: {
                 name: '數值 2',
-                detail: '第二個要相加的數字。 可以按照這種方式指定最多 255 個數字。 ',
+                detail: '第二個要相加的數字。 可以按照這種方式指定最多 255 個數字。',
             },
         },
     },
     SUMIF: {
-        description: '範圍中符合指定條件的值求和。 ',
-        abstract: '按給定條件對指定儲存格求和',
+        description: '加總範圍中符合指定條件的值。',
+        abstract: '依給定條件加總指定的儲存格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumif-function',
             },
         ],
         functionParameter: {
             range: {
                 name: '範圍',
-                detail: '要根據條件進行偵測的範圍。 ',
+                detail: '要根據條件進行測試的範圍。',
             },
             criteria: {
                 name: '條件',
-                detail: '以數字、表達式、儲存格引用、文字或函數的形式來定義將要新增哪些儲存格。可包含的萬用字元 - 問號（？）以匹配任意單個字符，星號（*）以匹配任意字符序列。 如果要尋找實際的問號或星號，請在該字元前鍵入波形符號（~）。 ',
+                detail: '以數字、運算式、儲存格參照、文字或函數的形式來定義要加總哪些儲存格。可包含萬用字元：問號（?）可符合任意單一字元，星號（*）可符合任意字元序列。 如果要尋找實際的問號或星號，請在該字元前鍵入波形符號（~）。',
             },
             sumRange: {
-                name: '求和範圍',
-                detail: '要新增的實際儲存格，如果要新增在範圍參數指定以外的其他儲存格。 如果省略sum_range參數，Excel就會加入範圍參數中指定的儲存格（與套用標準的儲存格相同）。 ',
+                name: '加總範圍',
+                detail: '要加總的實際儲存格（若要加總範圍參數所指定以外的其他儲存格）。 如果省略 sum_range 參數，Excel 會加總範圍參數中指定的儲存格（與套用條件的儲存格相同）。',
             },
         },
     },
@@ -1033,13 +1033,13 @@ const locale: typeof enUS = {
         abstract: '會加總符合多項準則的所有引數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumifs-function',
             },
         ],
         functionParameter: {
-            sumRange: { name: '求和範圍', detail: '要求和的儲存格區域。 ' },
-            criteriaRange1: { name: '條件範圍 1', detail: '使用條件 1 測試的區域。條件範圍 1 和條件 1 設定用於搜尋某個區域是否符合特定條件的搜尋對。 一旦在該區域中找到了項，將計算求和範圍中的相應值的總和。 ' },
+            sumRange: { name: '加總範圍', detail: '要加總的儲存格範圍。' },
+            criteriaRange1: { name: '條件範圍 1', detail: '使用條件 1 測試的範圍。條件範圍 1 和條件 1 設定用於搜尋某個範圍是否符合特定條件的搜尋對。 一旦在該範圍中找到了項目，將計算加總範圍中對應值的總和。' },
             criteria1: { name: '條件 1', detail: '定義將計算條件範圍 1 中的哪些儲存格的和的條件。 例如，條件可以輸入為 32、">32"、B4、"蘋果" 或 "32"。 ' },
             criteriaRange2: { name: '條件範圍 2', detail: '附加的區域，最多可以輸入 127 個區域。 ' },
             criteria2: { name: '條件 2', detail: '附加的關聯條件，最多可以輸入 127 個條件。 ' },
@@ -1050,7 +1050,7 @@ const locale: typeof enUS = {
         abstract: '傳回對應的陣列元素的乘積和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumproduct-function',
             },
         ],
@@ -1064,7 +1064,7 @@ const locale: typeof enUS = {
         abstract: '傳回參數的平方和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumsq-function',
             },
         ],
@@ -1078,7 +1078,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩陣列中對應值平方差之和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumx2my2-function',
             },
         ],
@@ -1092,7 +1092,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩陣列中對應值的平方和總和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumx2py2-function',
             },
         ],
@@ -1106,7 +1106,7 @@ const locale: typeof enUS = {
         abstract: '傳回兩個陣列中對應值差的平方和',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sumxmy2-function',
             },
         ],
@@ -1120,7 +1120,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的正切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tan-function',
             },
         ],
@@ -1133,7 +1133,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字的雙曲正切值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tanh-function',
             },
         ],
@@ -1146,7 +1146,7 @@ const locale: typeof enUS = {
         abstract: '將數字截尾取整',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/trunc-function',
             },
         ],

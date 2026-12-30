@@ -124,7 +124,7 @@ describe('ConditionalFormattingRulePreview', () => {
         expect(icons[1].classList.contains('univerjs-icon-arrow-up-icon')).toBe(true);
     });
 
-    it('keeps the unfilled portion of each progress icon clear in the rule preview', () => {
+    function renderRatingPreview(iconType: IIconSetType) {
         const container = document.createElement('div');
         container.innerHTML = renderToStaticMarkup(
             <ConditionalFormattingRulePreview
@@ -132,7 +132,7 @@ describe('ConditionalFormattingRulePreview', () => {
                     type: CFRuleType.iconSet,
                     isShowValue: true,
                     config: [100, 75, 50, 25, 0].map((value, index) => ({
-                        iconType: IIconSetType.fiveQuarters,
+                        iconType,
                         iconId: String(index),
                         operator: CFNumberOperator.greaterThanOrEqual,
                         value: { type: CFValueType.num, value },
@@ -141,12 +141,30 @@ describe('ConditionalFormattingRulePreview', () => {
             />
         );
 
-        const icons = Array.from(container.querySelectorAll('svg'));
+        return Array.from(container.querySelectorAll('svg'));
+    }
+
+    it('keeps the unfilled portion of each progress icon clear in the rule preview', () => {
+        const icons = renderRatingPreview(IIconSetType.fiveQuarters);
         expect(icons.map((icon) => icon.querySelector('circle')?.getAttribute('fill')))
             .toEqual(['currentColor', 'transparent', 'transparent', 'transparent', 'transparent']);
         const sectors = icons.slice(1, 4).map((icon) => icon.querySelector('path[fill="currentColor"]')?.getAttribute('d'));
         expect(sectors.every(Boolean)).toBe(true);
         expect(new Set(sectors).size).toBe(3);
+    });
+
+    it('shows each box rating with the filled tiles matching the outline color', () => {
+        const icons = renderRatingPreview(IIconSetType.fiveBoxes);
+        const swatch = document.createElement('span');
+        const filledCounts = icons.map((icon) => {
+            const tiles = icon.querySelectorAll('rect[fill]:not([fill="none"])');
+            for (const tile of tiles) {
+                swatch.style.color = tile.getAttribute('fill')!;
+                expect(swatch.style.color).toBe(icon.style.color);
+            }
+            return tiles.length;
+        });
+        expect(filledCounts).toEqual([4, 3, 2, 1, 0]);
     });
 
     it('renders nothing while no rule is selected', () => {

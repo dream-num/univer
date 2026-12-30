@@ -17,6 +17,7 @@
 import type { IMutation } from '@univerjs/core';
 import { CommandType } from '@univerjs/core';
 import { WorksheetProtectionRuleModel } from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
+import { clearUnprotectedWorksheetPoints } from './set-worksheet-permission-points.mutation';
 
 export interface IDeleteWorksheetProtectionParams {
     unitId: string;
@@ -29,7 +30,10 @@ export const DeleteWorksheetProtectionMutation: IMutation<IDeleteWorksheetProtec
     handler: (accessor, params) => {
         const worksheetProtectionRuleModel = accessor.get(WorksheetProtectionRuleModel);
         const { unitId, subUnitId } = params;
-        worksheetProtectionRuleModel.deleteRule(unitId, subUnitId);
+        if (worksheetProtectionRuleModel.getRule(unitId, subUnitId)) {
+            worksheetProtectionRuleModel.deleteRule(unitId, subUnitId);
+            clearUnprotectedWorksheetPoints(accessor, unitId, subUnitId);
+        }
         return true;
     },
 };

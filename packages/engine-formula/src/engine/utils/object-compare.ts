@@ -15,9 +15,9 @@
  */
 
 import type { DateSystem } from '@univerjs/core';
+import { isRealNum } from '@univerjs/core';
 import type { ArrayValueObject } from '../value-object/array-value-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { compareToken } from '../../basics/token';
 import { ValueObjectFactory } from '../value-object/array-value-object';
 import {
@@ -113,7 +113,14 @@ export function booleanObjectIntersection(valueObject1: ArrayValueObject, valueO
         valueObject2Array = expandArrayValueObject(maxRowLength, maxColumnLength, valueObject2);
     }
 
+    const probingArrayReads = valueObject2Array.getCalculationCache()?.probingArrayReads;
     return valueObject1Array.mapValue((valueObject1, rowIndex, columnIndex) => {
+        // During a cycle probe, a row rejected by an earlier criterion must not
+        // register a deferred read from a later criterion.
+        if (probingArrayReads && valueObject1?.isBoolean() && valueObject1.getValue() === false) {
+            return valueObject1;
+        }
+
         const valueObject2 = valueObject2Array.get(rowIndex, columnIndex);
 
         if (valueObject1?.isError()) {

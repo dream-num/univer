@@ -22,7 +22,6 @@ import {
     Direction,
     FormulaType,
     ICommandService,
-    IConfigService,
     IUniverInstanceService,
     LocaleType,
     LogLevel,
@@ -68,7 +67,7 @@ import {
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
+import { CalculationMode } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import { UniverSheetsFormulaPlugin } from '../../plugin';
 import { UpdateDefinedNameController } from '../update-defined-name.controller';
@@ -129,16 +128,12 @@ function createWorkbookData(): IWorkbookData {
     };
 }
 
-function createControllerTestBed(initialFormulaComputing?: CalculationMode) {
+function createControllerTestBed() {
     const dependencies: Dependency[] = [
         [UpdateFormulaController],
     ];
 
-    const testBed = createFacadeTestBed(createWorkbookData(), dependencies);
-    if (initialFormulaComputing != null) {
-        testBed.injector.get(IConfigService).setConfig(PLUGIN_CONFIG_KEY_BASE, { initialFormulaComputing });
-    }
-    return testBed;
+    return createFacadeTestBed(createWorkbookData(), dependencies);
 }
 
 function setTwoByTwoArrayFormula(formulaDataModel: FormulaDataModel): void {
@@ -266,26 +261,6 @@ describe('UpdateFormulaController', () => {
             const { cellValue } = mutation.params as ISetRangeValuesMutationParams;
             expect(Object.values(cellValue ?? {}).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
         }
-    });
-
-    it('does not schedule workbook-added calculation in no-calculation mode', () => {
-        testBed.univer.dispose();
-        testBed = createControllerTestBed(CalculationMode.NO_CALCULATION);
-        commandService = testBed.injector.get(ICommandService);
-        commandService.registerCommand(SetFormulaDataMutation);
-        const executeCommand = vi.spyOn(commandService, 'executeCommand');
-
-        testBed.injector.get(UpdateFormulaController);
-        testBed.injector.get(IUniverInstanceService).createUnit(UniverInstanceType.UNIVER_SHEET, {
-            ...createWorkbookData(),
-            id: 'second',
-        });
-
-        expect(executeCommand).not.toHaveBeenCalledWith(
-            SetTriggerFormulaCalculationStartMutation.id,
-            expect.anything(),
-            expect.anything()
-        );
     });
 
     it('should update formula references when a referenced range moves', async () => {
@@ -1162,13 +1137,7 @@ describe('UpdateFormulaController', () => {
     });
 
     it('should initialize formula data for added sheets and workbooks, then clear removed sheets', async () => {
-        const configService = testBed.injector.get(IConfigService);
-        const executeCommandSpy = vi.spyOn(commandService, 'executeCommand');
         const workbookSnapshot = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')?.getSnapshot();
-
-        configService.setConfig(PLUGIN_CONFIG_KEY_BASE, {
-            initialFormulaComputing: CalculationMode.FORCED,
-        });
 
         await commandService.executeCommand(InsertSheetMutation.id, {
             unitId: 'test',
@@ -1241,15 +1210,6 @@ describe('UpdateFormulaController', () => {
         expect(formulaDataModel.getFormulaStringByCell(1, 0, 'sheet1', 'secondary')).toBe('=SUM(A2)');
         expect(scanSecondarySheet).not.toHaveBeenCalled();
         expect(formulaDataModel.getFormulaData().secondary?.sheet1?.[0]?.[0]).toMatchObject({ f: '=SUM(A1)' });
-        expect(executeCommandSpy).toHaveBeenCalledWith(
-            SetTriggerFormulaCalculationStartMutation.id,
-            expect.objectContaining({
-                forceCalculation: true,
-            }),
-            {
-                onlyLocal: true,
-            }
-        );
     });
 });
 

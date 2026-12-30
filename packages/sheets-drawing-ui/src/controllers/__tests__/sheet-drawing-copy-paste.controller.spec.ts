@@ -22,14 +22,17 @@ import {
     BooleanNumber,
     DrawingTypeEnum,
     ImageSourceType,
+    IPermissionService,
+    IUniverInstanceService,
     LocaleType,
     ObjectMatrix,
     SheetTypes,
+    UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
-import { SheetSkeletonService } from '@univerjs/sheets';
-import { ISheetDrawingService, RemoveSheetDrawingCommand, SheetDrawingAnchorType } from '@univerjs/sheets-drawing';
+import { SheetSkeletonService, WorksheetCopyPermission, WorksheetEditExtraObjectPermission } from '@univerjs/sheets';
+import { ISheetDrawingService, SheetDrawingAnchorType } from '@univerjs/sheets-drawing';
 import {
     COPY_TYPE,
     IMarkSelectionService,
@@ -158,7 +161,6 @@ function createController(options?: { focusedDrawings?: ISheetDrawing[]; drawing
     const drawingService = {
         getBatchAddOp: vi.spyOn(drawingManager, 'getBatchAddOp'),
     };
-    const commandService = { executeCommand: vi.spyOn(bed.commandService, 'executeCommand') };
     const sheetClipboardService = bed.get(ISheetClipboardService);
     const addClipboardHook = vi.spyOn(sheetClipboardService, 'addClipboardHook');
     const controller = bed.get(SheetsDrawingCopyPasteController);
@@ -170,7 +172,6 @@ function createController(options?: { focusedDrawings?: ISheetDrawing[]; drawing
         controller,
         hook: sheetClipboardService.getClipboardHooks()[0] as ITestClipboardHook,
         drawingService,
-        commandService,
         clipboardInterfaceService,
         hookDisposable,
     };
@@ -214,7 +215,7 @@ describe('SheetsDrawingCopyPasteController', () => {
         expect(hookDisposable.dispose).toHaveBeenCalledTimes(1);
     });
 
-    it('rewrites the clipboard while active and restores document focus', () => {
+    it.each([COPY_TYPE.COPY, COPY_TYPE.CUT])('rewrites the clipboard for %s and restores document focus', (copyType) => {
         vi.useFakeTimers();
         const { controller, hook, clipboardInterfaceService } = createController({
             focusedDrawings: [createImageDrawing({ imageSourceType: ImageSourceType.URL })],
@@ -225,7 +226,7 @@ describe('SheetsDrawingCopyPasteController', () => {
         const childCount = document.body.childElementCount;
 
         try {
-            hook.onBeforeCopyFocusedObject?.('unit-1', 'sheet-1', COPY_TYPE.COPY);
+            hook.onBeforeCopyFocusedObject?.('unit-1', 'sheet-1', copyType);
             expect(clipboardInterfaceService.writeText).not.toHaveBeenCalled();
             vi.advanceTimersByTime(200);
 
@@ -358,58 +359,57 @@ describe('SheetsDrawingCopyPasteController', () => {
             vi.useRealTimers();
         });
         const drawing = createImageDrawing();
-        const { bed, hook, commandService, clipboardInterfaceService } = createController({
+        const { bed, hook, clipboardInterfaceService } = createController({
             focusedDrawings: [drawing],
             sheetType: SheetTypes.CHART,
         });
         expect(hook.onBeforeCopyFocusedObject?.('unit-1', 'sheet-1', COPY_TYPE.CUT)).toBe(false);
-        expect(commandService.executeCommand).not.toHaveBeenCalledWith(RemoveSheetDrawingCommand.id, expect.anything());
         expect(bed.get(ISheetDrawingService).getDrawingByParam(drawing)).toEqual(drawing);
         vi.advanceTimersByTime(250);
         expect(clipboardInterfaceService.writeText).not.toHaveBeenCalled();
     });
 
-    it('cuts a focused image drawing and pastes it as a new drawing at the target range', () => {
-        const focusedDrawing = createImageDrawing({ drawingId: 'focused-image' });
-        const { controller, hook, drawingService, commandService } = createController({
-            focusedDrawings: [focusedDrawing],
-        });
+    it.each([WorksheetCopyPermission, WorksheetEditExtraObjectPermission])('keeps the image when %s denies a cut', (Permission) => {
+        const drawing = createImageDrawing();
+        const { bed, hook } = createController({ focusedDrawings: [drawing] });
+        const point = new Permission(drawing.unitId, drawing.subUnitId);
+        bed.get(IPermissionService).updatePermissionPoint(point.id, false);
 
-        expect(hook.onBeforeCopyFocusedObject?.('unit-1', 'sheet-1', COPY_TYPE.CUT)).toBe(true);
-        expect(commandService.executeCommand).toHaveBeenCalledWith(RemoveSheetDrawingCommand.id, {
-            unitId: 'unit-1',
-            drawings: [focusedDrawing],
-        });
+        expect(() => hook.onBeforeCopyFocusedObject?.(drawing.unitId, drawing.subUnitId, COPY_TYPE.CUT)).toThrow();
+        expect(bed.get(ISheetDrawingService).getDrawingByParam(drawing)).toEqual(drawing);
+    });
 
-        const mutations = hook.onPasteCells(
-            {
-                unitId: 'unit-1',
-                subUnitId: 'sheet-1',
-                range: { rows: [0], cols: [0] },
-            },
-            {
-                unitId: 'unit-1',
-                subUnitId: 'sheet-1',
-                range: { rows: [3], cols: [4] },
-            },
+    it('removes a focused image on cut and pastes a new image only on an editable target', async () => {
+        const drawing = createImageDrawing();
+        const { bed, hook } = createController({ focusedDrawings: [drawing] });
+        bed.get(IUniverInstanceService).focusUnit(drawing.unitId);
+        const permissions = bed.get(IPermissionService);
+        const target = new WorksheetEditExtraObjectPermission('unit-2', 'sheet-2');
+        const drawings = bed.get(ISheetDrawingService);
+        const paste = () => hook.onPasteCells(
+            { unitId: 'unit-1', subUnitId: 'sheet-1', range: { rows: [0], cols: [0] } },
+            { unitId: 'unit-2', subUnitId: 'sheet-2', range: { rows: [3], cols: [4] } },
             new ObjectMatrix(),
             { copyId: 'image-cut', copyType: COPY_TYPE.CUT, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE }
         );
+        expect(hook.onBeforeCopyFocusedObject?.(drawing.unitId, drawing.subUnitId, COPY_TYPE.CUT)).toBe(true);
+        expect(drawings.getDrawingByParam(drawing)).toBeUndefined();
 
-        expect(drawingService.getBatchAddOp).toHaveBeenCalledTimes(1);
-        const pastedDrawing = drawingService.getBatchAddOp.mock.calls[0][0][0];
-        expect(pastedDrawing).toMatchObject({
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            transform: { left: 40, top: 60, width: 10, height: 20 },
-        });
-        expect(pastedDrawing.drawingId).not.toBe(focusedDrawing.drawingId);
-        const addOperation = drawingService.getBatchAddOp.mock.results[0].value as IDrawingJsonUndo1;
-        expect(mutations.redos).toEqual([
-            expect.objectContaining({ params: expect.objectContaining({ op: addOperation.redo, objects: addOperation.objects }) }),
-        ]);
+        permissions.updatePermissionPoint(target.id, false);
+        expect(paste).toThrow();
+        expect(drawings.getDrawingData('unit-2', 'sheet-2')).toEqual({});
+        expect(await bed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(drawings.getDrawingByParam(drawing)).toBeDefined();
 
-        controller.dispose();
+        permissions.updatePermissionPoint(target.id, true);
+        const { redos, undos } = paste();
+        for (const step of redos) expect(bed.commandService.syncExecuteCommand(step.id, step.params)).toBe(true);
+        const pasted = Object.values(drawings.getDrawingData('unit-2', 'sheet-2'));
+        expect(pasted).toMatchObject([{ transform: { left: 40, top: 60, width: 10, height: 20 } }]);
+        expect(pasted[0].drawingId).not.toBe(drawing.drawingId);
+        expect(drawings.getDrawingByParam(drawing)).toBeDefined();
+        for (const step of undos) expect(bed.commandService.syncExecuteCommand(step.id, step.params)).toBe(true);
+        expect(drawings.getDrawingData('unit-2', 'sheet-2')).toEqual({});
     });
 
     it('copies all focused image drawings', () => {

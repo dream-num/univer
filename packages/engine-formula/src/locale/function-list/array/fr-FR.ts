@@ -22,12 +22,12 @@ const locale: typeof enUS = {
         abstract: 'Limite le résultat d\'un tableau à une taille donnée.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/3267036?hl=fr',
             },
         ],
         functionParameter: {
-            inputRange: { name: 'input_range', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)' },
+            inputRange: { name: 'input_range', detail: 'La plage à limiter.' },
             numRows: { name: 'num_rows', detail: 'Le nombre de lignes que le résultat doit contenir.' },
             numCols: { name: 'num_cols', detail: 'Le nombre de colonnes que le résultat doit contenir.' },
         },
@@ -37,13 +37,13 @@ const locale: typeof enUS = {
         abstract: 'Agrège toutes les valeurs d\'une ou de plusieurs plages en une seule colonne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/10307761?hl=fr',
             },
         ],
         functionParameter: {
-            range1: { name: 'range1', detail: 'Première plage à agréger.' },
-            range2: { name: 'range2', detail: '[facultatif] répétable Autres plages à agréger.' },
+            range1: { name: 'plage1', detail: 'Première plage à agréger.' },
+            range2: { name: 'plage2', detail: '[facultatif] répétable Autres plages à agréger.' },
         },
     },
 };

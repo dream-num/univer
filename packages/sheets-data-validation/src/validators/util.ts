@@ -77,8 +77,8 @@ export function getTransformedFormula(lexerTreeBuilder: LexerTreeBuilder, rule: 
     const offsetRow = position.row - originStartRow;
     const offsetColumn = position.col - originStartColumn;
 
-    const transformedFormula1 = isFormulaString(formula1) ? lexerTreeBuilder.moveFormulaRefOffset(formula1!, offsetColumn, offsetRow, true) : formula1;
-    const transformedFormula2 = isFormulaString(formula2) ? lexerTreeBuilder.moveFormulaRefOffset(formula2!, offsetColumn, offsetRow, true) : formula2;
+    const transformedFormula1 = isFormulaString(formula1) ? lexerTreeBuilder.moveFormulaRefOffset(formula1!, offsetColumn, offsetRow) : formula1;
+    const transformedFormula2 = isFormulaString(formula2) ? lexerTreeBuilder.moveFormulaRefOffset(formula2!, offsetColumn, offsetRow) : formula2;
 
     return {
         transformedFormula1,

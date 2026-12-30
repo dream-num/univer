@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             confirm: 'Xác nhận',
             cancel: 'Hủy',
             scopeWorkbook: 'Sổ làm việc',
-            inputNamePlaceholder: 'Vui lòng nhập tên (bắt buộc)',
+            inputNamePlaceholder: 'Vui lòng nhập tên (không chứa dấu cách)',
             inputCommentPlaceholder: 'Vui lòng nhập ghi chú',
             formulaOrRefStringInvalid: 'Công thức hoặc chuỗi tham chiếu không hợp lệ',
             defaultName: 'Tên xác định',

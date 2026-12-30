@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Eine Zeichenfolge, die URL-codiert werden soll' },
+            text: { name: 'Text', detail: 'Eine Zeichenfolge, die URL-codiert werden soll' },
         },
     },
     FILTERXML: {

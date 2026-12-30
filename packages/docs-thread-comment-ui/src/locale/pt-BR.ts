@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Gerenciamento de Comentários',
             addComment: 'Adicionar comentário',
             openComments: 'Abrir comentários',
+            textUnavailable: 'Texto original indisponível',
         },
     },
 };

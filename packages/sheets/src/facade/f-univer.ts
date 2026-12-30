@@ -27,6 +27,23 @@ import type {
     ISetWorksheetOrderMutationParams,
     IToggleGridlinesCommandParams,
 } from '@univerjs/sheets';
+import { CanceledError, ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
+import { FormulaCalculationSessionService } from '@univerjs/engine-formula';
+import {
+    COMMAND_LISTENER_VALUE_CHANGE,
+    getValueChangedEffectedRange,
+    InsertSheetCommand,
+    RemoveSheetCommand,
+    SetGridlinesColorCommand,
+    SetTabColorMutation,
+    SetWorksheetActiveOperation,
+    SetWorksheetHideMutation,
+    SetWorksheetNameCommand,
+    SetWorksheetOrderMutation,
+    SheetsFreezeSyncController,
+    ToggleGridlinesCommand,
+} from '@univerjs/sheets';
 import type {
     IActiveSheetChangedEventParams,
     IBeforeActiveSheetChangeEventParams,
@@ -51,22 +68,6 @@ import type {
 } from './f-event';
 import type { FRange } from './f-range';
 import type { FWorksheet } from './f-worksheet';
-import { CanceledError, ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
-import { FUniver } from '@univerjs/core/facade';
-import {
-    COMMAND_LISTENER_VALUE_CHANGE,
-    getValueChangedEffectedRange,
-    InsertSheetCommand,
-    RemoveSheetCommand,
-    SetGridlinesColorCommand,
-    SetTabColorMutation,
-    SetWorksheetActiveOperation,
-    SetWorksheetHideMutation,
-    SetWorksheetNameCommand,
-    SetWorksheetOrderMutation,
-    SheetsFreezeSyncController,
-    ToggleGridlinesCommand,
-} from '@univerjs/sheets';
 import { FWorkbook } from './f-workbook';
 
 /**
@@ -507,7 +508,14 @@ export class FUniverSheetsMixin extends FUniver implements IFUniverSheetsMixin {
                             payload: commandInfo as CommandListenerValueChange,
                             effectedRanges: ranges,
                         };
-                        this.fireEvent(this.Event.SheetValueChanged, eventParams);
+                        const notify = (): void => {
+                            this.fireEvent(this.Event.SheetValueChanged, eventParams);
+                        };
+                        if (injector.has(FormulaCalculationSessionService)) {
+                            injector.get(FormulaCalculationSessionService).runWithPendingMutation(notify);
+                        } else {
+                            notify();
+                        }
                     }
                 })
             )
@@ -608,7 +616,9 @@ export class FUniverSheetsMixin extends FUniver implements IFUniverSheetsMixin {
                     if (commandInfo.id === SetWorksheetNameCommand.id) {
                         const params = commandInfo.params as ISetWorksheetNameCommandParams;
                         const target = this.getSheetCommandTarget(params);
-                        if (!target) return;
+                        if (!target || target.worksheet.getSheetName() !== params.name) {
+                            return;
+                        }
 
                         const { workbook, worksheet } = target;
                         const { name: newName } = params;

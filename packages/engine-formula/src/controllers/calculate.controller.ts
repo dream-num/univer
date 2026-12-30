@@ -15,6 +15,7 @@
  */
 
 import type { ICommandInfo } from '@univerjs/core';
+import { Disposable, ICommandService, Inject } from '@univerjs/core';
 import type { ISetArrayFormulaDataMutationParams } from '../commands/mutations/set-array-formula-data.mutation';
 import type {
     ISetFormulaCalculationStartMutation,
@@ -27,7 +28,6 @@ import type {
     IFormulaDependencyTreeJson,
     IFormulaDependentsAndInRangeResults,
 } from '../engine/dependency/dependency-tree';
-import { Disposable, ICommandService, Inject } from '@univerjs/core';
 import { SetArrayFormulaDataMutation } from '../commands/mutations/set-array-formula-data.mutation';
 import {
     SetCellFormulaDependencyCalculationMutation,

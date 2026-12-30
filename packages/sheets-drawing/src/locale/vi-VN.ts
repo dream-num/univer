@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'Phạm vi này đã được bảo vệ, hiện không có quyền chỉnh sửa. Nếu cần chỉnh sửa, vui lòng liên hệ với người tạo.',
+            editErr: 'Bạn không có quyền chỉnh sửa các đối tượng trên trang tính này. Nếu cần chỉnh sửa, vui lòng liên hệ với người tạo.',
         },
     },
 };

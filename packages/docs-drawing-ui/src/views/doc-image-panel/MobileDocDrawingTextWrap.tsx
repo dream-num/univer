@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IDocDrawingBase } from '@univerjs/core';
 import { LocaleService, WrapTextType } from '@univerjs/core';
 import { InputNumber, MobileActionRow } from '@univerjs/design';
 import { TextWrappingStyle } from '@univerjs/docs-drawing';
@@ -22,7 +21,9 @@ import { IRenderManagerService } from '@univerjs/engine-render';
 import { CheckMarkIcon } from '@univerjs/icons';
 import { useDependency } from '@univerjs/ui';
 import type { LocaleKey } from '../../locale/types';
+import type { DocDrawingWrapDistanceKey } from '../../utils/doc-drawing-text-wrap';
 import type { IDocDrawingTextWrapProps } from './DocDrawingTextWrap';
+import type { DocDrawingWrappingStyleValue, IDistToText } from './use-doc-drawing-text-wrap';
 import { useDocDrawingTextWrap } from './use-doc-drawing-text-wrap';
 
 const styles: { value: TextWrappingStyle; label: LocaleKey }[] = [
@@ -37,7 +38,7 @@ const sides: { value: WrapTextType; label: LocaleKey }[] = [
     { value: WrapTextType.LEFT, label: 'docs-drawing-ui.image-text-wrap.leftOnly' },
     { value: WrapTextType.RIGHT, label: 'docs-drawing-ui.image-text-wrap.rightOnly' },
 ];
-type DistanceKey = 'distT' | 'distB' | 'distL' | 'distR';
+type DistanceKey = DocDrawingWrapDistanceKey;
 const distances: { key: DistanceKey; label: LocaleKey }[] = [
     { key: 'distT', label: 'docs-drawing-ui.image-text-wrap.top' },
     { key: 'distB', label: 'docs-drawing-ui.image-text-wrap.bottom' },
@@ -46,9 +47,10 @@ const distances: { key: DistanceKey; label: LocaleKey }[] = [
 ];
 
 interface IMobileDocDrawingTextWrapProps {
-    wrappingStyle: TextWrappingStyle;
-    wrapText: WrapTextType;
-    distToText: Pick<IDocDrawingBase, DistanceKey>;
+    wrappingStyle: DocDrawingWrappingStyleValue | undefined;
+    readonlyWrappingStyleLabelKey: LocaleKey | null;
+    wrapText: WrapTextType | undefined;
+    distToText: IDistToText;
     minMargin: number;
     maxMargin: number;
     disableWrapText: boolean;
@@ -69,6 +71,16 @@ function MobileDocDrawingTextWrapControls(props: IMobileDocDrawingTextWrapProps)
                 aria-label={localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.wrappingStyle')}
                 className="univer-grid univer-gap-2"
             >
+                {props.readonlyWrappingStyleLabelKey && (
+                    <MobileActionRow
+                        title={localeService.t<LocaleKey>(props.readonlyWrappingStyleLabelKey)}
+                        variant="subtle"
+                        disabled
+                        aria-pressed={true}
+                        className="aria-pressed:!univer-bg-primary-50 aria-pressed:!univer-text-primary-600"
+                        trailing={<CheckMarkIcon />}
+                    />
+                )}
                 {styles.map((option) => (
                     <MobileActionRow
                         key={option.value}
@@ -114,7 +126,7 @@ function MobileDocDrawingTextWrapControls(props: IMobileDocDrawingTextWrapProps)
                                     min={props.minMargin}
                                     max={props.maxMargin}
                                     precision={1}
-                                    value={props.distToText[key] ?? 0}
+                                    value={props.distToText[key]}
                                     onChange={(value) => props.onDistanceChange(value, key)}
                                     size="small"
                                 />
@@ -134,11 +146,26 @@ export function MobileDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
         : null;
 }
 function MobileDocDrawingTextWrapContent(props: IDocDrawingTextWrapProps) {
-    const { showPanel, wrappingStyle, wrapText, distToText, disableWrapText, disableDistTB, disableDistLR, handleWrappingStyleChange, handleWrapTextChange, handleDistToTextChange, MIN_MARGIN, MAX_MARGIN } = useDocDrawingTextWrap(props);
+    const {
+        showPanel,
+        wrappingStyle,
+        readonlyWrappingStyleLabelKey,
+        wrapText,
+        distToText,
+        disableWrapText,
+        disableDistTB,
+        disableDistLR,
+        handleWrappingStyleChange,
+        handleWrapTextChange,
+        handleDistToTextChange,
+        MIN_MARGIN,
+        MAX_MARGIN,
+    } = useDocDrawingTextWrap(props);
     return showPanel
         ? (
             <MobileDocDrawingTextWrapControls
                 wrappingStyle={wrappingStyle}
+                readonlyWrappingStyleLabelKey={readonlyWrappingStyleLabelKey}
                 wrapText={wrapText}
                 distToText={distToText}
                 minMargin={MIN_MARGIN}

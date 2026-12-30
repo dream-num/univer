@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'L\'interval està protegit i no teniu permís d\'edició. Per editar, contacteu amb el creador.',
+            editErr: "No teniu permís per editar els objectes d'aquest full de càlcul. Si els heu d'editar, contacteu amb el creador.",
         },
     },
 };

@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import { deserializeRangeWithSheet } from '@univerjs/engine-formula';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useRef } from 'react';
 import type { IRangeSelectorInstance } from './index';
 import { GlobalRangeSelectorService } from '../../services/range-selector.service';
+import { parseRanges } from './index';
 import { MobileRangeSelector } from './MobileRangeSelector';
 
 export function MobileGlobalRangeSelector() {
@@ -46,9 +46,7 @@ export function MobileGlobalRangeSelector() {
             hideEditor
             selectorRef={instanceRef}
             onClose={() => current?.callback([])}
-            onChange={(_, value) => {
-                current?.callback(value?.split(',').map((item) => deserializeRangeWithSheet(item)) ?? []);
-            }}
+            onChange={(_, value) => current?.callback(parseRanges(value))}
         />
     );
 }

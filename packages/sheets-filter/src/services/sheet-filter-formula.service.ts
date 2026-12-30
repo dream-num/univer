@@ -98,6 +98,6 @@ export class SheetsFilterFormulaService extends Disposable {
             }
             const sheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
             return sheet?.getRowRawVisible(row) === false;
-        }));
+        }, { rowIndependent: true }));
     }
 }

@@ -99,6 +99,10 @@ export function getNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
             return 'pl';
         case LocaleType.AR_SA:
             return 'ar';
+        case LocaleType.TH_TH:
+            return 'th';
+        case LocaleType.TR_TR:
+            return 'tr';
         case LocaleType.EN_US:
         case LocaleType.FA_IR:
         default:

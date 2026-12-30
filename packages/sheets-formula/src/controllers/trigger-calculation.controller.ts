@@ -301,7 +301,9 @@ export class TriggerCalculationController extends Disposable {
         const calculationMode = this._getCalculationMode();
         if (calculationMode !== CalculationMode.NO_CALCULATION) {
             const params = this._getDirtyDataByCalculationMode(calculationMode);
-            this._commandService.executeCommand(SetTriggerFormulaCalculationStartMutation.id, params, lo);
+            if (params.forceCalculation || params.dirtyRanges.length > 0) {
+                this._commandService.syncExecuteCommand(SetTriggerFormulaCalculationStartMutation.id, params, lo);
+            }
         }
     }
 

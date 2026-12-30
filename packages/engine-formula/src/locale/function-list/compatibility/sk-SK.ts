@@ -68,8 +68,8 @@ const locale: typeof enUS = {
         },
     },
     CHIDIST: {
-        description: 'Vráti pravostrannú pravdepodobnosť pre rozdelenie chí-kvadrát. Rozdelenie ?2 je spojené s testom ?2. Test ?2 porovnáva pozorované a očakávané hodnoty. Pri genetickom experimente môžete napríklad predpokladať, že nasledujúca generácia rastlín bude mať určitú farbu kvetov. Porovnaním pozorovaných a očakávaných výsledkov môžete zistiť, či platí pôvodný predpoklad.',
-        abstract: 'Vráti pravostrannú pravdepodobnosť pre rozdelenie chí-kvadrát. Rozdelenie ?2 je spojené s testom ?2. Test ?2 porovnáva pozorované a očakávané hodnoty. Pri genetickom experimente môžete napríklad predpokladať, že nasledujúca generácia rastlín bude mať určitú farbu kvetov. Porovnaním pozorovaných a očakávaných výsledkov môžete zistiť, či platí pôvodný predpoklad.',
+        description: 'Vráti pravostrannú pravdepodobnosť pre rozdelenie chí-kvadrát. Rozdelenie χ2 je spojené s testom χ2. Test χ2 porovnáva pozorované a očakávané hodnoty. Pri genetickom experimente môžete napríklad predpokladať, že nasledujúca generácia rastlín bude mať určitú farbu kvetov. Porovnaním pozorovaných a očakávaných výsledkov môžete zistiť, či platí pôvodný predpoklad.',
+        abstract: 'Vráti pravostrannú pravdepodobnosť pre rozdelenie chí-kvadrát. Rozdelenie χ2 je spojené s testom χ2. Test χ2 porovnáva pozorované a očakávané hodnoty. Pri genetickom experimente môžete napríklad predpokladať, že nasledujúca generácia rastlín bude mať určitú farbu kvetov. Porovnaním pozorovaných a očakávaných výsledkov môžete zistiť, či platí pôvodný predpoklad.',
         links: [
             {
                 title: 'Inštrukcia',

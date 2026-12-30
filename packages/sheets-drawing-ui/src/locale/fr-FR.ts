@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'La plage est protégée, et vous n\'avez pas la permission de modifier. Pour modifier, veuillez contacter le créateur.',
+                editErr: 'Vous n’avez pas l’autorisation de modifier les objets de cette feuille de calcul. Pour obtenir cette autorisation, contactez le créateur.',
             },
         },
         shortcut: {

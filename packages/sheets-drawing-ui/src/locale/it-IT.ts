@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: "L'intervallo è protetto e non hai l'autorizzazione di modifica. Per modificare, contatta il creatore.",
+                editErr: 'Non hai il permesso di modificare gli oggetti in questo foglio di lavoro. Se devi modificarli, contatta il creatore.',
             },
         },
         shortcut: {

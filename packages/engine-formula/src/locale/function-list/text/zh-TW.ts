@@ -18,11 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ASC: {
-        description: '將字串中的全角（雙位元組）英文字母或片假名改為半角（單字節）字元',
-        abstract: '將字串中的全角（雙位元組）英文字母或片假名更改為半角（單字節）字元',
+        description: '將字串中的全形（雙位元組）英文字母或片假名改為半形（單位元組）字元',
+        abstract: '將字串中的全形（雙位元組）英文字母或片假名更改為半形（單位元組）字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/asc-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'ARRAYTOTEXT 函數傳回任意指定區域內的文字值的陣列。 ',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/arraytotext-function',
             },
         ],
@@ -45,11 +45,11 @@ const locale: typeof enUS = {
         },
     },
     BAHTTEXT: {
-        description: '使用 ß（泰銖）貨幣格式將數字轉換為文本',
-        abstract: '使用 ß（泰銖）貨幣格式將數字轉換為文本',
+        description: '使用 ß（泰銖）貨幣格式將數字轉換為文字',
+        abstract: '使用 ß（泰銖）貨幣格式將數字轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bahttext-function',
             },
         ],
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: '傳回由代碼數字指定的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/char-function',
             },
         ],
@@ -75,7 +75,7 @@ const locale: typeof enUS = {
         abstract: '刪除文字中所有非列印字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/clean-function',
             },
         ],
@@ -88,7 +88,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字字串中第一個字元的數字代碼',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/code-function',
             },
         ],
@@ -101,35 +101,35 @@ const locale: typeof enUS = {
         abstract: '將多個區域和/或字串的文字組合起來，但不提供分隔符號或 IgnoreEmpty 參數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/concat-function',
             },
         ],
         functionParameter: {
             text1: { name: '文字 1', detail: '要聯結的文字項目。 字串或字串陣列，如儲存格範圍。 ' },
-            text2: { name: '文字 2', detail: '要聯結的其他文字項目。 文本項最多可以有 253 個文字參數。 每個參數可以是一個字串或字串陣列，如儲存格範圍。 ' },
+            text2: { name: '文字 2', detail: '要聯結的其他文字項目。 文字項目最多可以有 253 個文字參數。 每個參數可以是一個字串或字串陣列，如儲存格範圍。' },
         },
     },
     CONCATENATE: {
-        description: '將幾個文​​本項合併為一個文本項',
-        abstract: '將幾個文​​本項合併為一個文本項',
+        description: '將多個文字項目合併為一個文字項目',
+        abstract: '將多個文字項目合併為一個文字項目',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/concatenate-function',
             },
         ],
         functionParameter: {
-            text1: { name: '文字 1', detail: '要聯結的第一個項目。 項目可以是文字值、數字或儲存格引用。 ' },
-            text2: { name: '文字 2', detail: '要聯結的其他文字項目。 最多可以有 255 個項目，總共最多支援 8,192 個字元。 ' },
+            text1: { name: '文字 1', detail: '要聯結的第一個項目。 項目可以是文字值、數字或儲存格參照。' },
+            text2: { name: '文字 2', detail: '要聯結的其他文字項目。 最多可以有 255 個項目，總共最多支援 8,192 個字元。' },
         },
     },
     DBCS: {
-        description: '將字串中的半角（單字節）英文字母或片假名更改為全角（雙字節）字元',
-        abstract: '將字串中的半角（單字節）英文字母或片假名更改為全角（雙字節）字元',
+        description: '將字串中的半形（單位元組）英文字母或片假名更改為全形（雙位元組）字元',
+        abstract: '將字串中的半形（單位元組）英文字母或片假名更改為全形（雙位元組）字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dbcs-function',
             },
         ],
@@ -138,17 +138,17 @@ const locale: typeof enUS = {
         },
     },
     DOLLAR: {
-        description: '使用貨幣格式將數字轉換為文本',
-        abstract: '使用貨幣格式將數字轉換為文本',
+        description: '使用貨幣格式將數字轉換為文字',
+        abstract: '使用貨幣格式將數字轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dollar-function',
             },
         ],
         functionParameter: {
             number: { name: '數值', detail: '一個數字、一個含有數字之儲存格的參照，或一個評估為數字的公式。' },
-            decimals: { name: '小數位數', detail: '小數點右邊的小數位數。 如果是負數，則會將數位四捨五入到小數點的左邊。 如果省略 decimals，則假設為 2。' },
+            decimals: { name: '小數位數', detail: '小數點右邊的小數位數。 如果是負數，則會將數字四捨五入到小數點的左邊。 如果省略 decimals，則假設為 2。' },
         },
     },
     EXACT: {
@@ -156,7 +156,7 @@ const locale: typeof enUS = {
         abstract: '檢查兩個文字值是否相同',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/exact-function',
             },
         ],
@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -185,7 +185,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -200,14 +200,14 @@ const locale: typeof enUS = {
         abstract: '將數字格式設定為具有固定小數位數的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fixed-function',
             },
         ],
         functionParameter: {
             number: { name: '數值', detail: '要四捨五入並轉換為文字的數字。' },
-            decimals: { name: '小數位數', detail: '小數點右邊的小數位數。 如果是負數，則會將數位四捨五入到小數點的左邊。 如果省略 decimals，則假設為 2。' },
-            noCommas: { name: '禁用分隔符', detail: '邏輯值，如果為 TRUE，會阻止 FIXED 在傳回的文字中包含逗號。' },
+            decimals: { name: '小數位數', detail: '小數點右邊的小數位數。 如果是負數，則會將數字四捨五入到小數點的左邊。 如果省略 decimals，則假設為 2。' },
+            noCommas: { name: '停用分隔符號', detail: '邏輯值，如果為 TRUE，會阻止 FIXED 在傳回的文字中包含逗號。' },
         },
     },
     LEFT: {
@@ -215,7 +215,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最左邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/left-function',
             },
         ],
@@ -229,13 +229,13 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最左邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/left-function',
             },
         ],
         functionParameter: {
             text: { name: '文字', detail: '包含想擷取之字元的文字字串。' },
-            numBytes: { name: '字節數', detail: '指定要 LEFTB 擷取的字元數目，以位元組為單位。' },
+            numBytes: { name: '位元組數', detail: '指定要 LEFTB 擷取的字元數目，以位元組為單位。' },
         },
     },
     LEN: {
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字字串中的字元數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/len-function',
             },
         ],
@@ -252,11 +252,11 @@ const locale: typeof enUS = {
         },
     },
     LENB: {
-        description: '傳回文字字串中用於代表字元的位元組數。 ',
-        abstract: '返回文字字串中用於代表字元的位元組數',
+        description: '傳回文字字串中用於代表字元的位元組數。',
+        abstract: '傳回文字字串中用於代表字元的位元組數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/len-function',
             },
         ],
@@ -269,7 +269,7 @@ const locale: typeof enUS = {
         abstract: '將文字轉換為小寫',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lower-function',
             },
         ],
@@ -282,7 +282,7 @@ const locale: typeof enUS = {
         abstract: '從文字字串中的指定位置起傳回特定個數的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mid-function',
             },
         ],
@@ -297,27 +297,27 @@ const locale: typeof enUS = {
         abstract: '從文字字串中的指定位置起傳回特定個數的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mid-function',
             },
         ],
         functionParameter: {
             text: { name: '文字', detail: '包含想擷取之字元的文字字串。' },
             startNum: { name: '開始位置', detail: '要在文字中擷取之第一個字元的位置。' },
-            numBytes: { name: '字節數', detail: '指定要 MIDB 擷取的字元數目，以位元組為單位。' },
+            numBytes: { name: '位元組數', detail: '指定要 MIDB 擷取的字元數目，以位元組為單位。' },
         },
     },
     NUMBERSTRING: {
-        description: '將數字轉換為中文字符串',
-        abstract: '將數字轉換為中文字符串',
+        description: '將數字轉換為中文字串',
+        abstract: '將數字轉換為中文字串',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
         functionParameter: {
-            number: { name: '數值', detail: '被轉換為中文字符串的數值。' },
+            number: { name: '數值', detail: '被轉換為中文字串的數值。' },
             type: { name: '類型', detail: '傳回結果的類型。\n1. 漢字小寫 \n2. 漢字大寫 \n3. 漢字讀寫' },
         },
     },
@@ -326,22 +326,22 @@ const locale: typeof enUS = {
         abstract: '以與區域設定無關的方式將文字轉換為數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/numbervalue-function',
             },
         ],
         functionParameter: {
-            text: { name: '文字', detail: '要轉換成數位的文字。' },
-            decimalSeparator: { name: '小數分隔符', detail: '用來分隔結果整數和小數部分的字元。' },
-            groupSeparator: { name: '群組分隔符', detail: '用來分隔數位群組的字元。' },
+            text: { name: '文字', detail: '要轉換成數字的文字。' },
+            decimalSeparator: { name: '小數分隔符號', detail: '用來分隔結果整數和小數部分的字元。' },
+            groupSeparator: { name: '群組分隔符號', detail: '用來分隔數字群組的字元。' },
         },
     },
     PHONETIC: {
-        description: '提取文字字串中的拼音（漢字注音）字元',
-        abstract: '提取文字字串中的拼音（漢字註音）字元',
+        description: '擷取文字字串中的拼音（漢字注音）字元',
+        abstract: '擷取文字字串中的拼音（漢字注音）字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/phonetic-function',
             },
         ],
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: '將文字值的每個字的首字母大寫',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/proper-function',
             },
         ],
@@ -367,7 +367,7 @@ const locale: typeof enUS = {
         abstract: '根據規則運算式擷取第一個符合規則的子字串。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3098244?hl=zh-Hant',
             },
         ],
@@ -381,7 +381,7 @@ const locale: typeof enUS = {
         abstract: '某段文字是否符合規則運算式。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3098292?hl=zh-Hant',
             },
         ],
@@ -395,46 +395,46 @@ const locale: typeof enUS = {
         abstract: '利用規則運算式將文字字串的一部分取代成其他文字字串。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3098245?hl=zh-Hant',
             },
         ],
         functionParameter: {
             text: { name: '文字', detail: '系統會取代這段文字的部分區段。' },
-            regularExpression: { name: '規則運算式', detail: '規則運算式。系統將替換 text 中所有相符的項目。' },
+            regularExpression: { name: '規則運算式', detail: '規則運算式。系統將取代 text 中所有相符的項目。' },
             replacement: { name: '取代文字', detail: '系統會將這段文字插入原來的文字。' },
         },
     },
     REPLACE: {
-        description: '替換文字中的字元',
-        abstract: '替換文字中的字元',
+        description: '取代文字中的字元',
+        abstract: '取代文字中的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: '舊文字', detail: '要替換其中某些字元的文字。' },
-            startNum: { name: '開始位置', detail: '要在文字中替換的第一個字元的位置。' },
-            numChars: { name: '字元數', detail: '指定要 REPLACE 替換的字元數目。' },
-            newText: { name: '替換文字', detail: '在舊文字中要替換字元的文字。' },
+            oldText: { name: '舊文字', detail: '要取代其中某些字元的文字。' },
+            startNum: { name: '開始位置', detail: '要在文字中取代的第一個字元的位置。' },
+            numChars: { name: '字元數', detail: '指定要 REPLACE 取代的字元數目。' },
+            newText: { name: '取代文字', detail: '在舊文字中要用來取代字元的文字。' },
         },
     },
     REPLACEB: {
-        description: '替換文字中的字元',
-        abstract: '替換文字中的字元',
+        description: '取代文字中的字元',
+        abstract: '取代文字中的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: '舊文字', detail: '要替換其中某些字元的文字。' },
-            startNum: { name: '開始位置', detail: '要在文字中替換的第一個字元的位置。' },
-            numBytes: { name: '字節數', detail: '指定要 REPLACEB 替換的字元數目，以位元組為單位。' },
-            newText: { name: '替換文字', detail: '在舊文字中要替換字元的文字。' },
+            oldText: { name: '舊文字', detail: '要取代其中某些字元的文字。' },
+            startNum: { name: '開始位置', detail: '要在文字中取代的第一個字元的位置。' },
+            numBytes: { name: '位元組數', detail: '指定要 REPLACEB 取代的字元數目，以位元組為單位。' },
+            newText: { name: '取代文字', detail: '在舊文字中要用來取代字元的文字。' },
         },
     },
     REPT: {
@@ -442,7 +442,7 @@ const locale: typeof enUS = {
         abstract: '按給定次數重複文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rept-function',
             },
         ],
@@ -456,7 +456,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最右邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/right-function',
             },
         ],
@@ -470,13 +470,13 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最右邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/right-function',
             },
         ],
         functionParameter: {
             text: { name: '文字', detail: '包含想擷取之字元的文字字串。' },
-            numBytes: { name: '字節數', detail: '指定要 RIGHTB 擷取的字元數目，以位元組為單位。' },
+            numBytes: { name: '位元組數', detail: '指定要 RIGHTB 擷取的字元數目，以位元組為單位。' },
         },
     },
     SEARCH: {
@@ -484,7 +484,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（不區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/search-function',
             },
         ],
@@ -499,7 +499,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（不區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/search-function',
             },
         ],
@@ -510,11 +510,11 @@ const locale: typeof enUS = {
         },
     },
     SUBSTITUTE: {
-        description: '在文字字符串中以新文字取代舊文字',
+        description: '在文字字串中以新文字取代舊文字',
         abstract: '在文字字串中用新文字取代舊文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/substitute-function',
             },
         ],
@@ -522,7 +522,7 @@ const locale: typeof enUS = {
             text: { name: '文字', detail: '包含要以字元取代文字的文字或參照。' },
             oldText: { name: '搜尋文字', detail: '要取代的文字。' },
             newText: { name: '取代文字', detail: '要用來取代 old_text 的文字。' },
-            instanceNum: { name: '指定取代對象', detail: '指定要將第幾個 old_text 取代為 new_text。 如果指定 instance_num，則只會取代該 old_text。 否則，text 中的每一個 old_text 都會變更為 new_text。' },
+            instanceNum: { name: '指定取代項目', detail: '指定要將第幾個 old_text 取代為 new_text。 如果指定 instance_num，則只會取代該 old_text。 否則，text 中的每一個 old_text 都會變更為 new_text。' },
         },
     },
     T: {
@@ -530,7 +530,7 @@ const locale: typeof enUS = {
         abstract: '將參數轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-function',
             },
         ],
@@ -543,7 +543,7 @@ const locale: typeof enUS = {
         abstract: '設定數字格式並將其轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/text-function',
             },
         ],
@@ -557,17 +557,17 @@ const locale: typeof enUS = {
         abstract: '傳回給定字元或字串之後出現的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textafter-function',
             },
         ],
         functionParameter: {
             text: { name: '文字', detail: '在此搜尋的文字。不允許萬用字元。' },
             delimiter: { name: '分隔符號', detail: '標記要擷取之點之後的文字。' },
-            instanceNum: { name: '實例編號', detail: '要解壓縮文字的分隔符號實例。' },
-            matchMode: { name: '匹配模式', detail: '判斷文字搜尋是否區分大小寫。預設值會區分大小寫。' },
-            matchEnd: { name: '結尾匹配', detail: '將文字結尾視為分隔符號。根據預設，文字是完全相符項目。' },
-            ifNotFound: { name: '未匹配到的值', detail: '找不到相符項目時傳回的值。根據預設，會傳回 #N/A。' },
+            instanceNum: { name: '實例編號', detail: '要擷取其後文字的分隔符號實例。' },
+            matchMode: { name: '比對模式', detail: '判斷文字搜尋是否區分大小寫。預設值會區分大小寫。' },
+            matchEnd: { name: '結尾比對', detail: '將文字結尾視為分隔符號。根據預設，文字是完全相符項目。' },
+            ifNotFound: { name: '找不到相符項目時的值', detail: '找不到相符項目時傳回的值。根據預設，會傳回 #N/A。' },
         },
     },
     TEXTBEFORE: {
@@ -575,17 +575,17 @@ const locale: typeof enUS = {
         abstract: '傳回出現在給定字元或字串之前的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textbefore-function',
             },
         ],
         functionParameter: {
             text: { name: '文字', detail: '在此搜尋的文字。不允許萬用字元。' },
-            delimiter: { name: '分隔符號', detail: '標記要擷取之點之後的文字。' },
-            instanceNum: { name: '實例編號', detail: '要解壓縮文字的分隔符號實例。' },
-            matchMode: { name: '匹配模式', detail: '判斷文字搜尋是否區分大小寫。預設值會區分大小寫。' },
-            matchEnd: { name: '結尾匹配', detail: '將文字結尾視為分隔符號。根據預設，文字是完全相符項目。' },
-            ifNotFound: { name: '未匹配到的值', detail: '找不到相符項目時傳回的值。根據預設，會傳回 #N/A。' },
+            delimiter: { name: '分隔符號', detail: '標記要擷取之點之前的文字。' },
+            instanceNum: { name: '實例編號', detail: '要擷取其前文字的分隔符號實例。' },
+            matchMode: { name: '比對模式', detail: '判斷文字搜尋是否區分大小寫。預設值會區分大小寫。' },
+            matchEnd: { name: '結尾比對', detail: '將文字結尾視為分隔符號。根據預設，文字是完全相符項目。' },
+            ifNotFound: { name: '找不到相符項目時的值', detail: '找不到相符項目時傳回的值。根據預設，會傳回 #N/A。' },
         },
     },
     TEXTJOIN: {
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: '合併來自多個區域和/或字串的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textjoin-function',
             },
         ],
@@ -605,21 +605,21 @@ const locale: typeof enUS = {
         },
     },
     TEXTSPLIT: {
-        description: '使用欄分隔符號和列分隔符號拆分文字字串',
-        abstract: '使用欄分隔符號和列分隔符號拆分文字字串',
+        description: '使用欄分隔符號和列分隔符號分割文字字串',
+        abstract: '使用欄分隔符號和列分隔符號分割文字字串',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textsplit-function',
             },
         ],
         functionParameter: {
-            text: { name: '文字', detail: '要拆分的文字。' },
-            colDelimiter: { name: '欄分隔符', detail: '若要拆分欄依據的字元或字串。' },
-            rowDelimiter: { name: '列分隔符', detail: '若要拆分列依據的字元或字串。' },
+            text: { name: '文字', detail: '要分割的文字。' },
+            colDelimiter: { name: '欄分隔符號', detail: '若要分割欄依據的字元或字串。' },
+            rowDelimiter: { name: '列分隔符號', detail: '若要分割列依據的字元或字串。' },
             ignoreEmpty: { name: '忽略空白儲存格', detail: '是否忽略空白儲存格。預設為 FALSE。' },
-            matchMode: { name: '匹配模式', detail: '搜尋文字中的分隔符號匹配。預設情況下，會進行區分大小寫的匹配。' },
-            padWith: { name: '填充值', detail: '用於填充的值。預設情況下，使用 #N/A。' },
+            matchMode: { name: '比對模式', detail: '搜尋文字中相符的分隔符號。預設情況下，會進行區分大小寫的比對。' },
+            padWith: { name: '填滿值', detail: '用於填滿的值。預設情況下，使用 #N/A。' },
         },
     },
     TRIM: {
@@ -627,7 +627,7 @@ const locale: typeof enUS = {
         abstract: '刪除文字中的空格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/trim-function',
             },
         ],
@@ -636,16 +636,16 @@ const locale: typeof enUS = {
         },
     },
     UNICHAR: {
-        description: '傳回給定數值所引用的 Unicode 字元',
-        abstract: '傳回給定數值所引用的 Unicode 字元',
+        description: '傳回給定數值所參照的 Unicode 字元',
+        abstract: '傳回給定數值所參照的 Unicode 字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/unichar-function',
             },
         ],
         functionParameter: {
-            number: { name: '數值', detail: '是代表字元的 Unicode 數位。' },
+            number: { name: '數值', detail: '是代表字元的 Unicode 數字。' },
         },
     },
     UNICODE: {
@@ -653,7 +653,7 @@ const locale: typeof enUS = {
         abstract: '傳回對應於文字的第一個字元的數字（代碼點）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/unicode-function',
             },
         ],
@@ -666,7 +666,7 @@ const locale: typeof enUS = {
         abstract: '將文字轉換為大寫形式',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/upper-function',
             },
         ],
@@ -679,7 +679,7 @@ const locale: typeof enUS = {
         abstract: '將文字參數轉換為數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/value-function',
             },
         ],
@@ -688,25 +688,25 @@ const locale: typeof enUS = {
         },
     },
     VALUETOTEXT: {
-        description: '從任意指定值返回文字',
-        abstract: '從任意指定值返回文字',
+        description: '從任意指定值傳回文字',
+        abstract: '從任意指定值傳回文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/valuetotext-function',
             },
         ],
         functionParameter: {
-            value: { name: '值', detail: '要以文字格式返回的值。' },
+            value: { name: '值', detail: '要以文字格式傳回的值。' },
             format: { name: '資料格式', detail: '傳回資料的格式。它可以是兩個值的其中之一：\n0 預設。 易於閱讀的精簡格式。\n1 包含逸出字元和列分隔符號的限定格式。 產生可在輸入至資料編輯列時進行剖析的字串。 封裝會以引號傳回字串，除了布林值、數字和錯誤以外。' },
         },
     },
     CALL: {
-        description: '呼叫動態連結函式庫或程式碼來源中的過程',
-        abstract: '呼叫動態連結函式庫或程式碼來源中的過程',
+        description: '呼叫動態連結程式庫或程式碼來源中的程序',
+        abstract: '呼叫動態連結程式庫或程式碼來源中的程序',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/call-function',
             },
         ],
@@ -724,7 +724,7 @@ const locale: typeof enUS = {
             '用於將數字轉換為歐元形式，將數字由歐元形式轉換為歐元成員國貨幣形式，或利用歐元作為中間貨幣將數字由某一歐元成員國貨幣轉化為另一歐元成員國貨幣形式（三角轉換關係）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/euroconvert-function',
             },
         ],
@@ -741,7 +741,7 @@ const locale: typeof enUS = {
         abstract: '傳回已註冊的指定動態連結程式庫 (DLL) 或程式碼來源的註冊號碼',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/register-id-function',
             },
         ],

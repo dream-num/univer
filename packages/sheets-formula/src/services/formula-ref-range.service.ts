@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, Workbook } from '@univerjs/core';
+import type { IMutationInfo, IRange, Workbook, Worksheet } from '@univerjs/core';
 import type { ISequenceNode } from '@univerjs/engine-formula';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
 import {
@@ -28,6 +28,7 @@ import {
     MAX_COLUMN_COUNT,
     MAX_ROW_COUNT,
     moveRangeByOffset,
+    Range,
     RANGE_TYPE,
     Rectangle,
 } from '@univerjs/core';
@@ -66,7 +67,7 @@ interface ISheetAddress {
 
 interface IEdit {
     command: EffectRefRangeParams;
-    source: ISheetAddress;
+    source: ISheetAddress & { worksheet: Worksheet };
     destination: ISheetAddress;
     boundaries: IRange[];
 }
@@ -262,34 +263,40 @@ export class FormulaRefRangeService extends Disposable {
         }
     }
 
-    private _transform(owner: ISheetAddress, formula: string, edit: IEdit) {
+    private _mapReferences(formula: string, transform: (node: ISequenceNode) => ISequenceNode) {
         const nodes = this._lexerTreeBuilder.sequenceNodesBuilder(formula);
         if (!nodes) {
             return formula;
         }
-        const result = nodes.map((node) => {
-            if (typeof node === 'string' || node.nodeType !== sequenceNodeType.REFERENCE) {
-                return node;
-            }
+        const result = nodes.map((node) => typeof node !== 'string' && node.nodeType === sequenceNodeType.REFERENCE ? transform(node) : node);
+        return result.every((node, i) => node === nodes[i]) ? formula : serializeFormula(result);
+    }
+
+    private _transform(owner: ISheetAddress, formula: string, edit: IEdit) {
+        return this._mapReferences(formula, (node) => {
             const ref = this._reference(owner, node.token);
-            if (!ref) {
-                throw new Error('Sheet not found');
-            }
-            if (!sameSheet(ref, edit.source)) {
+            // An unresolved qualifier may point to an unloaded workbook. Keep it and process the other references.
+            if (!ref || !sameSheet(ref, edit.source)) {
                 return node;
             }
             const parsed = deserializeRangeWithSheetWithCache(node.token);
             let { unitId, sheetName } = parsed;
             const crossSheet = !sameSheet(edit.source, edit.destination);
+            let bounds = ref.range;
             if (crossSheet && edit.command.id === EffectRefRangId.MoveRangeCommandId) {
-                if (!Rectangle.contains(edit.command.params!.fromRange, ref.range)) {
+                // Whole rows and columns omit one axis. Use source sheet bounds for the
+                // move, then serialize with the original range type and absolute markers.
+                if (bounds.rangeType === RANGE_TYPE.COLUMN || bounds.rangeType === RANGE_TYPE.ROW) {
+                    bounds = Range.transformRange(bounds, edit.source.worksheet);
+                }
+                if (!Rectangle.contains(edit.command.params!.fromRange, bounds)) {
                     return node;
                 }
                 const workbook = this._univerInstanceService.getUnit<Workbook>(edit.destination.unitId)!;
                 sheetName = sameSheet(owner, edit.destination) ? '' : workbook.getSheetBySheetId(edit.destination.subUnitId)!.getName();
                 unitId = owner.unitId === edit.destination.unitId ? '' : edit.destination.unitId;
             }
-            const next = changeReference(ref.range, edit);
+            const next = changeReference(bounds, edit);
             if (!next) {
                 return { ...node, token: ErrorType.REF };
             }
@@ -299,10 +306,21 @@ export class FormulaRefRangeService extends Disposable {
             const range = { ...ref.range, startRow: next.startRow, endRow: next.endRow, startColumn: next.startColumn, endColumn: next.endColumn };
             return { ...node, token: serializeRangeToRefString({ range, unitId, sheetName }) };
         });
-        if (result.every((node, i) => node === nodes[i])) {
+    }
+
+    /** Rewrite explicit references within the workbook. A null name denotes a sheet deletion. */
+    transformFormulaBySheetChange(unitId: string, formula: string, oldName: string, newName: string | null) {
+        if (!isFormulaString(formula) || !formula.includes('!')) {
             return formula;
         }
-        return serializeFormula(result);
+        return this._mapReferences(formula, (node) => {
+            const ref = deserializeRangeWithSheetWithCache(node.token);
+            if (ref.sheetName !== oldName || (ref.unitId && ref.unitId !== unitId)) {
+                return node;
+            }
+            const token = newName === null ? ErrorType.REF : serializeRangeToRefString({ ...ref, sheetName: newName });
+            return { ...node, token };
+        });
     }
 
     transformFormulaByEffectCommand(unitId: string, subUnitId: string, formula: string, command: EffectRefRangeParams) {

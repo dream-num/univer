@@ -70,7 +70,10 @@ export class DocThreadCommentSelectionController extends Disposable {
                         const customRange = this._findActiveCommentDecoration(doc, unitId, startOffset, selectionEnd);
 
                         if (customRange) {
+                            // Arrow keys can move the caret into a comment while the user is typing.
+                            // Show the thread without sending the next keystroke to the sidebar.
                             this._commandService.executeCommand(ShowCommentPanelOperation.id, {
+                                autoFocus: false,
                                 activeComment: {
                                     unitId,
                                     subUnitId: DEFAULT_DOC_SUBUNIT_ID,

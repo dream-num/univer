@@ -70,16 +70,20 @@ export class SheetsTableThemeController extends Disposable {
                     tableStyleId = this._allThemes[this._defaultThemeIndex].name;
                     table.setTableStyleId(tableStyleId);
                 }
-                this._sheetRangeThemeService.removeRangeThemeRule(tableStyleId, {
-                    unitId,
-                    subUnitId: oldSubUnitId,
-                    range: { ...oldRange },
-                });
-                this._sheetRangeThemeService.registerRangeThemeStyle(tableStyleId, {
-                    unitId,
-                    subUnitId,
-                    range: { ...range },
-                });
+                this._sheetRangeThemeModel.replaceRangeThemeRule(
+                    tableStyleId,
+                    tableStyleId,
+                    {
+                        unitId,
+                        subUnitId,
+                        range: { ...range },
+                    },
+                    {
+                        unitId,
+                        subUnitId: oldSubUnitId,
+                        range: { ...oldRange },
+                    }
+                );
             })
         );
 
@@ -88,12 +92,7 @@ export class SheetsTableThemeController extends Disposable {
                 const { theme, oldTheme, tableId, unitId, subUnitId } = event;
                 const table = this._tableManager.getTable(unitId, tableId)!;
                 const range = table.getRange();
-                this._sheetRangeThemeService.removeRangeThemeRule(oldTheme, {
-                    unitId,
-                    subUnitId,
-                    range: { ...range },
-                });
-                this._sheetRangeThemeService.registerRangeThemeStyle(theme, {
+                this._sheetRangeThemeModel.replaceRangeThemeRule(oldTheme, theme, {
                     unitId,
                     subUnitId,
                     range: { ...range },

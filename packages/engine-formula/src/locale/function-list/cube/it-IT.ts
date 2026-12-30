@@ -28,8 +28,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Connessione', detail: 'Obbligatorio. Stringa di testo che si riferisce al nome della connessione al cubo.' },
-            kpiName: { name: 'Kpi_name', detail: 'Obbligatorio. Stringa di testo relativa al nome dell\'indicatore KPI nel cubo.' },
-            kpiProperty: { name: 'Kpi_property', detail: 'Obbligatorio. Componente KPI restituito e può essere uno degli elementi seguenti:' },
+            kpiName: { name: 'nome_kpi', detail: 'Obbligatorio. Stringa di testo relativa al nome dell\'indicatore KPI nel cubo.' },
+            kpiProperty: { name: 'proprietà_kpi', detail: 'Obbligatorio. Componente KPI restituito e può essere uno degli elementi seguenti:' },
             caption: { name: 'Didascalia', detail: 'Opzionale. Stringa di testo alternativo visualizzata nella cella che sostituisce nome_kpi e proprietà_kpi.' },
         },
     },
@@ -92,8 +92,8 @@ const locale: typeof enUS = {
             connection: { name: 'Connessione', detail: 'Obbligatorio. Stringa di testo che si riferisce al nome della connessione al cubo.' },
             setExpression: { name: 'Espressione_insieme', detail: 'Obbligatorio. Stringa di testo di un\'espressione di insieme che restituisce un insieme di membri o tuple. Può essere anche costituito da un riferimento di cella in un intervallo Excel che contiene uno o più membri, tuple o insiemi inclusi nell\'insieme.' },
             caption: { name: 'Didascalia', detail: 'Opzionale. Stringa di testo visualizzata nella cella in sostituzione della didascalia del cubo, se ne è stata definita una.' },
-            sortOrder: { name: 'Sort_order', detail: 'Opzionale. Tipo di ordinamento da seguire, se presente, e può essere uno tra quelli seguenti:' },
-            sortBy: { name: 'Sort_by', detail: 'Opzionale. Una stringa di testo del valore di ordinamento. Ad esempio, per ottenere la città con le vendite maggiori, espressione_insieme sarà un insieme di città e ordina_per sarà la misura delle vendite. In alternativa, per ottenere la città più densamente popolata, espressione_insieme sarà un insieme di città e ordina_per sarà la misura della popolazione. Se ordinamento richiede ordina_per e questo viene omesso, SET.CUBO restituirà il messaggio di errore #VALORE! .' },
+            sortOrder: { name: 'ordinamento', detail: 'Opzionale. Tipo di ordinamento da seguire, se presente, e può essere uno tra quelli seguenti:' },
+            sortBy: { name: 'ordina_per', detail: 'Opzionale. Una stringa di testo del valore di ordinamento. Ad esempio, per ottenere la città con le vendite maggiori, espressione_insieme sarà un insieme di città e ordina_per sarà la misura delle vendite. In alternativa, per ottenere la città più densamente popolata, espressione_insieme sarà un insieme di città e ordina_per sarà la misura della popolazione. Se ordinamento richiede ordina_per e questo viene omesso, SET.CUBO restituirà il messaggio di errore #VALORE! .' },
         },
     },
     CUBESETCOUNT: {

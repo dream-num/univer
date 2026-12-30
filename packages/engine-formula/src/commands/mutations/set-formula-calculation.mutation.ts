@@ -15,6 +15,7 @@
  */
 
 import type { IExecutionOptions, IMutation, IUnitRange, Nullable } from '@univerjs/core';
+import { CommandType } from '@univerjs/core';
 import type {
     IFormulaData,
     IFormulaExecuteResultMap,
@@ -29,7 +30,6 @@ import type {
 } from '../../engine/dependency/dependency-tree';
 import type { IFormulaDirtyData } from '../../services/current-data.service';
 import type { FormulaExecutedStateType, ICircularReference, IExecutionInProgressParams } from '../../services/runtime.service';
-import { CommandType } from '@univerjs/core';
 
 export interface ISetFormulaCalculationStartMutation extends IFormulaDirtyData {
     options: Nullable<IExecutionOptions>;

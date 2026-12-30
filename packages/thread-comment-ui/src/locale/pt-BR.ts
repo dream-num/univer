@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Responder ou mencionar outros com @',
             reply: 'Comentar',
+            cancelReply: 'Cancelar resposta ao comentário',
             cancel: 'Cancelar',
             save: 'Salvar',
+            saveUnconfirmed: 'Não foi possível confirmar se o comentário foi salvo. O rascunho continua aqui. Não haverá nova tentativa automática. Confira a conversa antes de tentar novamente.',
         },
         item: {
+            reply: 'Responder',
+            showOriginal: 'Ver comentário original',
+            backToReply: 'Voltar à resposta',
+            deletedComment: 'Comentário excluído',
             markResolved: 'Marcar como resolvido',
             markUnresolved: 'Marcar como não resolvido',
             edit: 'Editar',

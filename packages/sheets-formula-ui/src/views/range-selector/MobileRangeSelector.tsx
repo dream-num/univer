@@ -67,7 +67,7 @@ export function MobileRangeSelector(props: IRangeSelectorProps) {
     });
     const openDialog = useEvent(() => {
         blurEditor();
-        setRangeSelectorRanges(parseRanges(editor?.getDocumentDataModel()?.getPlainText() ?? ''));
+        setRangeSelectorRanges(parseRanges(editor?.getDocumentDataModel()?.getPlainText() ?? '', maxRangeCount));
         setPopupVisible(true);
     });
 
@@ -84,7 +84,7 @@ export function MobileRangeSelector(props: IRangeSelectorProps) {
                 editorService.focus(editor!.getEditorId());
             },
             blur: blurEditor,
-            verify: () => verifyRange(sequenceNodesRef.current),
+            verify: () => verifyRange(sequenceNodesRef.current, maxRangeCount),
             showDialog: (ranges) => {
                 blurEditor();
                 setRangeSelectorRanges(ranges);
@@ -96,11 +96,11 @@ export function MobileRangeSelector(props: IRangeSelectorProps) {
             },
             getValue: () => editor?.getDocumentDataModel()?.getPlainText() ?? '',
         };
-    }, [blurEditor, editor, editorService, selectorRef, sequenceNodesRef]);
+    }, [blurEditor, editor, editorService, maxRangeCount, selectorRef, sequenceNodesRef]);
 
     useEffect(() => {
-        onVerify?.(verifyRange(sequenceNodes), editor?.getDocumentDataModel()?.getPlainText() ?? '');
-    }, [editor, onVerify, sequenceNodes]);
+        onVerify?.(verifyRange(sequenceNodes, maxRangeCount), editor?.getDocumentDataModel()?.getPlainText() ?? '');
+    }, [editor, maxRangeCount, onVerify, sequenceNodes]);
 
     useEffect(() => {
         onRangeSelectorDialogVisibleChange?.(popupVisible);

@@ -15,7 +15,16 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import { DependentOn, ICommandService, IConfigService, Inject, Injector, merge, Plugin, UniverInstanceType } from '@univerjs/core';
+import {
+    DependentOn,
+    ICommandService,
+    IConfigService,
+    Inject,
+    Injector,
+    merge,
+    Plugin,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { UniverDataValidationPlugin } from '@univerjs/data-validation';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
@@ -24,15 +33,18 @@ import { UniverSheetsMobileUIPlugin } from '@univerjs/sheets-ui';
 import { UniverMobileUIPlugin } from '@univerjs/ui';
 import type { IUniverSheetsDataValidationUIConfig } from './config/config';
 import pkg from '../package.json';
-import { ClearQuickSheetDataValidationCommand, InsertQuickSheetDataValidationCommand } from './commands/commands/data-validation-ui.command';
+import {
+    ClearQuickSheetDataValidationCommand,
+    InsertQuickSheetDataValidationCommand,
+} from './commands/commands/data-validation-ui.command';
 import {
     HideDataValidationDropdown,
     ShowDataValidationDropdown,
 } from './commands/operations/data-validation.operation';
 import { defaultPluginConfig, SHEETS_DATA_VALIDATION_UI_PLUGIN_CONFIG_KEY } from './config/config';
 import { DataValidationAlertController } from './controllers/dv-alert.controller';
-import { DataValidationAutoFillController } from './controllers/dv-auto-fill.controller';
 import { DataValidationCopyPasteController } from './controllers/dv-copy-paste.controller';
+import { DataValidationRejectInputController } from './controllers/dv-reject-input.controller';
 import { SheetsDataValidationReRenderController } from './controllers/dv-rerender.controller';
 import { MobileComponentsController } from './controllers/mobile/components.controller';
 import { SheetsDataValidationMobileRenderController } from './controllers/mobile/dv-render.controller';
@@ -79,9 +91,9 @@ export class UniverSheetsDataValidationMobileUIPlugin extends Plugin {
         ([
             [DataValidationDropdownManagerService],
             [DataValidationAlertController],
-            [DataValidationAutoFillController],
             [SheetsDataValidationMobileRenderController],
             [DataValidationCopyPasteController],
+            [DataValidationRejectInputController],
             [SheetsDataValidationUIController],
         ] as Dependency[]).forEach((dep) => {
             this._injector.add(dep);
@@ -99,6 +111,7 @@ export class UniverSheetsDataValidationMobileUIPlugin extends Plugin {
 
     override onReady(): void {
         this._injector.get(DataValidationCopyPasteController);
+        this._injector.get(DataValidationRejectInputController);
 
         const renderManager = this._injector.get(IRenderManagerService);
         renderManager.registerRenderModule(
@@ -110,9 +123,5 @@ export class UniverSheetsDataValidationMobileUIPlugin extends Plugin {
     override onRendered(): void {
         this._injector.get(SheetsDataValidationUIController);
         this._injector.get(SheetsDataValidationMobileRenderController);
-    }
-
-    override onSteady(): void {
-        this._injector.get(DataValidationAutoFillController);
     }
 }

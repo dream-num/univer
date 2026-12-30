@@ -19,19 +19,28 @@ import type { IFormulaData, ISetFormulaCalculationResultMutation } from '@univer
 import {
     Disposable,
     ICommandService,
+    ILogService,
     Inject,
     IUniverInstanceService,
     ObjectMatrix,
+    Optional,
     sequenceExecute,
     UniverInstanceType,
 } from '@univerjs/core';
-import { handleNumfmtInCell, SetFormulaCalculationResultMutation } from '@univerjs/engine-formula';
+import {
+    FormulaCalculationSessionService,
+    FormulaResultApplicationType,
+    handleNumfmtInCell,
+    SetFormulaCalculationResultMutation,
+} from '@univerjs/engine-formula';
 import { SetRangeValuesMutation } from '../commands/mutations/set-range-values.mutation';
 
 export class CalculateResultApplyController extends Disposable {
     constructor(
         @Inject(IUniverInstanceService) private _univerInstanceService: IUniverInstanceService,
-        @ICommandService private readonly _commandService: ICommandService
+        @ICommandService private readonly _commandService: ICommandService,
+        @ILogService private readonly _logService: ILogService,
+        @Optional(FormulaCalculationSessionService) private readonly _session?: FormulaCalculationSessionService
     ) {
         super();
 
@@ -40,7 +49,7 @@ export class CalculateResultApplyController extends Disposable {
 
     private _initialize(): void {
         this.disposeWithMe(
-            this._commandService.onCommandExecuted((command: ICommandInfo) => {
+            this._commandService.onCommandExecuted((command: ICommandInfo, options) => {
                 if (command.id !== SetFormulaCalculationResultMutation.id) {
                     return;
                 }
@@ -105,7 +114,15 @@ export class CalculateResultApplyController extends Disposable {
                         applyFormulaCalculationResult: true,
                     }
                 );
-                return result;
+                // Replayed results belong to the isolated runtime that reconstructed the snapshot.
+                if (redoMutationsInfo.length && !options?.fromChangesetCalculation) {
+                    if (result.result) {
+                        this._session?.markResultApplied(FormulaResultApplicationType.SHEET, params);
+                    } else {
+                        this._logService.error('[CalculateResultApplyController]', 'Failed to apply sheet formula results', result);
+                        this._session?.markResultApplicationFailed(params, FormulaResultApplicationType.SHEET);
+                    }
+                }
             })
         );
     }

@@ -14,10 +14,18 @@
  * limitations under the License.
  */
 
-import type { IRange } from '@univerjs/core';
+import type { IRange, Workbook } from '@univerjs/core';
 import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
 import type { Root } from 'react-dom/client';
-import { BooleanNumber, createIdentifier, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import {
+    BooleanNumber,
+    createIdentifier,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    RedoCommand,
+    UndoCommand,
+} from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';
@@ -36,7 +44,6 @@ import { createRoot } from 'react-dom/client';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCfUiTestBed } from '../../__tests__/create-cf-ui-test-bed';
-import { ConditionalFormattingI18nController } from '../../controllers/cf.i18n.controller';
 import { ConditionFormattingPanel } from '../ConditionFormattingPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,7 +135,6 @@ function createNumberHighlightRule(cfId: string, value: number): IConditionForma
 
 function createPanelTestBed() {
     const testBed = createCfUiTestBed();
-    testBed.injector.add([ConditionalFormattingI18nController]);
     testBed.injector.add([IEditorService, { useClass: TestEditorService as never }]);
     testBed.injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     testBed.injector.add([IShortcutService, { useClass: TestShortcutService as never }]);
@@ -534,8 +540,11 @@ describe('ConditionFormattingPanel and RuleEdit', () => {
         ]);
     });
 
-    it('cancels rule editing on worksheet activation without saving in-progress changes', async () => {
+    it('cancels rule editing when switching to another worksheet without saving in-progress changes', async () => {
         currentTestBed = createPanelTestBed();
+        const workbook = currentTestBed.get(IUniverInstanceService).getUnit<Workbook>(currentTestBed.unitId)!;
+        const targetId = 'sheet2';
+        workbook.addWorksheet(targetId, 1, { id: targetId, name: 'Sheet2' });
         const originalRule = createNumberHighlightRule('cf-active', 10);
         await currentTestBed.commandService.executeCommand(AddCfCommand.id, {
             unitId: currentTestBed.unitId,
@@ -575,11 +584,12 @@ describe('ConditionFormattingPanel and RuleEdit', () => {
         await act(async () => {
             await currentTestBed!.commandService.executeCommand(SetWorksheetActiveOperation.id, {
                 unitId: currentTestBed!.unitId,
-                subUnitId: currentTestBed!.subUnitId,
+                subUnitId: targetId,
             });
             await Promise.resolve();
         });
 
+        expect(workbook.getActiveSheet().getSheetId()).toBe(targetId);
         expect(editorExitRequests).toBe(1);
         expect(container.textContent).toContain('Show');
         expect(currentTestBed.ruleModel.getSubunitRules(currentTestBed.unitId, currentTestBed.subUnitId)).toEqual([

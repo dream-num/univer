@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'Нет выбранных объектов',
         },
         'image-text-wrap': {
+            title: 'Обтекание текстом',
             square: 'Вокруг рамки',
             topAndBottom: 'Сверху и снизу',
             inline: 'В тексте',
             behindText: 'За текстом',
             inFrontText: 'Перед текстом',
+            tight: 'По контуру',
+            through: 'Сквозное',
         },
     },
 };

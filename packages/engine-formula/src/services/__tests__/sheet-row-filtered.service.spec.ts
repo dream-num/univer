@@ -39,4 +39,29 @@ describe('SheetRowFilteredService', () => {
         expect(service.getRowFiltered('book-1', 'sheet-1', 3)).toBe(false);
         expect(service.getRowFiltered('book-1', 'sheet-1', 4)).toBe(true);
     });
+
+    it('tracks callback row-independence and bumps version on register and dispose', () => {
+        expect(service.areRowFiltersIndependent?.()).toBe(true);
+        const initialVersion = service.getVersion?.() ?? 0;
+
+        const independent = service.register((_u, _s, row) => row === 1, { rowIndependent: true });
+        expect(service.areRowFiltersIndependent?.()).toBe(true);
+        expect(service.getVersion?.()).toBe(initialVersion + 1);
+
+        const dependent = service.register((_u, _s, row) => row === 3);
+        expect(service.areRowFiltersIndependent?.()).toBe(false);
+        expect(service.getVersion?.()).toBe(initialVersion + 2);
+
+        dependent.dispose();
+        expect(service.areRowFiltersIndependent?.()).toBe(true);
+        expect(service.getVersion?.()).toBe(initialVersion + 3);
+
+        // Idempotent second dispose must not bump version again.
+        dependent.dispose();
+        expect(service.getVersion?.()).toBe(initialVersion + 3);
+
+        independent.dispose();
+        expect(service.areRowFiltersIndependent?.()).toBe(true);
+        expect(service.getVersion?.()).toBe(initialVersion + 4);
+    });
 });

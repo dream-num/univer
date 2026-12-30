@@ -47,7 +47,6 @@ import {
 import { defaultPluginConfig, SHEETS_DATA_VALIDATION_UI_PLUGIN_CONFIG_KEY } from './config/config';
 import { ComponentsController } from './controllers/components.controller';
 import { DataValidationAlertController } from './controllers/dv-alert.controller';
-import { DataValidationAutoFillController } from './controllers/dv-auto-fill.controller';
 import { DataValidationCopyPasteController } from './controllers/dv-copy-paste.controller';
 import { DataValidationRejectInputController } from './controllers/dv-reject-input.controller';
 import { SheetsDataValidationRenderController } from './controllers/dv-render.controller';
@@ -96,7 +95,6 @@ export class UniverSheetsDataValidationUIPlugin extends Plugin {
             [DataValidationPanelService],
             [DataValidationDropdownManagerService],
             [DataValidationAlertController],
-            [DataValidationAutoFillController],
             [SheetsDataValidationRenderController],
             [DataValidationCopyPasteController],
             [DataValidationRejectInputController],
@@ -134,9 +132,5 @@ export class UniverSheetsDataValidationUIPlugin extends Plugin {
     override onRendered(): void {
         this._injector.get(SheetsDataValidationUIController);
         this._injector.get(SheetsDataValidationRenderController);
-    }
-
-    override onSteady(): void {
-        this._injector.get(DataValidationAutoFillController);
     }
 }

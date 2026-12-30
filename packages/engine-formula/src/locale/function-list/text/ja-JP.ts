@@ -252,8 +252,8 @@ const locale: typeof enUS = {
         },
     },
     LENB: {
-        description: 'は、文字列のバイト数を返します。',
-        abstract: 'は、文字列のバイト数を返します。',
+        description: '文字列のバイト数を返します。',
+        abstract: '文字列のバイト数を返します。',
         links: [
             {
                 title: '指導',

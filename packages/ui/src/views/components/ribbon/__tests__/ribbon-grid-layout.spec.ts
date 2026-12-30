@@ -24,6 +24,26 @@ function item(key: string, row: number, column: number, icon?: string): IMenuSch
 }
 
 describe('ribbon grid layout', () => {
+    it('moves the remaining controls up when their entire first row is hidden', () => {
+        const contents = item('table-of-contents', 1, 1);
+        const field: IMenuSchema = {
+            ...item('content-control', 2, 1),
+            gridLayout: { row: 2, column: 1, columnSpan: 2, showLabel: true, iconSize: 16 },
+        };
+        const other = item('another-control', 2, 3);
+        const visible = [field, other];
+
+        expect(placeRibbonGridItems(visible)).toMatchObject([
+            { item: field, row: 1, column: 1, rowSpan: 1, columnSpan: 2, showLabel: true, iconSize: 16 },
+            { item: other, row: 1, column: 3 },
+        ]);
+        expect(placeRibbonGridItems([contents, ...visible])).toMatchObject([
+            { item: contents, row: 1, column: 1 },
+            { item: field, row: 2, column: 1 },
+            { item: other, row: 2, column: 3 },
+        ]);
+    });
+
     it('keeps visual reading order and related icon controls together in More', () => {
         const items = [
             item('font', 1, 1),

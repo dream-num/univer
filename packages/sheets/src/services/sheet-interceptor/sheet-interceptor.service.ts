@@ -44,6 +44,7 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import { Subject } from 'rxjs';
 import type { ICellContentLocation } from './interceptor-const';
 import type { ISheetLocation, ISheetRowLocation } from './utils/interceptor';
 import { InterceptCellContentPriority, INTERCEPTOR_POINT } from './interceptor-const';
@@ -53,9 +54,22 @@ export interface IBeforeCommandInterceptor {
     performCheck(info: ICommandInfo): Promise<boolean>;
 }
 
+/** Local preparation data for extending a range without moving existing cells. */
+export interface IRangeInheritanceContext {
+    unitId: string;
+    subUnitId: string;
+    sourceRange: IRange;
+    targetRange: IRange;
+}
+
+interface ISheetCommandInfo extends ICommandInfo {
+    /** Supplied by the owning command only, outside caller-provided params. */
+    rangeInheritance?: IRangeInheritanceContext;
+}
+
 export interface ICommandInterceptor {
     priority?: number;
-    getMutations(command: ICommandInfo): IUndoRedoCommandInfosByInterceptor;
+    getMutations(command: ISheetCommandInfo): IUndoRedoCommandInfosByInterceptor;
 }
 
 export interface IRangesInfo {
@@ -97,6 +111,13 @@ interface ISheetRowFilteredInterceptor extends IInterceptor<boolean, ISheetRowLo
      * @internal
      */
     mayFilterRows?(unitId: string, subUnitId: string): boolean;
+    /**
+     * Set to `true` only when each row's filtered state depends solely on that row (or on
+     * filter state that explicitly invalidates the worksheet visibility cache), never on
+     * another row's visibility or height.
+     * @internal
+     */
+    rowIndependent?: boolean;
 }
 
 export const BEFORE_CELL_EDIT = createInterceptorKey<ICellDataForSheetInterceptor, ISheetLocationForEditor>('BEFORE_CELL_EDIT');
@@ -120,6 +141,14 @@ export class SheetInterceptorService extends Disposable {
 
     private _composedInterceptorByKey: Map<string, ReturnType<IComposeInterceptors<any, any>>> = new Map();
     private _composedInterceptorVersion = 0;
+    private _rowFilteredVersion = 0;
+
+    private readonly _cellEditValidation$ = new Subject<ISheetLocation & { redoUndoId: string; validation: Promise<boolean> }>();
+    /**
+     * Single-cell editor submissions only. Observe the same result the editor awaits.
+     * @internal
+     */
+    readonly cellEditValidation$ = this._cellEditValidation$.asObservable();
 
     readonly writeCellInterceptor = new InterceptorManager({
         BEFORE_CELL_EDIT,
@@ -178,6 +207,7 @@ export class SheetInterceptorService extends Disposable {
     }
 
     override dispose(): void {
+        this._cellEditValidation$.complete();
         super.dispose();
 
         this._workbookDisposables.forEach((disposable) => disposable.dispose());
@@ -215,7 +245,7 @@ export class SheetInterceptorService extends Disposable {
      * @param command
      * @returns
      */
-    onCommandExecute(info: ICommandInfo): IUndoRedoCommandInfosByInterceptor {
+    onCommandExecute(info: ISheetCommandInfo): IUndoRedoCommandInfosByInterceptor {
         const infos = this._commandInterceptors.map((i) => i.getMutations(info));
 
         return {
@@ -349,7 +379,7 @@ export class SheetInterceptorService extends Disposable {
 
     // #endregion
 
-    onValidateCell(workbook: Workbook, worksheet: Worksheet, row: number, col: number) {
+    onValidateCell(workbook: Workbook, worksheet: Worksheet, row: number, col: number, redoUndoId?: string) {
         const context: ISheetLocation = {
             subUnitId: worksheet.getSheetId(),
             unitId: workbook.getUnitId(),
@@ -359,7 +389,11 @@ export class SheetInterceptorService extends Disposable {
             col,
         };
 
-        return this.writeCellInterceptor.fetchThroughInterceptors(VALIDATE_CELL)(Promise.resolve(true), context);
+        const validation = this.writeCellInterceptor.fetchThroughInterceptors(VALIDATE_CELL)(Promise.resolve(true), context);
+        if (redoUndoId && validation && this._cellEditValidation$.observed) {
+            this._cellEditValidation$.next({ ...context, redoUndoId, validation });
+        }
+        return validation;
     }
 
     /**
@@ -405,9 +439,16 @@ export class SheetInterceptorService extends Disposable {
                 this._invalidateComposedInterceptors();
             }));
         } else {
+            const isRowFiltered = key === INTERCEPTOR_POINT.ROW_FILTERED as unknown as string;
+            if (isRowFiltered) {
+                this._rowFilteredVersion += 1;
+            }
             this._interceptorsByName.set(key, sortedInterceptors);
             return this.disposeWithMe(toDisposable(() => {
                 remove(this._interceptorsByName.get(key)!, interceptor);
+                if (isRowFiltered) {
+                    this._rowFilteredVersion += 1;
+                }
                 this._invalidateComposedInterceptors();
             }));
         }
@@ -460,6 +501,30 @@ export class SheetInterceptorService extends Disposable {
         }
 
         return cache.interceptor;
+    }
+
+    /**
+     * Monotonic counter incremented whenever a `ROW_FILTERED` handler is registered or disposed.
+     * @internal
+     */
+    getRowFilteredVersion(): number {
+        return this._rowFilteredVersion;
+    }
+
+    /**
+     * Whether every registered `ROW_FILTERED` handler guarantees that mutating a row's
+     * visibility or height cannot change the filtered status of any other row.
+     * Returns `undefined` when no `ROW_FILTERED` handlers are registered here so callers
+     * can still check `sheet.mayFilterRows()` for a direct view-model interceptor.
+     * @internal
+     */
+    areRowFiltersIndependent(): boolean | undefined {
+        const key = INTERCEPTOR_POINT.ROW_FILTERED as unknown as string;
+        const interceptors = this._interceptorsByName.get(key) as ISheetRowFilteredInterceptor[] | undefined;
+        if (!interceptors?.length) {
+            return undefined;
+        }
+        return interceptors.every((interceptor) => interceptor.rowIndependent === true);
     }
 
     /**

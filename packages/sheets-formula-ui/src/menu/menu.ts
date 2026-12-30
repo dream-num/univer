@@ -20,15 +20,13 @@ import { UniverInstanceType } from '@univerjs/core';
 import { FunctionType, IDescriptionService } from '@univerjs/engine-formula';
 import {
     RangeProtectionPermissionEditPoint,
-    RangeProtectionPermissionViewPoint,
-    WorkbookCopyPermission,
     WorkbookEditablePermission,
-    WorksheetCopyPermission,
     WorksheetEditPermission,
     WorksheetSetCellValuePermission,
 } from '@univerjs/sheets';
 import {
     getCurrentRangeDisable$,
+    getSheetCopyDisabled$,
     getWorkbookPermissionDisable$,
     menuClipboardDisabledObservable,
 } from '@univerjs/sheets-ui';
@@ -171,11 +169,7 @@ export function CopyFormulaOnlyMenuItemFactory(accessor: IAccessor): IMenuItem<L
         id: SheetCopyFormulaOnlyCommand.id,
         type: MenuItemType.BUTTON,
         title: 'sheets-formula-ui.operation.copyFormulaOnly',
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookCopyPermission],
-            worksheetTypes: [WorksheetCopyPermission],
-            rangeTypes: [RangeProtectionPermissionViewPoint],
-        }),
+        disabled$: getSheetCopyDisabled$(accessor),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }

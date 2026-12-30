@@ -105,6 +105,27 @@ describe('InvertedIndexCache', () => {
         }
     });
 
+    it('returns clipped row ranges in order and merges gaps filled by a later scan', () => {
+        const cache = new InvertedIndexCache();
+        for (const start of [20, 4, 32, 0, 12, 36, 28, 16, 8, 24]) {
+            cache.setContinueBuildingCache('unit', 'sheet', 0, start, start + 1);
+        }
+
+        expect(cache.canUseCache('unit', 'sheet', 0, 9, 20)).toEqual({
+            rowsInCache: [[9, 9], [12, 13], [16, 17], [20, 20]],
+            rowsNotInCache: [[10, 11], [14, 15], [18, 19]],
+        });
+        expect(cache.shouldContinueBuildingCache('unit', 'sheet', 0, 13)).toBe(false);
+        expect(cache.shouldContinueBuildingCache('unit', 'sheet', 0, 14)).toBe(true);
+        expect(cache.canUseCache('unit', 'sheet', 0, 14, 15)).toEqual({ rowsInCache: [], rowsNotInCache: [] });
+
+        cache.setContinueBuildingCache('unit', 'sheet', 0, 10, 19);
+        expect(cache.canUseCache('unit', 'sheet', 0, 7, 22)).toEqual({
+            rowsInCache: [[8, 21]],
+            rowsNotInCache: [[7, 7], [22, 22]],
+        });
+    });
+
     it('keeps forced writes correct while coverage expands and ignores ordinary writes to covered rows', () => {
         const cache = new InvertedIndexCache();
         cache.set('unit', 'sheet', 0, 'old', 2, true);

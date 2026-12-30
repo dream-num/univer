@@ -32,11 +32,11 @@ import {
 } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReCalcSheetsFilterMutationId } from '../../common/const';
-import { SheetsFilterService } from '../sheet-filter.service';
+import { SHEET_FILTER_SNAPSHOT_ID, SheetsFilterService } from '../sheet-filter.service';
 
 const injectors: Injector[] = [];
 
-function createService() {
+function createServiceContext() {
     const injector = new Injector();
     injectors.push(injector);
     injector.add([ILogService, { useClass: DesktopLogService }]);
@@ -55,7 +55,14 @@ function createService() {
     univerInstanceService.__addUnit(workbook);
     univerInstanceService.focusUnit('unit-1');
 
-    return injector.get(SheetsFilterService);
+    return {
+        service: injector.get(SheetsFilterService),
+        resourceManager: injector.get(IResourceManagerService),
+    };
+}
+
+function createService() {
+    return createServiceContext().service;
 }
 
 function createServiceWithCapturedResource() {
@@ -231,5 +238,55 @@ describe('SheetsFilterService', () => {
         getResourceConfig().onUnLoad('unit-1');
         expect(service.getFilterModel('unit-1', 'sheet-1')).toBeNull();
         expect(JSON.stringify(getResourceConfig().parseJson('{"sheet-1":{"filterColumns":[]}}'))).toBe('{"sheet-1":{"filterColumns":[]}}');
+    });
+
+    it('disposes the replaced filter model on reload under the same key and notifies after removal', () => {
+        const { service, resourceManager } = createServiceContext();
+        const initialModel = service.ensureFilterModel('unit-1', 'sheet-1');
+        const events: Array<{ unitId: string; subUnitId: string; hasModel: boolean }> = [];
+        const sub = service.filterRowsChanged$.subscribe((event) => {
+            events.push({
+                ...event,
+                hasModel: service.getFilterModel(event.unitId, event.subUnitId) !== null,
+            });
+        });
+
+        try {
+            // Replaying snapshot resources replaces the cached FilterModel under the same key without removing first.
+            events.length = 0;
+            resourceManager.loadResources('unit-1', [{
+                name: SHEET_FILTER_SNAPSHOT_ID,
+                data: JSON.stringify({
+                    'sheet-1': {
+                        ref: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 2 },
+                        filterColumns: [],
+                    },
+                }),
+            }]);
+
+            const replacedModel = service.getFilterModel('unit-1', 'sheet-1')!;
+            expect(replacedModel).not.toBe(initialModel);
+            expect(events).toEqual([{ unitId: 'unit-1', subUnitId: 'sheet-1', hasModel: true }]);
+
+            // Updating the replaced old model must no longer invalidate the worksheet cache.
+            events.length = 0;
+            initialModel.filteredOutRows = new Set([2]);
+            expect(events).toEqual([]);
+
+            // Updating the new replacement model continues to invalidate the worksheet cache.
+            replacedModel.filteredOutRows = new Set([3]);
+            expect(events).toEqual([{ unitId: 'unit-1', subUnitId: 'sheet-1', hasModel: true }]);
+
+            // Removing the model deletes it before notifying listeners and stops future emissions.
+            events.length = 0;
+            expect(service.removeFilterModel('unit-1', 'sheet-1')).toBe(true);
+            expect(events).toEqual([{ unitId: 'unit-1', subUnitId: 'sheet-1', hasModel: false }]);
+
+            events.length = 0;
+            replacedModel.filteredOutRows = new Set([4]);
+            expect(events).toEqual([]);
+        } finally {
+            sub.unsubscribe();
+        }
     });
 });

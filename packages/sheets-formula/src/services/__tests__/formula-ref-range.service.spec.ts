@@ -165,13 +165,13 @@ describe('FormulaRefRangeService', () => {
         expect(resFormula).toBe('=SUM(Sheet2!A1)+SUM(B3)');
     });
 
-    it('throws when the referenced sheet cannot be resolved', () => {
+    it('keeps unresolved references and still moves valid references in the same formula', () => {
         const formulaRefRangeService = testBed.get(FormulaRefRangeService);
 
-        expect(() => formulaRefRangeService.transformFormulaByEffectCommand(
+        const result = formulaRefRangeService.transformFormulaByEffectCommand(
             'test',
             'sheet1',
-            '=SUM(Sheet2!A1)',
+            '=SUM(Missing!A1)+SUM(A1)',
             {
                 id: MoveRangeCommandId,
                 params: {
@@ -189,7 +189,18 @@ describe('FormulaRefRangeService', () => {
                     },
                 },
             }
-        )).toThrowError('Sheet not found');
+        );
+
+        expect(result).toBe('=SUM(Missing!A1)+SUM(B3)');
+    });
+
+    it('rewrites only matching sheet references in the same workbook and escapes the new name', () => {
+        const service = testBed.get(FormulaRefRangeService);
+        const formula = '=SUM([test]Sheet1!$A1:B$3)+[external]Sheet1!A1+Sheet1!A1+A1';
+        const renamed = service.transformFormulaBySheetChange('test', formula, 'Sheet1', "O'Brien");
+        expect(renamed).toBe("=SUM('[test]O''Brien'!$A1:B$3)+[external]Sheet1!A1+'O''Brien'!A1+A1");
+        expect(service.transformFormulaBySheetChange('test', renamed, "O'Brien", null))
+            .toBe('=SUM(#REF!)+[external]Sheet1!A1+#REF!+A1');
     });
 
     it('transform range formula string with move range', async () => {
@@ -674,6 +685,23 @@ describe('rule formulas after structural edits', () => {
         });
         expect(read(groups, 1, 2)).toEqual(['=N10', '=$N$10']);
         expect(read(groups, 2, 2)).toEqual(['=Items!D7', '=$N$10']);
+    });
+
+    it.each([true, false])('tracks a whole-column reference only if the cut spans all source rows (full: %s)', (full) => {
+        const last = bed.sheet.getSheetBySheetId('items')!.getRowCount() - (full ? 1 : 2);
+        const command = {
+            id: EffectRefRangId.MoveRangeCommandId,
+            params: {
+                fromUnitId: 'test',
+                fromSubUnitId: 'items',
+                fromRange: column(0, last, 1),
+                toSubUnitId: 'summary',
+                toRange: column(0, last, 3),
+            },
+        } as const;
+        const formula = '=SUM(Items!$B:$B,Items!$B:$C)';
+        const groups = edit('summary', [column(0, 0, 0)], [formula], command);
+        expect(read(groups, 0, 0)).toEqual([full ? '=SUM($D:$D,Items!$B:$C)' : formula]);
     });
 
     it('preserves validation and conditional rule coverage when their own column is sorted', () => {

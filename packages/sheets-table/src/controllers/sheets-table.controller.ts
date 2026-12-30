@@ -163,7 +163,7 @@ export class SheetsTableController extends Disposable {
                                 const tableRange = table.getRange();
                                 const index = col - tableRange.startColumn;
                                 const tableStartRow = tableRange.startRow;
-                                if (tableStartRow === row) {
+                                if (tableStartRow === row && table.isShowHeader()) {
                                     const columnName = table.getColumnNameByIndex(index);
                                     const result = (!cell || cell === context.rawData) ? { ...context.rawData } : cell;
                                     result.v = columnName;

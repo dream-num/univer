@@ -33,7 +33,16 @@ import type {
     ISetFormulaStringBatchCalculationResultMutation,
     ISetQueryFormulaDependencyAllResultMutation,
 } from '@univerjs/engine-formula';
-import { ICommandService, IConfigService, Inject, Injector, Optional, RegionService } from '@univerjs/core';
+import {
+    ICommandService,
+    IConfigService,
+    Inject,
+    Injector,
+    LifecycleService,
+    LifecycleStages,
+    Optional,
+    RegionService,
+} from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import {
     ENGINE_FORMULA_RETURN_DEPENDENCY_TREE,
@@ -143,7 +152,18 @@ export class FFormula extends FBase {
      * ```
      */
     executeCalculation(): void {
-        this._commandService.executeCommand(SetTriggerFormulaCalculationStartMutation.id, { commands: [], forceCalculation: true }, { onlyLocal: true });
+        const submit = (): Promise<boolean> => this._commandService.executeCommand(
+            SetTriggerFormulaCalculationStartMutation.id,
+            { commands: [], forceCalculation: true },
+            { onlyLocal: true }
+        );
+        // An early Ready observer may run before the engine has registered its commands.
+        const request = this._commandService.hasCommand(SetTriggerFormulaCalculationStartMutation.id)
+            ? submit()
+            : this._injector.get(LifecycleService).onStage(LifecycleStages.Ready).then(() => {
+                if (!this._disposed) return submit();
+            });
+        this._injector.get(FormulaCalculationSessionService).trackCalculationPreparation(request);
     }
 
     /**
@@ -227,9 +247,23 @@ export class FFormula extends FBase {
     }
 
     /**
-     * Waits until the latest formula-calculation results have been applied.
+     * Waits until pending formula work, including restarts and model writes, has settled.
+     * Call after loading a document or editing it. An idle engine resolves immediately.
+     * Further edits before the engine becomes idle can extend the wait. This does not force recalculation.
      * @param {number} [timeout] Maximum wait in milliseconds. Omit to wait without an overall timeout.
-     * @returns {Promise<void>} Resolves when the latest calculation results have been applied; rejects if the supplied timeout expires.
+     * @returns {Promise<void>} Resolves when pending work settles or the runtime is disposed. Only an explicit
+     * timeout rejects the wait. Internal failures are logged and may leave previously cached values in place.
+     *
+     * @example
+     * ```ts
+     * const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+     * const resultCell = sheet.getRange('B1');
+     * sheet.getRange('A1').setValue(3);
+     * resultCell.setFormula('=A1*2');
+     *
+     * await univerAPI.getFormula().onCalculationResultApplied();
+     * console.log(resultCell.getValue()); // 6
+     * ```
      */
     onCalculationResultApplied(timeout?: number): Promise<void> {
         return this._injector.get(FormulaCalculationSessionService).waitForLatestApplied(timeout);

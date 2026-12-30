@@ -19,25 +19,63 @@ import { createIdentifier, Disposable, toDisposable } from '@univerjs/core';
 
 type CallbackFunction = (unitId: string, subUnitId: string, row: number, forSubtotal?: boolean) => boolean;
 
+interface ISheetRowFilteredRegistration {
+    callback: CallbackFunction;
+    rowIndependent: boolean;
+}
+
 /**
  * The service that gets the row filter status
  */
 export interface ISheetRowFilteredService {
-    register(callback: CallbackFunction): IDisposable;
+    register(
+        callback: CallbackFunction,
+        options?: {
+            /**
+             * Set to `true` only when the callback's result for a row depends solely on that row
+             * (or on filter state that explicitly invalidates worksheet visibility), never on
+             * another row's visibility or height.
+             * @internal
+             */
+            rowIndependent?: boolean;
+        }
+    ): IDisposable;
 
     getRowFiltered(unitId: string, subUnitId: string, row: number, forSubtotal?: boolean): boolean;
+
+    /**
+     * Whether every registered callback guarantees row-independent evaluation.
+     * @internal
+     */
+    areRowFiltersIndependent?(): boolean;
+
+    /**
+     * Monotonic counter incremented whenever a callback is registered or disposed.
+     * @internal
+     */
+    getVersion?(): number;
 }
 
 export class SheetRowFilteredService extends Disposable implements ISheetRowFilteredService {
-    private _getRowFilteredCallbacks = new Set<CallbackFunction>();
+    private readonly _registrations = new Set<ISheetRowFilteredRegistration>();
+    private _version = 0;
 
-    register(callback: CallbackFunction) {
-        this._getRowFilteredCallbacks.add(callback);
-        return toDisposable(() => this._getRowFilteredCallbacks.delete(callback));
+    register(callback: CallbackFunction, options?: { rowIndependent?: boolean }) {
+        const entry: ISheetRowFilteredRegistration = {
+            callback,
+            rowIndependent: options?.rowIndependent === true,
+        };
+        this._registrations.add(entry);
+        this._version += 1;
+        return toDisposable(() => {
+            if (this._registrations.delete(entry)) {
+                this._version += 1;
+            }
+        });
     }
 
     getRowFiltered(unitId: string, subUnitId: string, row: number, forSubtotal?: boolean): boolean {
-        for (const callback of this._getRowFilteredCallbacks) {
+        for (const { callback } of this._registrations) {
             if (callback(unitId, subUnitId, row, forSubtotal)) {
                 return true;
             }
@@ -46,8 +84,27 @@ export class SheetRowFilteredService extends Disposable implements ISheetRowFilt
         return false;
     }
 
+    /** @internal */
+    areRowFiltersIndependent(): boolean {
+        for (const { rowIndependent } of this._registrations) {
+            if (!rowIndependent) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @internal */
+    getVersion(): number {
+        return this._version;
+    }
+
     override dispose(): void {
-        this._getRowFilteredCallbacks.clear();
+        if (this._registrations.size > 0) {
+            this._registrations.clear();
+            this._version += 1;
+        }
         super.dispose();
     }
 }

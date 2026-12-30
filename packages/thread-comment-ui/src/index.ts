@@ -32,6 +32,11 @@ export { ThreadCommentPanelService } from './services/thread-comment-panel.servi
 export type { ActiveCommentInfo } from './services/thread-comment-panel.service';
 export { MobileThreadCommentPanel } from './views/mobile/MobileThreadCommentPanel';
 export { MobileThreadCommentTree } from './views/mobile/MobileThreadCommentTree';
+export { THREAD_COMMENT_EDITOR_TOOLS_COMPONENT, THREAD_COMMENT_HEADER_COMPONENT, THREAD_COMMENT_ITEM_FOOTER_COMPONENT, THREAD_COMMENT_ITEM_MENU_COMPONENT, THREAD_COMMENT_LINK_COMPONENT, THREAD_COMMENT_REPLY_ATTACHMENT_COMPONENT } from './views/thread-comment-host';
+export type { IThreadCommentEditorToolsProps, IThreadCommentHeaderProps, IThreadCommentItemFooterProps, IThreadCommentItemMenuProps, IThreadCommentLinkProps, IThreadCommentReplyAttachmentProps } from './views/thread-comment-host';
+export { THREAD_COMMENT_EDITOR_COMPONENT, ThreadCommentEditor } from './views/ThreadCommentEditor';
+export type { IThreadCommentEditorInstance, IThreadCommentEditorProps } from './views/ThreadCommentEditor';
+export { findCommentLinks } from './views/ThreadCommentLink';
 export { ThreadCommentPanel } from './views/ThreadCommentPanel';
 export type { IThreadCommentPanelProps } from './views/ThreadCommentPanel';
 export { ThreadCommentTree, ThreadCommentTreeLocation } from './views/ThreadCommentTree';

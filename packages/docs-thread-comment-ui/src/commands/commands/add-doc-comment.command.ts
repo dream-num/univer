@@ -16,12 +16,9 @@
 
 import type { ICommand } from '@univerjs/core';
 import type { IAddDocTextRangeCommentParams } from '@univerjs/docs-thread-comment';
-import { CommandType, ICommandService, sequenceExecute } from '@univerjs/core';
+import { CommandType, ICommandService } from '@univerjs/core';
 import { RichTextEditingMutation } from '@univerjs/docs';
-import {
-
-    prepareDocTextRangeComment,
-} from '@univerjs/docs-thread-comment';
+import { executeDocTextRangeComment, prepareDocTextRangeComment } from '@univerjs/docs-thread-comment';
 import { SetActiveCommentOperation } from '@univerjs/thread-comment-ui';
 
 export type IAddDocCommentComment = IAddDocTextRangeCommentParams;
@@ -55,10 +52,7 @@ export const AddDocCommentComment: ICommand<IAddDocCommentComment> = {
                 noNeedSetTextRange: true,
             },
         };
-        return (await sequenceExecute([
-            prepared.commentMutation,
-            decorationMutation,
-            activeOperation,
-        ], accessor.get(ICommandService))).result;
+        const added = await executeDocTextRangeComment(accessor, prepared, decorationMutation);
+        return added && accessor.get(ICommandService).executeCommand(activeOperation.id, activeOperation.params);
     },
 };

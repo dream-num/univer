@@ -77,7 +77,7 @@ const locale = {
         },
         permission: {
             dialog: {
-                editErr: 'The range is protected, and you do not have edit permission. To edit, please contact the creator.',
+                editErr: 'You do not have permission to edit objects on this worksheet. If you need to edit them, contact the creator.',
             },
         },
         shortcut: {

@@ -590,6 +590,8 @@ describe('line model', () => {
 
         const footerPage = {
             marginTop: 4,
+            height: 20,
+            marginBottom: 16,
             pageHeight: 300,
             skeDrawings: new Map([['f1', createTopBottomDrawing(2, 6, 0)]]),
         } as any;
@@ -605,6 +607,29 @@ describe('line model', () => {
             null
         );
         expect(noOverlapTop).toBe(0);
+    });
+
+    it('translates footer drawing avoidance from pageHeight - footer.height - footer.marginBottom', () => {
+        const page = {
+            marginTop: 64,
+            marginBottom: 90,
+            pageHeight: 960,
+            skeDrawings: new Map(),
+            skeTables: new Map(),
+        } as any;
+        // Footer physical origin is 960 - 20 - 16 = 924 (not 960 - 90 + 12 = 882).
+        // Body content top is 924 - 64 = 860, so a footer drawing at aTop=-40 occupies [820, 840] (with distT=2, distB=2 -> [818, 842]).
+        const footerPage = {
+            marginTop: 12,
+            height: 20,
+            marginBottom: 16,
+            pageHeight: 960,
+            skeDrawings: new Map([['f1', createTopBottomDrawing(-40, 20, 0)]]),
+        } as any;
+
+        expect(calculateLineTopByDrawings(15, 825, page, null, footerPage)).toBe(842);
+        // At legacy buggy origin 882 - 64 - 40 = 778, lineTop 780 would wrongly be pushed below 800.
+        expect(calculateLineTopByDrawings(15, 780, page, null, footerPage)).toBe(780);
     });
 
     it('only applies top-bottom drawings to intersecting columns', () => {

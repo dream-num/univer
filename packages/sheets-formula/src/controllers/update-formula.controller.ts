@@ -23,7 +23,15 @@ import type {
     Nullable,
     Workbook,
 } from '@univerjs/core';
-import type { IDirtyUnitDefinedNameMap, IDirtyUnitFeatureMap, IDirtyUnitOtherFormulaMap, IDirtyUnitSheetNameMap, IFormulaData, IFormulaDataItem, IFormulaDirtyData, IFormulaExternalReferences, IFormulaUnitReferenceResolver, ISequenceNode, ISuperTable, IUnitSheetNameMap } from '@univerjs/engine-formula';
+import type {
+    IFormulaData,
+    IFormulaDataItem,
+    IFormulaExternalReferences,
+    IFormulaUnitReferenceResolver,
+    ISequenceNode,
+    ISuperTable,
+    IUnitSheetNameMap,
+} from '@univerjs/engine-formula';
 import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
@@ -32,7 +40,6 @@ import type {
 import {
     Disposable,
     ICommandService,
-    IConfigService,
     Inject,
     Injector,
     IUniverInstanceService,
@@ -41,7 +48,26 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { deserializeRangeWithSheetWithCache, ErrorType, ExternalFormulaUnitReferenceResolver, ExternalReferenceModel, FormulaDataModel, generateStringWithSequence, getTableColumnIndex, HostExternalReferenceModel, IDefinedNamesService, ISuperTableService, LexerTreeBuilder, refactorFormulaUnitQualifier, sequenceNodeType, serializeRangeToRefString, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetTriggerFormulaCalculationStartMutation, splitTableStructuredRef } from '@univerjs/engine-formula';
+import {
+    deserializeRangeWithSheetWithCache,
+    ErrorType,
+    ExternalFormulaUnitReferenceResolver,
+    ExternalReferenceModel,
+    FormulaDataModel,
+    generateStringWithSequence,
+    getTableColumnIndex,
+    HostExternalReferenceModel,
+    IDefinedNamesService,
+    ISuperTableService,
+    LexerTreeBuilder,
+    refactorFormulaUnitQualifier,
+    sequenceNodeType,
+    serializeRangeToRefString,
+    SetArrayFormulaDataMutation,
+    SetFormulaDataMutation,
+    SetTriggerFormulaCalculationStartMutation,
+    splitTableStructuredRef,
+} from '@univerjs/engine-formula';
 import {
     ClearSelectionFormatCommand,
     InsertSheetMutation,
@@ -53,12 +79,16 @@ import {
     SheetInterceptorService,
 } from '@univerjs/sheets';
 import { map } from 'rxjs';
-import type { IUniverSheetsFormulaBaseConfig } from '../config/config';
 import type { IFormulaReferenceMoveParam } from './utils/ref-range-formula';
 import type { IUnitRangeWithOffset } from './utils/ref-range-move';
-import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../config/config';
 import { removeFormulaData } from './utils/offset-formula-data';
-import { checkIsSameUnitAndSheet, formulaDataToCellData, FormulaReferenceMoveType, getFormulaReferenceMoveUndoRedo, updateRefOffset } from './utils/ref-range-formula';
+import {
+    checkIsSameUnitAndSheet,
+    formulaDataToCellData,
+    FormulaReferenceMoveType,
+    getFormulaReferenceMoveUndoRedo,
+    updateRefOffset,
+} from './utils/ref-range-formula';
 import { getNewRangeByMoveParam } from './utils/ref-range-move';
 import { getReferenceMoveParams } from './utils/ref-range-param';
 
@@ -96,7 +126,6 @@ export class UpdateFormulaController extends Disposable {
         @Inject(FormulaDataModel) private readonly _formulaDataModel: FormulaDataModel,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
         @IDefinedNamesService private readonly _definedNamesService: IDefinedNamesService,
-        @IConfigService private readonly _configService: IConfigService,
         @Inject(Injector) readonly _injector: Injector
     ) {
         super();
@@ -317,36 +346,6 @@ export class UpdateFormulaController extends Disposable {
         });
 
         this._commandService.executeCommand(SetFormulaDataMutation.id, { formulaData: newFormulaData }, { onlyLocal: true });
-
-        const config = this._configService.getConfig<IUniverSheetsFormulaBaseConfig>(PLUGIN_CONFIG_KEY_BASE);
-        const calculationMode = config?.initialFormulaComputing ?? CalculationMode.WHEN_EMPTY;
-        if (calculationMode === CalculationMode.NO_CALCULATION) return;
-        const params = this._getDirtyDataByCalculationMode(calculationMode);
-
-        this._commandService.executeCommand(SetTriggerFormulaCalculationStartMutation.id, params, { onlyLocal: true });
-    }
-
-    private _getDirtyDataByCalculationMode(calculationMode: CalculationMode): IFormulaDirtyData {
-        const forceCalculation = calculationMode === CalculationMode.FORCED;
-
-        // loop all sheets cell data, and get the dirty data
-        const dirtyRanges: IUnitRange[] = calculationMode === CalculationMode.WHEN_EMPTY ? this._formulaDataModel.getFormulaDirtyRanges() : [];
-
-        const dirtyNameMap: IDirtyUnitSheetNameMap = Object.create(null);
-        const dirtyDefinedNameMap: IDirtyUnitDefinedNameMap = Object.create(null);
-        const dirtyUnitFeatureMap: IDirtyUnitFeatureMap = Object.create(null);
-        const dirtyUnitOtherFormulaMap: IDirtyUnitOtherFormulaMap = Object.create(null);
-        const clearDependencyTreeCache: IDirtyUnitSheetNameMap = Object.create(null);
-
-        return {
-            forceCalculation,
-            dirtyRanges,
-            dirtyNameMap,
-            dirtyDefinedNameMap,
-            dirtyUnitFeatureMap,
-            dirtyUnitOtherFormulaMap,
-            clearDependencyTreeCache,
-        };
     }
 
     private _getUpdateFormula(command: ICommandInfo) {

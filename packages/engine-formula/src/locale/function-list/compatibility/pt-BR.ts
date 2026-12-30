@@ -22,13 +22,13 @@ const locale: typeof enUS = {
         abstract: 'Retorna a função de densidade de probabilidade beta cumulativa. A distribuição beta geralmente é usada para estudar a variação na porcentagem de determinado valor em amostras, como a fração do dia que as pessoas passam assistindo televisão.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/betadist-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor entre A e B no qual se avalia a função.' },
-            alpha: { name: 'alpha', detail: 'Obrigatório. Um parâmetro da distribuição.' },
+            alpha: { name: 'alfa', detail: 'Obrigatório. Um parâmetro da distribuição.' },
             beta: { name: 'beta', detail: 'Obrigatório. Um parâmetro da distribuição.' },
             A: { name: 'A', detail: 'Um limite inferior para o intervalo de x.' },
             B: { name: 'B', detail: 'Opcional. Um limite superior para o intervalo de x.' },
@@ -44,8 +44,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Necessário. Uma probabilidade associada à distribuição beta.' },
-            alpha: { name: 'alpha', detail: 'Necessário. Um parâmetro da distribuição.' },
+            probability: { name: 'probabilidade', detail: 'Necessário. Uma probabilidade associada à distribuição beta.' },
+            alpha: { name: 'alfa', detail: 'Necessário. Um parâmetro da distribuição.' },
             beta: { name: 'beta', detail: 'Necessário. Um parâmetro da distribuição.' },
             A: { name: 'A', detail: 'Opcional. Um limite inferior para o intervalo de x.' },
             B: { name: 'B', detail: 'Opcional. Um limite superior para o intervalo de x.' },
@@ -61,10 +61,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberS: { name: 'number_s', detail: 'Obrigatório. O número de tentativas bem-sucedidas.' },
-            trials: { name: 'trials', detail: 'Obrigatório. O número de tentativas independentes.' },
-            probabilityS: { name: 'probability_s', detail: 'Obrigatório. A probabilidade de sucesso em cada tentativa.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. Um valor lógico que determina a forma da função. Se cumulativo for VERDADEIRO, DISTRBINOM retornará a função de distribuição cumulativa, que é a probabilidade de que exista no máximo núm_s sucessos; se for FALSO, retornará a função massa de probabilidade, que é a probabilidade de que exista núm_s sucessos.' },
+            numberS: { name: 'núm_s', detail: 'Obrigatório. O número de tentativas bem-sucedidas.' },
+            trials: { name: 'tentativas', detail: 'Obrigatório. O número de tentativas independentes.' },
+            probabilityS: { name: 'probabilidade_s', detail: 'Obrigatório. A probabilidade de sucesso em cada tentativa.' },
+            cumulative: { name: 'cumulativo', detail: 'Obrigatório. Um valor lógico que determina a forma da função. Se cumulativo for VERDADEIRO, DISTRBINOM retornará a função de distribuição cumulativa, que é a probabilidade de que exista no máximo núm_s sucessos; se for FALSO, retornará a função massa de probabilidade, que é a probabilidade de que exista núm_s sucessos.' },
         },
     },
     CHIDIST: {
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor no qual a distribuição será avaliada.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Obrigatório. O número de graus de liberdade.' },
+            degFreedom: { name: 'graus_liberdade', detail: 'Obrigatório. O número de graus de liberdade.' },
         },
     },
     CHIINV: {
@@ -91,8 +91,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Necessário. Uma probabilidade associada à distribuição qui-quadrada.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Necessário. O número de graus de liberdade.' },
+            probability: { name: 'probabilidade', detail: 'Necessário. Uma probabilidade associada à distribuição qui-quadrada.' },
+            degFreedom: { name: 'graus_liberdade', detail: 'Necessário. O número de graus de liberdade.' },
         },
     },
     CHITEST: {
@@ -105,8 +105,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            actualRange: { name: 'actual_range', detail: 'Obrigatório. O intervalo de dados que contém observações a serem comparadas com os valores esperados.' },
-            expectedRange: { name: 'expected_range', detail: 'Obrigatório. O intervalo de dados que contém a razão entre o produto dos totais de linhas e dos totais de colunas e o total geral.' },
+            actualRange: { name: 'intervalo_real', detail: 'Obrigatório. O intervalo de dados que contém observações a serem comparadas com os valores esperados.' },
+            expectedRange: { name: 'intervalo_esperado', detail: 'Obrigatório. O intervalo de dados que contém a razão entre o produto dos totais de linhas e dos totais de colunas e o total geral.' },
         },
     },
     CONFIDENCE: {
@@ -119,14 +119,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: 'Obrigatório. O nível de significância usado para calcular o nível de confiança. O nível de confiança é igual a 100*(1 - alfa)% ou, em outras palavras, um alfa de 0,05 indica um nível de confiança de 95%.' },
-            standardDev: { name: 'standard_dev', detail: 'Obrigatório. O desvio-padrão da população para o intervalo de dados e é assumido como conhecido.' },
-            size: { name: 'size', detail: 'Obrigatório. O tamanho da amostra.' },
+            alpha: { name: 'alfa', detail: 'Obrigatório. O nível de significância usado para calcular o nível de confiança. O nível de confiança é igual a 100*(1 - alfa)% ou, em outras palavras, um alfa de 0,05 indica um nível de confiança de 95%.' },
+            standardDev: { name: 'desv_padrão', detail: 'Obrigatório. O desvio-padrão da população para o intervalo de dados e é assumido como conhecido.' },
+            size: { name: 'tamanho', detail: 'Obrigatório. O tamanho da amostra.' },
         },
     },
     COVAR: {
-        description: 'Devolve covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
-        abstract: 'Devolve covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
+        description: 'Retorna covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
+        abstract: 'Retorna covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
         links: [
             {
                 title: 'Instruções',
@@ -134,8 +134,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obrigatório. O primeiro intervalo de células de inteiros.' },
-            array2: { name: 'array2', detail: 'Obrigatório. O segundo intervalo de células de inteiros.' },
+            array1: { name: 'matriz1', detail: 'Obrigatório. O primeiro intervalo de células de inteiros.' },
+            array2: { name: 'matriz2', detail: 'Obrigatório. O segundo intervalo de células de inteiros.' },
         },
     },
     CRITBINOM: {
@@ -148,9 +148,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Obrigatório. O número de tentativas de Bernoulli.' },
-            probabilityS: { name: 'probability_s', detail: 'Obrigatório. A probabilidade de sucesso em cada tentativa.' },
-            alpha: { name: 'alpha', detail: 'Obrigatório. O valor padrão.' },
+            trials: { name: 'tentativas', detail: 'Obrigatório. O número de tentativas de Bernoulli.' },
+            probabilityS: { name: 'probabilidade_s', detail: 'Obrigatório. A probabilidade de sucesso em cada tentativa.' },
+            alpha: { name: 'alfa', detail: 'Obrigatório. O valor padrão.' },
         },
     },
     EXPONDIST: {
@@ -165,7 +165,7 @@ const locale: typeof enUS = {
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor da função.' },
             lambda: { name: 'lambda', detail: 'Obrigatório. O valor do parâmetro.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. Um valor lógico que indica a forma da função exponencial a ser fornecida. Se cumulativo for VERDADEIRO, DISTEXPON retornará a função de distribuição cumulativa; se for FALSO, retornará a função de densidade de probabilidade.' },
+            cumulative: { name: 'cumulativo', detail: 'Obrigatório. Um valor lógico que indica a forma da função exponencial a ser fornecida. Se cumulativo for VERDADEIRO, DISTEXPON retornará a função de distribuição cumulativa; se for FALSO, retornará a função de densidade de probabilidade.' },
         },
     },
     FDIST: {
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor no qual se avalia a função.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obrigatório. O grau de liberdade do numerador.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obrigatório. O grau de liberdade do denominador.' },
+            degFreedom1: { name: 'graus_liberdade1', detail: 'Obrigatório. O grau de liberdade do numerador.' },
+            degFreedom2: { name: 'graus_liberdade2', detail: 'Obrigatório. O grau de liberdade do denominador.' },
         },
     },
     FINV: {
@@ -193,14 +193,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obrigatório. Uma probabilidade associada à distribuição cumulativa F.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Obrigatório. O grau de liberdade do numerador.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Obrigatório. O grau de liberdade do denominador.' },
+            probability: { name: 'probabilidade', detail: 'Obrigatório. Uma probabilidade associada à distribuição cumulativa F.' },
+            degFreedom1: { name: 'graus_liberdade1', detail: 'Obrigatório. O grau de liberdade do numerador.' },
+            degFreedom2: { name: 'graus_liberdade2', detail: 'Obrigatório. O grau de liberdade do denominador.' },
         },
     },
     FTEST: {
-        description: 'Devolve o resultado de um teste F. Um teste F devolve a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
-        abstract: 'Devolve o resultado de um teste F. Um teste F devolve a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
+        description: 'Retorna o resultado de um teste F. Um teste F retorna a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
+        abstract: 'Retorna o resultado de um teste F. Um teste F retorna a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
         links: [
             {
                 title: 'Instruções',
@@ -208,8 +208,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obrigatório. A primeira matriz ou intervalo de dados.' },
-            array2: { name: 'array2', detail: 'Obrigatório. A segunda matriz ou intervalo de dados.' },
+            array1: { name: 'matriz1', detail: 'Obrigatório. A primeira matriz ou intervalo de dados.' },
+            array2: { name: 'matriz2', detail: 'Obrigatório. A segunda matriz ou intervalo de dados.' },
         },
     },
     GAMMADIST: {
@@ -223,9 +223,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor no qual a distribuição será avaliada.' },
-            alpha: { name: 'alpha', detail: 'Obrigatório. Um parâmetro da distribuição.' },
+            alpha: { name: 'alfa', detail: 'Obrigatório. Um parâmetro da distribuição.' },
             beta: { name: 'beta', detail: '(em inglês) Obrigatório. Um parâmetro da distribuição. Se beta = 1, DISTGAMA retorna a distribuição gama padrão.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. Um valor lógico que determina a forma da função. Se cumulativo for VERDADEIRO, DISTGAMA retornará a função de distribuição cumulativa; se for FALSO, retornará a função de densidade de probabilidade.' },
+            cumulative: { name: 'cumulativo', detail: 'Obrigatório. Um valor lógico que determina a forma da função. Se cumulativo for VERDADEIRO, DISTGAMA retornará a função de distribuição cumulativa; se for FALSO, retornará a função de densidade de probabilidade.' },
         },
     },
     GAMMAINV: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obrigatório. A probabilidade associada à distribuição gama.' },
-            alpha: { name: 'alpha', detail: 'Obrigatório. Um parâmetro da distribuição.' },
+            probability: { name: 'probabilidade', detail: 'Obrigatório. A probabilidade associada à distribuição gama.' },
+            alpha: { name: 'alfa', detail: 'Obrigatório. Um parâmetro da distribuição.' },
             beta: { name: 'beta', detail: 'Obrigatório. Um parâmetro da distribuição. Se beta = 1, INVGAMA retornará a distribuição gama padrão.' },
         },
     },
@@ -253,10 +253,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            sampleS: { name: 'sample_s', detail: 'Necessário. O número de sucessos em uma amostra.' },
-            numberSample: { name: 'number_sample', detail: 'Necessário. O tamanho da amostra.' },
-            populationS: { name: 'population_s', detail: 'Necessário. O número de sucessos na população.' },
-            numberPop: { name: 'number_pop', detail: 'Necessário. O tamanho da população.' },
+            sampleS: { name: 'exemplo_s', detail: 'Necessário. O número de sucessos em uma amostra.' },
+            numberSample: { name: 'exemplo_núm', detail: 'Necessário. O tamanho da amostra.' },
+            populationS: { name: 'população_s', detail: 'Necessário. O número de sucessos na população.' },
+            numberPop: { name: 'núm_população', detail: 'Necessário. O tamanho da população.' },
         },
     },
     LOGINV: {
@@ -269,9 +269,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Necessário. Uma probabilidade associada à distribuição lognormal.' },
-            mean: { name: 'mean', detail: 'Necessário. A média do ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Necessário. O desvio padrão do ln(x).' },
+            probability: { name: 'probabilidade', detail: 'Necessário. Uma probabilidade associada à distribuição lognormal.' },
+            mean: { name: 'média', detail: 'Necessário. A média do ln(x).' },
+            standardDev: { name: 'desv_padrão', detail: 'Necessário. O desvio padrão do ln(x).' },
         },
     },
     LOGNORMDIST: {
@@ -285,8 +285,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor no qual se avalia a função.' },
-            mean: { name: 'mean', detail: 'Necessário. A média do ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Necessário. O desvio padrão do ln(x).' },
+            mean: { name: 'média', detail: 'Necessário. A média do ln(x).' },
+            standardDev: { name: 'desv_padrão', detail: 'Necessário. O desvio padrão do ln(x).' },
         },
     },
     MODE: {
@@ -299,8 +299,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obrigatório. O primeiro argumento de número cujo modo você deseja calcular.' },
-            number2: { name: 'number2', detail: 'Opcional. Argumentos de número de 2 a 255 para os quais você deseja calcular o modo. Você também pode usar uma única matriz ou referência a uma matriz em vez de argumentos separados por ponto-e-vírgulas.' },
+            number1: { name: 'núm1', detail: 'Obrigatório. O primeiro argumento de número cujo modo você deseja calcular.' },
+            number2: { name: 'núm2', detail: 'Opcional. Argumentos de número de 2 a 255 para os quais você deseja calcular o modo. Você também pode usar uma única matriz ou referência a uma matriz em vez de argumentos separados por ponto-e-vírgulas.' },
         },
     },
     NEGBINOMDIST: {
@@ -313,9 +313,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberF: { name: 'number_f', detail: 'Necessário. O número de insucessos.' },
-            numberS: { name: 'number_s', detail: 'Necessário. O número a partir do qual se considera haver sucesso.' },
-            probabilityS: { name: 'probability_s', detail: 'Necessário. A probabilidade de sucesso.' },
+            numberF: { name: 'núm_f', detail: 'Necessário. O número de insucessos.' },
+            numberS: { name: 'núm_s', detail: 'Necessário. O número a partir do qual se considera haver sucesso.' },
+            probabilityS: { name: 'probabilidade_s', detail: 'Necessário. A probabilidade de sucesso.' },
         },
     },
     NORMDIST: {
@@ -329,9 +329,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor para o qual você deseja a distribuição' },
-            mean: { name: 'mean', detail: 'Necessário. A média aritmética da distribuição' },
-            standardDev: { name: 'standard_dev', detail: 'Necessário. O desvio padrão da distribuição' },
-            cumulative: { name: 'cumulative', detail: 'Necessário. Um valor lógico que determina a forma da função. Se cumulativo for TRUE, NORMDIST retornará a função de distribuição cumulativa; se cumulativo for FALSE, ele retornará a função de massa de probabilidade.' },
+            mean: { name: 'média', detail: 'Necessário. A média aritmética da distribuição' },
+            standardDev: { name: 'desv_padrão', detail: 'Necessário. O desvio padrão da distribuição' },
+            cumulative: { name: 'cumulativo', detail: 'Necessário. Um valor lógico que determina a forma da função. Se cumulativo for TRUE, NORMDIST retornará a função de distribuição cumulativa; se cumulativo for FALSE, ele retornará a função de massa de probabilidade.' },
         },
     },
     NORMINV: {
@@ -344,9 +344,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obrigatório. Uma probabilidade correspondente à distribuição normal.' },
-            mean: { name: 'mean', detail: 'Obrigatório. A média aritmética da distribuição.' },
-            standardDev: { name: 'standard_dev', detail: 'Obrigatório. O desvio padrão da distribuição.' },
+            probability: { name: 'probabilidade', detail: 'Obrigatório. Uma probabilidade correspondente à distribuição normal.' },
+            mean: { name: 'média', detail: 'Obrigatório. A média aritmética da distribuição.' },
+            standardDev: { name: 'desv_padrão', detail: 'Obrigatório. O desvio padrão da distribuição.' },
         },
     },
     NORMSDIST: {
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: 'Retorna a função da distribuição cumulativa normal padrão. A distribuição possui uma média igual a zero e um desvio padrão igual a um. Use esta função no lugar de uma tabela de áreas de curva normal padrão.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/normsdist-function',
             },
         ],
@@ -372,7 +372,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obrigatório. Uma probabilidade correspondente à distribuição normal.' },
+            probability: { name: 'probabilidade', detail: 'Obrigatório. Uma probabilidade correspondente à distribuição normal.' },
         },
     },
     PERCENTILE: {
@@ -385,7 +385,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Necessário. A matriz ou intervalo de dados que define a posição relativa.' },
+            array: { name: 'matriz', detail: 'Necessário. A matriz ou intervalo de dados que define a posição relativa.' },
             k: { name: 'k', detail: 'Obrigatório. O valor do percentil no intervalo 0..1, inclusivo.' },
         },
     },
@@ -399,9 +399,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Necessário. O intervalo de dados (ou matriz pré-definida) de valores numéricos dentro dos quais a classificação percentual é determinada.' },
+            array: { name: 'matriz', detail: 'Necessário. O intervalo de dados (ou matriz pré-definida) de valores numéricos dentro dos quais a classificação percentual é determinada.' },
             x: { name: 'x', detail: 'Obrigatório. O valor para o qual você deseja saber a classificação dentro da matriz.' },
-            significance: { name: 'significance', detail: 'Opcional. Um valor opcional que identifica o número de dígitos significativos para o valor de porcentagem retornado. Se omitido, ORDEM.PORCENTUAL usará três dígitos (0,xxx).' },
+            significance: { name: 'significância', detail: 'Opcional. Um valor opcional que identifica o número de dígitos significativos para o valor de porcentagem retornado. Se omitido, ORDEM.PORCENTUAL usará três dígitos (0,xxx).' },
         },
     },
     POISSON: {
@@ -415,8 +415,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O número de eventos.' },
-            mean: { name: 'mean', detail: 'Obrigatório. O valor numérico esperado.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. Um valor lógico que determina a forma da distribuição de probabilidade fornecida. Se cumulativo for VERDADEIRO, POISSON retornará a probabilidade Poisson de que o número de eventos aleatórios estará entre zero e x inclusive; se FALSO, retornará a função massa da probabilidade Poisson de que o número de eventos será equivalente a x.' },
+            mean: { name: 'média', detail: 'Obrigatório. O valor numérico esperado.' },
+            cumulative: { name: 'cumulativo', detail: 'Obrigatório. Um valor lógico que determina a forma da distribuição de probabilidade fornecida. Se cumulativo for VERDADEIRO, POISSON retornará a probabilidade Poisson de que o número de eventos aleatórios estará entre zero e x inclusive; se FALSO, retornará a função massa da probabilidade Poisson de que o número de eventos será equivalente a x.' },
         },
     },
     QUARTILE: {
@@ -429,8 +429,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obrigatório. A matriz ou intervalo de célula de valores numéricos cujo valor quartil você deseja obter.' },
-            quart: { name: 'quart', detail: 'Obrigatório. Indica o valor a ser retornado.' },
+            array: { name: 'matriz', detail: 'Obrigatório. A matriz ou intervalo de célula de valores numéricos cujo valor quartil você deseja obter.' },
+            quart: { name: 'quarto', detail: 'Obrigatório. Indica o valor a ser retornado.' },
         },
     },
     RANK: {
@@ -443,9 +443,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório. O número cuja posição se deseja encontrar.' },
+            number: { name: 'núm', detail: 'Obrigatório. O número cuja posição se deseja encontrar.' },
             ref: { name: 'ref', detail: 'Obrigatório. Uma referência a uma lista de números. Valores não numéricos em ref são ignorados.' },
-            order: { name: 'order', detail: 'Opcional. Um número que especifica como posicionar um número em uma ordem. Se ordem for 0 ou omitido, o Microsoft Excel ordenará o número como se ref fosse uma lista classificada na ordem descendente. Se ordem for qualquer valor diferente de zero, o Microsoft Excel ordenará o número como se ref fosse uma lista classificada na ordem ascendente.' },
+            order: { name: 'ordem', detail: 'Opcional. Um número que especifica como posicionar um número em uma ordem. Se ordem for 0 ou omitido, o Microsoft Excel ordenará o número como se ref fosse uma lista classificada na ordem descendente. Se ordem for qualquer valor diferente de zero, o Microsoft Excel ordenará o número como se ref fosse uma lista classificada na ordem ascendente.' },
         },
     },
     STDEV: {
@@ -458,8 +458,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obrigatório. O primeiro argumento numérico correspondente a uma amostra de população.' },
-            number2: { name: 'number2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma amostra de população. Você também pode usar uma única matriz ou uma referência a uma matriz em vez de argumentos separados por ponto-e-vírgula.' },
+            number1: { name: 'núm1', detail: 'Obrigatório. O primeiro argumento numérico correspondente a uma amostra de população.' },
+            number2: { name: 'núm2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma amostra de população. Você também pode usar uma única matriz ou uma referência a uma matriz em vez de argumentos separados por ponto-e-vírgula.' },
         },
     },
     STDEVP: {
@@ -472,8 +472,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Necessário. O primeiro argumento numérico correspondente a uma população.' },
-            number2: { name: 'number2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma população. Você também pode usar uma única matriz ou uma referência a uma matriz em vez de argumentos separados por ponto-e-vírgula.' },
+            number1: { name: 'núm1', detail: 'Necessário. O primeiro argumento numérico correspondente a uma população.' },
+            number2: { name: 'núm2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma população. Você também pode usar uma única matriz ou uma referência a uma matriz em vez de argumentos separados por ponto-e-vírgula.' },
         },
     },
     TDIST: {
@@ -487,8 +487,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor numérico em que se avalia a distribuição.' },
-            degFreedom: { name: 'degFreedom', detail: 'Necessário. Um número inteiro indicando o número de graus de liberdade.' },
-            tails: { name: 'tails', detail: 'Necessário. Especifica o número de caudas da distribuição a ser retornado. Se Caudas = 1, DISTT retornará a distribuição unicaudal. Se Caudas = 2, DISTT retornará a distribuição bicaudal.' },
+            degFreedom: { name: 'graus_liberdade', detail: 'Necessário. Um número inteiro indicando o número de graus de liberdade.' },
+            tails: { name: 'caudas', detail: 'Necessário. Especifica o número de caudas da distribuição a ser retornado. Se Caudas = 1, DISTT retornará a distribuição unicaudal. Se Caudas = 2, DISTT retornará a distribuição bicaudal.' },
         },
     },
     TINV: {
@@ -501,8 +501,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Obrigatório. A probabilidade associada à distribuição t de Student bicaudal.' },
-            degFreedom: { name: 'degFreedom', detail: 'Obrigatório. O número de graus de liberdade que caracteriza a distribuição.' },
+            probability: { name: 'probabilidade', detail: 'Obrigatório. A probabilidade associada à distribuição t de Student bicaudal.' },
+            degFreedom: { name: 'graus_liberdade', detail: 'Obrigatório. O número de graus de liberdade que caracteriza a distribuição.' },
         },
     },
     TTEST: {
@@ -515,10 +515,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Obrigatório. O primeiro conjunto de dados.' },
-            array2: { name: 'array2', detail: 'Obrigatório. O segundo conjunto de dados.' },
-            tails: { name: 'tails', detail: 'Obrigatório. Especifica o número de caudas da distribuição. Se caudas = 1, TESTET usará a distribuição unicaudal. Se caudas = 2, TESTET usará a distribuição bicaudal.' },
-            type: { name: 'type', detail: 'Obrigatório. O tipo de Teste t a ser executado.' },
+            array1: { name: 'matriz1', detail: 'Obrigatório. O primeiro conjunto de dados.' },
+            array2: { name: 'matriz2', detail: 'Obrigatório. O segundo conjunto de dados.' },
+            tails: { name: 'caudas', detail: 'Obrigatório. Especifica o número de caudas da distribuição. Se caudas = 1, TESTET usará a distribuição unicaudal. Se caudas = 2, TESTET usará a distribuição bicaudal.' },
+            type: { name: 'tipo', detail: 'Obrigatório. O tipo de Teste t a ser executado.' },
         },
     },
     VAR: {
@@ -526,13 +526,13 @@ const locale: typeof enUS = {
         abstract: 'Estima a variação com base em uma amostra.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/var-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obrigatório. O primeiro argumento numérico correspondente a uma amostra de população.' },
-            number2: { name: 'number2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma amostra de população.' },
+            number1: { name: 'núm1', detail: 'Obrigatório. O primeiro argumento numérico correspondente a uma amostra de população.' },
+            number2: { name: 'núm2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma amostra de população.' },
         },
     },
     VARP: {
@@ -540,13 +540,13 @@ const locale: typeof enUS = {
         abstract: 'Calcula a variação com base na população inteira.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/varp-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obrigatório. O primeiro argumento numérico correspondente a uma população.' },
-            number2: { name: 'number2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma população.' },
+            number1: { name: 'núm1', detail: 'Obrigatório. O primeiro argumento numérico correspondente a uma população.' },
+            number2: { name: 'núm2', detail: 'Opcional. Argumentos numéricos de 2 a 255 correspondentes a uma população.' },
         },
     },
     WEIBULL: {
@@ -554,15 +554,15 @@ const locale: typeof enUS = {
         abstract: 'Retorna a distribuição Weibull. Use esta distribuição na análise de confiabilidade, como no cálculo do tempo médio de falha para determinado dispositivo.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instruções',
                 url: 'https://support.microsoft.com/pt-br/excel/functions/weibull-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Obrigatório. O valor no qual se avalia a função.' },
-            alpha: { name: 'alpha', detail: 'Obrigatório. Um parâmetro da distribuição.' },
+            alpha: { name: 'alfa', detail: 'Obrigatório. Um parâmetro da distribuição.' },
             beta: { name: 'beta', detail: '(em inglês) Obrigatório. Um parâmetro da distribuição.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. Determina a forma da função.' },
+            cumulative: { name: 'cumulativo', detail: 'Obrigatório. Determina a forma da função.' },
         },
     },
     ZTEST: {
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obrigatório. A matriz ou o intervalo de dados em que x será testado.' },
+            array: { name: 'matriz', detail: 'Obrigatório. A matriz ou o intervalo de dados em que x será testado.' },
             x: { name: 'x', detail: 'Obrigatório. O valor a ser testado.' },
             sigma: { name: 'sigma', detail: 'Opcional. O desvio padrão da população (conhecido). Quando não especificado, o desvio padrão de amostra será usado.' },
         },

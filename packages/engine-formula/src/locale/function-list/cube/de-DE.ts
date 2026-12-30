@@ -28,8 +28,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Verbindung', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen der Verbindung zum Cube.' },
-            kpiName: { name: 'Kpi_name', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen des KPI im Cube.' },
-            kpiProperty: { name: 'Kpi_property', detail: 'Erforderlich. Es beinhaltet die zurückgegebene KPI-Komponente und kann folgende Werte annehmen:' },
+            kpiName: { name: 'KPI_Name', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen des KPI im Cube.' },
+            kpiProperty: { name: 'KPI_Eigenschaft', detail: 'Erforderlich. Es beinhaltet die zurückgegebene KPI-Komponente und kann folgende Werte annehmen:' },
             caption: { name: 'Beschriftung', detail: 'Optional. Eine alternative Textzeichenfolge, die in der Zelle anstelle von kpi_name und kpi_property angezeigt wird.' },
         },
     },
@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Verbindung', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen der Verbindung zum Cube.' },
-            memberExpression: { name: 'Member_expression', detail: 'Erforderlich. Eine Textzeichenfolge eines multidimensionalen Ausdrucks (MDX), der ein eindeutiges Element im Cube ergibt. Alternativ kann "Element_Ausdruck" auch ein Tupel sein, das als ein Zellbereich oder eine Matrixkonstante angegeben wird.' },
+            memberExpression: { name: 'Element_Ausdruck', detail: 'Erforderlich. Eine Textzeichenfolge eines multidimensionalen Ausdrucks (MDX), der ein eindeutiges Element im Cube ergibt. Alternativ kann "Element_Ausdruck" auch ein Tupel sein, das als ein Zellbereich oder eine Matrixkonstante angegeben wird.' },
             caption: { name: 'Beschriftung', detail: 'Optional. Es enthält eine Textzeichenfolge, die statt der Beschriftung aus dem Cube (sofern definiert) in der Zelle angezeigt wird. Wenn ein Tupel zurückgegeben wird, entspricht die verwendete Beschriftung der Beschriftung für das letzte Element im Tupel.' },
         },
     },
@@ -59,7 +59,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Verbindung', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen der Verbindung zum Cube.' },
-            memberExpression: { name: 'Member_expression', detail: 'Erforderlich. Eine Textzeichenfolge eines multidimensionalen Ausdrucks (MDX) für ein Element im Cube.' },
+            memberExpression: { name: 'Element_Ausdruck', detail: 'Erforderlich. Eine Textzeichenfolge eines multidimensionalen Ausdrucks (MDX) für ein Element im Cube.' },
             property: { name: 'Eigenschaft', detail: 'Erforderlich. Eine Textzeichenfolge des Namens der zurückgegebenen Eigenschaft oder ein Bezug auf eine Zelle, die den Namen der Eigenschaft enthält.' },
         },
     },
@@ -74,7 +74,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Verbindung', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen der Verbindung zum Cube.' },
-            setExpression: { name: 'Set_expression', detail: 'Erforderlich. Eine Textzeichenfolge eines Mengenausdrucks, z. B. "{[Element1].Kinder}". "Menge_Ausdruck" kann auch die CUBEMENGE-Funktion oder ein Bezug auf eine Zelle mit der CUBEMENGE-Funktion sein.' },
+            setExpression: { name: 'set_ausdruck', detail: 'Erforderlich. Eine Textzeichenfolge eines Mengenausdrucks, z. B. "{[Element1].Kinder}". "Menge_Ausdruck" kann auch die CUBEMENGE-Funktion oder ein Bezug auf eine Zelle mit der CUBEMENGE-Funktion sein.' },
             rank: { name: 'Rang', detail: 'Erforderlich. Ein ganzzahliger Wert zur Angabe des obersten Werts, der zurückgegeben werden soll. Wenn "Rang" der Wert "1" ist, wird der oberste Wert zurückgegeben; ist "Rang" der Wert "2", wird der zweitoberste Wert zurückgegeben usw. Wenn die 5 obersten Werte zurückgegeben werden sollen, verwenden Sie CUBERANGELEMENT fünfmal, und geben Sie jedes Mal einen anderen Rang ("1" bis "5") an.' },
             caption: { name: 'Beschriftung', detail: 'Optional. Es ist eine Textzeichenfolge aus dem Cube, die in der Zelle statt der Beschriftung angezeigt wird, sofern dies entsprechend definiert wurde.' },
         },
@@ -90,10 +90,10 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Verbindung', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen der Verbindung zum Cube.' },
-            setExpression: { name: 'Set_expression', detail: 'Erforderlich. Eine Textzeichenfolge eines Set-Ausdrucks, der zu einer Reihe von Membern oder Tupeln führt. Set_expression kann auch ein Zellbezug auf einen Excel-Bereich sein, der ein oder mehrere Elemente, Tupel oder Sätze enthält, die im Satz enthalten sind.' },
+            setExpression: { name: 'set_ausdruck', detail: 'Erforderlich. Eine Textzeichenfolge eines Set-Ausdrucks, der zu einer Reihe von Membern oder Tupeln führt. Set_expression kann auch ein Zellbezug auf einen Excel-Bereich sein, der ein oder mehrere Elemente, Tupel oder Sätze enthält, die im Satz enthalten sind.' },
             caption: { name: 'Beschriftung', detail: 'Optional. Eine Textzeichenfolge, die in der Zelle anstelle des Untertitel angezeigt wird, sofern definiert, aus dem Cube.' },
-            sortOrder: { name: 'Sort_order', detail: 'Optional. Es kann folgende Werte annehmen:' },
-            sortBy: { name: 'Sort_by', detail: 'Optional. Eine Textzeichenfolge des Werts, nach dem sortiert werden soll. Um beispielsweise die Stadt mit dem höchsten Umsatz zu erhalten, wäre set_expression eine Reihe von Städten, und sort_by wäre das Sales-Measure. Um die Stadt mit der höchsten Einwohnerzahl zu erhalten, wäre set_expression eine Reihe von Städten, und sort_by wäre das Bevölkerungsmaß. Wenn sort_order sort_by erfordert und sort_by weggelassen wird, gibt CUBESET den #VALUE! zurück.' },
+            sortOrder: { name: 'sortier_reihenfolge', detail: 'Optional. Es kann folgende Werte annehmen:' },
+            sortBy: { name: 'sortieren_nach', detail: 'Optional. Eine Textzeichenfolge des Werts, nach dem sortiert werden soll. Um beispielsweise die Stadt mit dem höchsten Umsatz zu erhalten, wäre set_expression eine Reihe von Städten, und sort_by wäre das Sales-Measure. Um die Stadt mit der höchsten Einwohnerzahl zu erhalten, wäre set_expression eine Reihe von Städten, und sort_by wäre das Bevölkerungsmaß. Wenn sort_order sort_by erfordert und sort_by weggelassen wird, gibt CUBESET den #VALUE! zurück.' },
         },
     },
     CUBESETCOUNT: {
@@ -120,7 +120,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Verbindung', detail: 'Erforderlich. Eine Textzeichenfolge mit dem Namen der Verbindung zum Cube.' },
-            memberExpression: { name: 'Member_expression', detail: 'Optional. Eine Textzeichenfolge eines mehrdimensionalen Ausdrucks (MDX), der zu einem Member oder Tupel innerhalb des Cubes ausgewertet wird. Alternativ kann member_expression ein mit der CUBESET-Funktion definierter Satz sein. Verwenden Sie member_expression als Slicer, um den Teil des Cubes zu definieren, für den der aggregierte Wert zurückgegeben wird. Wenn in member_expression kein Measure angegeben ist, wird das Standardmeasure für diesen Cube verwendet.' },
+            memberExpression: { name: 'Element_Ausdruck', detail: 'Optional. Eine Textzeichenfolge eines mehrdimensionalen Ausdrucks (MDX), der zu einem Member oder Tupel innerhalb des Cubes ausgewertet wird. Alternativ kann member_expression ein mit der CUBESET-Funktion definierter Satz sein. Verwenden Sie member_expression als Slicer, um den Teil des Cubes zu definieren, für den der aggregierte Wert zurückgegeben wird. Wenn in member_expression kein Measure angegeben ist, wird das Standardmeasure für diesen Cube verwendet.' },
         },
     },
 };

@@ -224,6 +224,21 @@ describe('Test FWorksheet', () => {
         expect(activeSheet?.getSheetName()).toBe('sheet1');
     });
 
+    it('allows a case-only rename and rejects names taken by another sheet', () => {
+        const workbook = univerAPI.getActiveWorkbook()!;
+        const sheet = workbook.getActiveSheet();
+        const model = get(IUniverInstanceService).getUnit<Workbook>(workbook.getId(), UniverInstanceType.UNIVER_SHEET)!;
+        model.addWorksheet('report', 1, { name: 'Report', hidden: WorksheetHiddenState.HIDDEN });
+        const changedNames: string[] = [];
+        univerAPI.addEvent(univerAPI.Event.SheetNameChanged, ({ newName }) => changedNames.push(newName));
+
+        expect(sheet.setName('SHEET1').getSheetName()).toBe('SHEET1');
+        expect(() => sheet.setName('Report')).toThrow();
+        expect(() => sheet.setName('REPORT')).toThrow();
+        expect(workbook.getSheets().map((s) => s.getSheetName())).toEqual(['SHEET1', 'Report']);
+        expect(changedNames).toEqual(['SHEET1']);
+    });
+
     it('Worksheet getSelection', () => {
         setSelection(0, 0, 0, 0);
         const activeSheet = univerAPI.getActiveWorkbook()?.getSheetByName('sheet1');

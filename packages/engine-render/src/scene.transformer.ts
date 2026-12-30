@@ -269,8 +269,10 @@ export class Transformer extends Disposable implements ITransformerConfig {
 
     private _startOffsetX: number = -1;
     private _startOffsetY: number = -1;
+    private _anchorOriginOffsetX: number = -1;
+    private _anchorOriginOffsetY: number = -1;
 
-    private _startStateMap = new Map<string, IAbsoluteTransform>();
+    private _startStateMap = new Map<string, IAbsoluteTransform & { lastKeepRatio?: boolean }>();
 
     private _viewportScrollX: number = -1;
     private _viewportScrollY: number = -1;
@@ -747,6 +749,14 @@ export class Transformer extends Disposable implements ITransformerConfig {
         return false;
     }
 
+    private _isCornerResize(type: TransformerManagerType, isGroup: boolean): boolean {
+        return type !== TransformerManagerType.RESIZE_CT
+            && type !== TransformerManagerType.RESIZE_CB
+            && type !== TransformerManagerType.RESIZE_LM
+            && type !== TransformerManagerType.RESIZE_RM
+            && !isGroup;
+    }
+
     private _anchorMoving(
         type: TransformerManagerType,
         moveOffsetX: number,
@@ -765,11 +775,10 @@ export class Transformer extends Disposable implements ITransformerConfig {
             return;
         }
 
-        const isGroup = applyObject instanceof Group;
-
         if (!isCropper) {
             transformObjects.forEach((moveObject) => {
-                this._moveFunc(moveObject, type, x, y, keepRatio, isCropper, isGroup);
+                const objectKeepRatio = moveObject.transformerConfig?.keepRatio ?? this.keepRatio;
+                this._moveFunc(moveObject, type, x, y, objectKeepRatio, false, moveObject instanceof Group);
             });
             this._changing$.next({
                 objects: this._selectedObjectMap,
@@ -779,7 +788,7 @@ export class Transformer extends Disposable implements ITransformerConfig {
             });
         } else {
             // for cropper
-            this._moveFunc(applyObject, type, x, y, keepRatio, isCropper, isGroup);
+            this._moveFunc(applyObject, type, x, y, keepRatio, true, applyObject instanceof Group);
             this._changing$.next({
                 objects: new Map([[applyObject.oKey, applyObject]]) as Map<string, BaseObject>,
                 type: MoveObserverType.MOVING,
@@ -788,20 +797,27 @@ export class Transformer extends Disposable implements ITransformerConfig {
             });
         }
 
-        if (!(keepRatio && type !== TransformerManagerType.RESIZE_CT && type !== TransformerManagerType.RESIZE_CB && type !== TransformerManagerType.RESIZE_LM && type !== TransformerManagerType.RESIZE_RM && !isGroup)) {
-            this._startOffsetX = x;
-            this._startOffsetY = y;
-        }
+        this._startOffsetX = x;
+        this._startOffsetY = y;
     }
 
     private _moveFunc(moveObject: BaseObject, type: TransformerManagerType, x: number, y: number, keepRatio: boolean, isCropper: boolean = false, isGroup: boolean = false) {
+        const originState = this._startStateMap.get(moveObject.oKey);
+        if (!originState) {
+            return;
+        }
         const { left, top, width, height, angle } = moveObject;
-        const originState = this._startStateMap.get(moveObject.oKey) || {};
+        const proportional = keepRatio && this._isCornerResize(type, isGroup);
+        // A remote update can reset the preview between moves. Measure the resize from
+        // pointer-down while anchoring it at the object's current position.
+        const fromOrigin = proportional || (!isCropper && !isGroup);
+        const { moveLeft, moveTop } = fromOrigin
+            ? this._getMovePoint(x, y, moveObject, this._anchorOriginOffsetX, this._anchorOriginOffsetY)
+            : this._getMovePoint(x, y, moveObject);
+        originState.lastKeepRatio = keepRatio;
         let state: ITransformState = {};
 
-        const { moveLeft, moveTop } = this._getMovePoint(x, y, moveObject);
-
-        if (keepRatio && type !== TransformerManagerType.RESIZE_CT && type !== TransformerManagerType.RESIZE_CB && type !== TransformerManagerType.RESIZE_LM && type !== TransformerManagerType.RESIZE_RM && !isGroup) {
+        if (proportional) {
             switch (type) {
                 case TransformerManagerType.RESIZE_LT:
                     state = this._resizeLeftTop(moveObject, moveLeft, moveTop, originState);
@@ -817,13 +833,19 @@ export class Transformer extends Disposable implements ITransformerConfig {
                     break;
             }
         } else {
-            state = this._updateCloseKeepRatioState(type, left, top, width, height, moveLeft, moveTop);
+            state = this._updateCloseKeepRatioState(type, moveObject, moveLeft, moveTop, fromOrigin ? originState : moveObject);
         }
 
         moveObject.transformByState(this._applyRotationForResult(state, { left, top, width, height }, angle, isCropper));
     };
 
-    private _getMovePoint(x: number, y: number, moveObject: BaseObject) {
+    private _getMovePoint(
+        x: number,
+        y: number,
+        moveObject: BaseObject,
+        startOffsetX = this._startOffsetX,
+        startOffsetY = this._startOffsetY
+    ) {
         const { ancestorScaleX, ancestorScaleY } = this._scene;
         const { left, top, width, height, angle } = moveObject;
 
@@ -834,7 +856,7 @@ export class Transformer extends Disposable implements ITransformerConfig {
         const xyPoint = new Vector2(x, y);
         xyPoint.rotateByPoint(degToRad(-angle), centerPoint);
 
-        const startPoint = new Vector2(this._startOffsetX, this._startOffsetY);
+        const startPoint = new Vector2(startOffsetX, startOffsetY);
         startPoint.rotateByPoint(degToRad(-angle), centerPoint);
 
         const moveLeft = (xyPoint.x - startPoint.x) / ancestorScaleX;
@@ -873,43 +895,51 @@ export class Transformer extends Disposable implements ITransformerConfig {
         };
     }
 
-    private _updateCloseKeepRatioState(type: TransformerManagerType, left: number, top: number, width: number, height: number, moveLeft: number, moveTop: number) {
+    private _updateCloseKeepRatioState(
+        type: TransformerManagerType,
+        moveObject: BaseObject,
+        moveLeft: number,
+        moveTop: number,
+        startSize: IAbsoluteTransform
+    ) {
+        const { left, top, width, height } = moveObject;
+        const { width: startWidth = width, height: startHeight = height } = startSize;
         const state: ITransformState = { left, top, width, height };
 
         switch (type) {
             case TransformerManagerType.RESIZE_LT:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width - moveLeft);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height - moveTop);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth - moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight - moveTop);
                 state.left = left + width - state.width;
                 state.top = top + height - state.height;
                 break;
             case TransformerManagerType.RESIZE_CT:
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height - moveTop);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight - moveTop);
                 state.top = top + height - state.height;
                 break;
             case TransformerManagerType.RESIZE_RT:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width + moveLeft);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height - moveTop);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth + moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight - moveTop);
                 state.top = top + height - state.height;
                 break;
             case TransformerManagerType.RESIZE_LM:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width - moveLeft);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth - moveLeft);
                 state.left = left + width - state.width;
                 break;
             case TransformerManagerType.RESIZE_RM:
-                state.width = Math.max(MINI_WIDTH_LIMIT, moveLeft + width);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth + moveLeft);
                 break;
             case TransformerManagerType.RESIZE_LB:
-                state.width = Math.max(MINI_WIDTH_LIMIT, width - moveLeft);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, height + moveTop);
-                state.left = state.width <= MINI_WIDTH_LIMIT ? left : left + moveLeft;
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth - moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight + moveTop);
+                state.left = left + width - state.width;
                 break;
             case TransformerManagerType.RESIZE_CB:
-                state.height = Math.max(MINI_HEIGHT_LIMIT, moveTop + height);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight + moveTop);
                 break;
             case TransformerManagerType.RESIZE_RB:
-                state.width = Math.max(MINI_WIDTH_LIMIT, moveLeft + width);
-                state.height = Math.max(MINI_HEIGHT_LIMIT, moveTop + height);
+                state.width = Math.max(MINI_WIDTH_LIMIT, startWidth + moveLeft);
+                state.height = Math.max(MINI_HEIGHT_LIMIT, startHeight + moveTop);
                 break;
         }
 
@@ -1075,6 +1105,8 @@ export class Transformer extends Disposable implements ITransformerConfig {
                     const { offsetX: evtOffsetX, offsetY: evtOffsetY } = evt;
                     this._startOffsetX = evtOffsetX;
                     this._startOffsetY = evtOffsetY;
+                    this._anchorOriginOffsetX = evtOffsetX;
+                    this._anchorOriginOffsetY = evtOffsetY;
                     const topScene = this._getTopScene();
                     const { keepRatio, isCropper } = this._getConfig(applyObject);
                     const transformObjects = this._getTransformObjects('resizeEnabled');
@@ -1128,7 +1160,22 @@ export class Transformer extends Disposable implements ITransformerConfig {
                         topScene.enableObjectsEvent();
                         topScene.resetCursor();
                         scrollTimer.dispose();
+                        // A remote edit (including undo) can restore the saved size just before release.
+                        if (!isCropper && this._moveBufferSkip) {
+                            transformObjects.forEach((object) => {
+                                const start = this._startStateMap.get(object.oKey);
+                                if (!start || object instanceof Group) {
+                                    return;
+                                }
+                                const ratio = object.transformerConfig?.keepRatio ?? this.keepRatio;
+                                if (start.lastKeepRatio !== ratio || (start.width === object.width && start.height === object.height)) {
+                                    this._moveFunc(object, type, this._startOffsetX, this._startOffsetY, ratio);
+                                }
+                            });
+                        }
                         this._startStateMap.clear();
+                        this._anchorOriginOffsetX = -1;
+                        this._anchorOriginOffsetY = -1;
                         const { offsetX, offsetY } = event;
 
                         const objects = isCropper ? new Map([[applyObject.oKey, applyObject]]) : this._selectedObjectMap;

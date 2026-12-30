@@ -25,7 +25,9 @@ import type {
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type {
+    BaseObject,
     DocumentSkeleton,
+    IChangeObserverConfig,
     IDocsCustomBlockRenderViewport,
     IDocsTableRenderViewport,
     IDocumentLayoutProgress,
@@ -38,6 +40,7 @@ import type {
     IDocumentSkeletonTable,
     IRenderContext,
     IRenderModule,
+    Scene,
 } from '@univerjs/engine-render';
 import {
     AlignTypeH,
@@ -48,7 +51,6 @@ import {
     fromEventSubject,
     ICommandService,
     Inject,
-    IUniverInstanceService,
     LifecycleService,
     LifecycleStages,
     ObjectRelativeFromH,
@@ -71,6 +73,7 @@ import {
     TRANSFORM_CHANGE_OBSERVABLE_TYPE,
 } from '@univerjs/engine-render';
 import { animationFrames, debounceTime, EMPTY, filter, map, merge, startWith, Subscription, switchMap, take } from 'rxjs';
+import { DocDrawingGestureService } from '../../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
 import { getDocMutationAffectedDrawingIds } from './doc-drawing-mutation';
 
@@ -354,10 +357,10 @@ export function getDocsPageRelativeDrawingLeft(config: {
         : hostPage.pageWidth;
 
     if (positionH.align === AlignTypeH.RIGHT) {
-        return left + availableWidth - width;
+        return Number.isFinite(availableWidth) ? left + availableWidth - width : left;
     }
     if (positionH.align === AlignTypeH.CENTER) {
-        return left + availableWidth / 2 - width / 2;
+        return Number.isFinite(availableWidth) ? left + availableWidth / 2 - width / 2 : left;
     }
     if (positionH.align != null) {
         return left;
@@ -366,7 +369,7 @@ export function getDocsPageRelativeDrawingLeft(config: {
         return left + positionH.posOffset;
     }
 
-    return left + (positionH.percent ? positionH.percent * availableWidth : 0);
+    return left + (positionH.percent != null && Number.isFinite(availableWidth) ? positionH.percent * availableWidth : 0);
 }
 
 export function getDocsPageRelativeDrawingTop(config: {
@@ -398,7 +401,7 @@ export function getDocsPageRelativeDrawingTop(config: {
         return positionV.posOffset;
     }
 
-    return positionV.percent ? positionV.percent * hostPage.pageHeight : 0;
+    return positionV.percent != null ? positionV.percent * hostPage.pageHeight : 0;
 }
 
 export function getDocsPageRelativeDrawingAnchorPage(config: {
@@ -419,6 +422,23 @@ export function getDocsPageRelativeDrawingAnchorPage(config: {
     if (hostPage == null && page === clipPage && page.type !== DocumentSkeletonPageType.CELL) {
         return page;
     }
+}
+
+export function getDocsPageRelativeProjectionAnchorPage<
+    T extends Pick<IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter, 'pageWidth' | 'pageHeight'>
+>(config: {
+    anchorPage?: T;
+    hostPage?: Pick<IDocumentSkeletonPage, 'pageWidth' | 'pageHeight'>;
+    drawingLayoutType?: PositionedObjectLayoutType;
+    isLiveOverlay: boolean;
+}): T | undefined {
+    if (config.drawingLayoutType === PositionedObjectLayoutType.INLINE) {
+        return undefined;
+    }
+
+    return config.anchorPage != null && (config.hostPage != null || config.isLiveOverlay)
+        ? config.anchorPage
+        : undefined;
 }
 
 export function getDocsDrawingBehindText(config: {
@@ -559,6 +579,44 @@ function hasNewPublishedPageDrawings(
     return false;
 }
 
+interface IObjectGeometrySnapshot {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    angle: number;
+}
+
+function readObjectGeometry(object: Pick<BaseObject, 'left' | 'top' | 'width' | 'height' | 'angle'>): IObjectGeometrySnapshot {
+    return {
+        left: object.left,
+        top: object.top,
+        width: object.width,
+        height: object.height,
+        angle: object.angle,
+    };
+}
+
+function isSameObjectGeometry(left: IObjectGeometrySnapshot, right: IObjectGeometrySnapshot): boolean {
+    return left.left === right.left &&
+        left.top === right.top &&
+        left.width === right.width &&
+        left.height === right.height &&
+        left.angle === right.angle;
+}
+
+/**
+ * `Transformer.changeNotification()` emits on `changing$` with only `{ objects, type }`
+ * (no pointer coordinates, delta, or rotation angle) and never pairs with `changeEnd$`.
+ * Only real interactive move/resize/rotate gestures carry transform/pointer payloads.
+ */
+function isInteractiveTransformChange(state: IChangeObserverConfig): boolean {
+    return (state.offsetX != null && state.offsetY != null) ||
+        state.moveX != null ||
+        state.moveY != null ||
+        state.angle != null;
+}
+
 export class DocDrawingTransformUpdateController extends Disposable implements IRenderModule {
     private _referenceDrawings?: Map<string, { original?: IDrawingParam; projected: IDocDrawingBase }>;
     private _liquid = new Liquid();
@@ -566,6 +624,9 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
     private _changesetDrawingRefreshScheduled = false;
     private _pendingMultiDrawingSelection = new Set<string>();
     private _pendingMultiDrawingSelectionSubscription?: IDisposable;
+    private _transformerGestureSubscription?: IDisposable;
+    private _transformerGestureTransformer?: ReturnType<Scene['getTransformerByCreate']>;
+    private _gestureStartGeometries = new Map<string, IObjectGeometrySnapshot>();
     private readonly _publicationTracker = new DocDrawingPublicationTracker();
 
     constructor(
@@ -575,7 +636,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         @IEditorService private readonly _editorService: IEditorService,
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
         @Inject(DocRefreshDrawingsService) private readonly _docRefreshDrawingsService: DocRefreshDrawingsService,
-        @IUniverInstanceService private _univerInstanceService: IUniverInstanceService,
+        @Inject(DocDrawingGestureService) private readonly _docDrawingGestureService: DocDrawingGestureService,
         @Inject(LifecycleService) private _lifecycleService: LifecycleService
     ) {
         super();
@@ -584,15 +645,213 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
 
         this._commandExecutedListener();
         this.disposeWithMe(toDisposable(() => this._clearPendingMultiDrawingSelection()));
+        this.disposeWithMe(toDisposable(() => this._disposeTransformerGestureListener()));
         this.disposeWithMe(toDisposable(() => {
             this._synchronizeReferenceDrawings();
         }));
     }
 
     private _initialize() {
+        this._registerGestureReconciler();
+        this._ensureTransformerGestureListener();
         this._initialRenderRefresh();
         this._drawingInitializeListener();
         this._initTransformRefresh();
+    }
+
+    private _registerGestureReconciler(): void {
+        const { unitId } = this._context;
+        this.disposeWithMe(this._docDrawingGestureService.registerReconciler(unitId, (flush) => {
+            if (this._disposed) {
+                return;
+            }
+            const updateTargets = [...flush.updateDrawingIds]
+                .filter((drawingId) => this._drawingManagerService.getDrawingByParam({
+                    unitId,
+                    subUnitId: unitId,
+                    drawingId,
+                }) != null)
+                .map((drawingId) => ({ unitId, subUnitId: unitId, drawingId }));
+            if (updateTargets.length > 0) {
+                this._drawingManagerService.updateNotification(updateTargets);
+            }
+            const reconcileIds = new Set<string>([...flush.layoutDrawingIds, ...flush.updateDrawingIds]);
+            if (reconcileIds.size > 0) {
+                this._refreshCurrentDrawing(reconcileIds, flush.forceRecreateMultiDrawings);
+            }
+        }));
+        const attachOnTargetActivity = (items: ReadonlyArray<{ unitId: string }>) => {
+            if (items.some((item) => item.unitId === unitId)) {
+                this._ensureTransformerGestureListener();
+            }
+        };
+        if (this._drawingManagerService.add$) {
+            this.disposeWithMe(this._drawingManagerService.add$.subscribe(attachOnTargetActivity));
+        }
+        if (this._drawingManagerService.focus$) {
+            this.disposeWithMe(this._drawingManagerService.focus$.subscribe(attachOnTargetActivity));
+        }
+    }
+
+    private _disposeTransformerGestureListener(): void {
+        this._transformerGestureSubscription?.dispose();
+        this._transformerGestureSubscription = undefined;
+        this._transformerGestureTransformer = undefined;
+        this._gestureStartGeometries.clear();
+        this._docDrawingGestureService.clearUnit(this._context.unitId);
+    }
+
+    private _ensureTransformerGestureListener(): void {
+        if (this._disposed) {
+            return;
+        }
+        const transformer = this._context.scene?.getTransformer?.() ?? this._context.scene?.getTransformerByCreate?.();
+        if (!transformer || transformer === this._transformerGestureTransformer) {
+            return;
+        }
+        this._transformerGestureSubscription?.dispose();
+        this._transformerGestureTransformer = transformer;
+        const { unitId } = this._context;
+        const subscriptions = new Subscription();
+        if (transformer.changeStart$) {
+            subscriptions.add(transformer.changeStart$.subscribe(({ objects }) => {
+                this._gestureStartGeometries.clear();
+                this._docDrawingGestureService.beginGesture(unitId);
+                objects?.forEach((object, key) => {
+                    this._gestureStartGeometries.set(key, readObjectGeometry(object));
+                });
+            }));
+        }
+        if (transformer.changing$) {
+            subscriptions.add(transformer.changing$.subscribe((state) => {
+                if (!isInteractiveTransformChange(state)) {
+                    if (!this._docDrawingGestureService.isGestureActive(unitId)) {
+                        this._gestureStartGeometries.clear();
+                    }
+                    return;
+                }
+                state.objects?.forEach((object, key) => {
+                    const start = this._gestureStartGeometries.get(key);
+                    if (!start || !isSameObjectGeometry(start, readObjectGeometry(object))) {
+                        const target = this._drawingManagerService.getDrawingOKey(key);
+                        if (target && target.unitId === unitId) {
+                            this._docDrawingGestureService.markDrawingActive(unitId, target.drawingId);
+                        }
+                    }
+                });
+            }));
+        }
+        if (transformer.changeEnd$) {
+            subscriptions.add(transformer.changeEnd$.subscribe(() => {
+                this._gestureStartGeometries.clear();
+                // Defer flush past synchronous changeEnd$ subscribers (e.g. DocDrawingTransformerController)
+                // so the commit handler reads the released scene geometry before any deferred reconciliation runs.
+                this._docDrawingGestureService.endGesture(unitId);
+            }));
+        }
+        if (transformer.clearControl$) {
+            subscriptions.add(transformer.clearControl$.subscribe(() => {
+                this._gestureStartGeometries.clear();
+                this._docDrawingGestureService.endGesture(unitId);
+            }));
+        }
+        this._transformerGestureSubscription = toDisposable(() => subscriptions.unsubscribe());
+    }
+
+    private _doesSceneShapeMatchPublished(drawing: IDrawingParamsWithBehindText): boolean {
+        const shapeKey = getDrawingShapeKeyByDrawingSearch({
+            unitId: drawing.unitId,
+            subUnitId: drawing.subUnitId,
+            drawingId: drawing.drawingId,
+        });
+        const shape = this._context.scene?.getObjectIncludeInGroup?.(shapeKey);
+        if (!shape) {
+            return true;
+        }
+        const { left = 0, top = 0, width = 0, height = 0, angle = 0 } = drawing.transform ?? {};
+        return shape.left === left &&
+            shape.top === top &&
+            shape.width === width &&
+            shape.height === height &&
+            shape.angle === angle &&
+            shape.visible === (drawing.hidden !== true);
+    }
+
+    private _syncSelectedControlsAfterRefresh(
+        unitId: string,
+        refreshedDrawings: readonly IDrawingParamsWithBehindText[],
+        previousSelectedGeometries: ReadonlyMap<string, IObjectGeometrySnapshot>
+    ): void {
+        if (this._disposed || refreshedDrawings.length === 0) {
+            return;
+        }
+        const scene = this._context.scene;
+        const transformer = scene?.getTransformer?.();
+        const selectedObjectMap = transformer?.getSelectedObjectMap?.();
+        if (!transformer || !selectedObjectMap || selectedObjectMap.size === 0) {
+            return;
+        }
+
+        const refreshedByKey = new Map<string, IDrawingParamsWithBehindText>();
+        for (const drawing of refreshedDrawings) {
+            const key = getDrawingShapeKeyByDrawingSearch({
+                unitId: drawing.unitId,
+                subUnitId: drawing.subUnitId,
+                drawingId: drawing.drawingId,
+            });
+            refreshedByKey.set(key, drawing);
+        }
+
+        const invalidSelectedKeys: string[] = [];
+        const invalidDrawingIds = new Set<string>();
+        let needsControlRefresh = false;
+
+        for (const [selectedKey, selectedObject] of selectedObjectMap) {
+            const refreshed = refreshedByKey.get(selectedKey);
+            if (!refreshed) {
+                continue;
+            }
+
+            const liveShape = scene.getObjectIncludeInGroup?.(selectedKey);
+            const isInvalid = refreshed.hidden === true ||
+                refreshed.selectable === false ||
+                liveShape == null ||
+                liveShape !== selectedObject ||
+                !liveShape.visible ||
+                !liveShape.evented;
+
+            if (isInvalid) {
+                invalidSelectedKeys.push(selectedKey);
+                invalidDrawingIds.add(refreshed.drawingId);
+                continue;
+            }
+
+            if (!this._docDrawingGestureService.isGestureActive(unitId)) {
+                const previousGeometry = previousSelectedGeometries.get(selectedKey);
+                if (!previousGeometry || !isSameObjectGeometry(previousGeometry, readObjectGeometry(liveShape))) {
+                    needsControlRefresh = true;
+                }
+            }
+        }
+
+        if (invalidSelectedKeys.length > 0) {
+            const focusedDrawings = this._drawingManagerService.getFocusDrawings?.() ?? [];
+            const remainingFocus = focusedDrawings.filter((focused) =>
+                focused.unitId !== unitId ||
+                focused.subUnitId !== unitId ||
+                !invalidDrawingIds.has(focused.drawingId)
+            );
+            if (remainingFocus.length !== focusedDrawings.length) {
+                this._drawingManagerService.focusDrawing?.(remainingFocus);
+            }
+            // clearControlByIds refreshes controls for all remaining valid selections.
+            transformer.clearControlByIds?.(invalidSelectedKeys);
+            return;
+        }
+
+        if (!this._docDrawingGestureService.isGestureActive(unitId) && needsControlRefresh && transformer.getSelectedObjectMap().size > 0) {
+            transformer.refreshControls?.();
+        }
     }
 
     private _initialRenderRefresh() {
@@ -735,7 +994,9 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 const skeleton = this._docSkeletonManagerService.getSkeleton();
                 const { scene } = this._context;
 
-                scene.getTransformer()?.refreshControls();
+                if (!this._docDrawingGestureService.isGestureActive(this._context.unitId)) {
+                    scene.getTransformer()?.refreshControls();
+                }
                 this._refreshDrawing(skeleton);
             })
         );
@@ -818,6 +1079,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         drawingIds?: ReadonlySet<string>,
         forceRecreateMultiDrawings = false
     ) {
+        this._ensureTransformerGestureListener();
         const skeletonData = skeleton?.getSkeletonData();
         const { mainComponent, unitId } = this._context;
         const documentComponent = mainComponent as Documents;
@@ -867,19 +1129,59 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         }
 
         const staleNonMultiDrawings = this._getStaleNonMultiDrawings(skeleton, unitId, updateDrawingMap, affectedDrawingIds);
-        const nonMultiDrawings = updateDrawings
+        const candidateNonMultiDrawings = updateDrawings
             .filter((drawing) => !drawing.isMultiTransform)
             .concat(staleNonMultiDrawings)
-            .filter((drawing) => referenceChanges.has(drawing.drawingId) || shouldRefreshDocDrawingTransform(
-                this._drawingManagerService.getDrawingByParam({
-                    unitId,
-                    subUnitId: unitId,
-                    drawingId: drawing.drawingId,
-                }) as DrawingRefreshParam | undefined,
-                drawing as DrawingRefreshParam
-            ));
+            .filter((drawing) => referenceChanges.has(drawing.drawingId) ||
+                shouldRefreshDocDrawingTransform(
+                    this._drawingManagerService.getDrawingByParam({
+                        unitId,
+                        subUnitId: unitId,
+                        drawingId: drawing.drawingId,
+                    }) as DrawingRefreshParam | undefined,
+                    drawing as DrawingRefreshParam
+                ) ||
+                !this._doesSceneShapeMatchPublished(drawing));
+
+        const snapshot = this._context.unit?.getSnapshot?.();
+        const snapshotDrawings = snapshot ? collectDocDrawings(snapshot).drawings : undefined;
+        const nonMultiDrawings: IDrawingParamsWithBehindText[] = [];
+        for (const drawing of candidateNonMultiDrawings) {
+            const invalidatesTarget = drawing.hidden === true || drawing.selectable === false;
+            if (this._docDrawingGestureService.isDrawingActive(unitId, drawing.drawingId, snapshotDrawings)) {
+                if (invalidatesTarget) {
+                    this._docDrawingGestureService.invalidateDrawings(unitId, [drawing.drawingId]);
+                    nonMultiDrawings.push(drawing);
+                } else {
+                    this._docDrawingGestureService.deferLayout(unitId, drawing.drawingId);
+                }
+                continue;
+            }
+            this._docDrawingGestureService.clearDeferredLayout(unitId, drawing.drawingId);
+            nonMultiDrawings.push(drawing);
+        }
+
         if (nonMultiDrawings.length > 0) {
+            const transformer = this._context.scene?.getTransformer?.();
+            const previousSelectedGeometries = new Map<string, IObjectGeometrySnapshot>();
+            if (transformer && !this._docDrawingGestureService.isGestureActive(unitId)) {
+                const selectedObjects = transformer.getSelectedObjectMap?.();
+                if (selectedObjects && selectedObjects.size > 0) {
+                    const pendingKeys = new Set(nonMultiDrawings.map((drawing) => getDrawingShapeKeyByDrawingSearch({
+                        unitId: drawing.unitId,
+                        subUnitId: drawing.subUnitId,
+                        drawingId: drawing.drawingId,
+                    })));
+                    for (const [key, object] of selectedObjects) {
+                        if (pendingKeys.has(key)) {
+                            previousSelectedGeometries.set(key, readObjectGeometry(object));
+                        }
+                    }
+                }
+            }
+
             this._drawingManagerService.refreshTransform(nonMultiDrawings as unknown as IDrawingParam[]);
+            this._syncSelectedControlsAfterRefresh(unitId, nonMultiDrawings, previousSelectedGeometries);
         }
 
         const targetedMultiDrawing = affectedDrawingIds != null && [...affectedDrawingIds].some((drawingId) =>
@@ -1103,13 +1405,35 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         removeMissingDrawings = true
     ) {
         const { scene, unitId } = this._context;
-        const changedDrawings = multiDrawings.filter((drawing) => forceRecreate || shouldRefreshDocDrawingTransform(
-            this._drawingManagerService.getDrawingByParam(drawing) ?? undefined,
-            drawing
-        ));
+        const snapshot = this._context.unit?.getSnapshot?.();
+        const snapshotDrawings = snapshot ? collectDocDrawings(snapshot).drawings : undefined;
+        const changedDrawings: IDrawingParam[] = [];
+        const deferredMultiIds = new Set<string>();
+        for (const drawing of multiDrawings) {
+            if (!forceRecreate && !shouldRefreshDocDrawingTransform(
+                this._drawingManagerService.getDrawingByParam(drawing) ?? undefined,
+                drawing
+            )) {
+                continue;
+            }
+            const invalidatesTarget = drawing.hidden === true || drawing.selectable === false;
+            if (this._docDrawingGestureService.isDrawingActive(unitId, drawing.drawingId, snapshotDrawings)) {
+                if (invalidatesTarget) {
+                    this._docDrawingGestureService.invalidateDrawings(unitId, [drawing.drawingId]);
+                } else {
+                    deferredMultiIds.add(drawing.drawingId);
+                    this._docDrawingGestureService.deferLayout(unitId, drawing.drawingId, forceRecreate);
+                    continue;
+                }
+            } else {
+                this._docDrawingGestureService.clearDeferredLayout(unitId, drawing.drawingId);
+            }
+            changedDrawings.push(drawing);
+        }
         const publishedDrawingIds = new Set(multiDrawings.map((drawing) => drawing.drawingId));
         const removedDrawings = Object.values(this._drawingManagerService.getDrawingData(unitId, unitId))
             .filter((drawing) => drawing.isMultiTransform === BooleanNumber.TRUE &&
+                !deferredMultiIds.has(drawing.drawingId) &&
                 (forceRecreate || (removeMissingDrawings && !publishedDrawingIds.has(drawing.drawingId) && drawing.hidden !== true)));
         if (changedDrawings.length === 0 && removedDrawings.length === 0) {
             return;
@@ -1139,6 +1463,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         });
 
         if (removedDrawings.length > 0) {
+            this._docDrawingGestureService.invalidateDrawings(unitId, removedDrawings.map((drawing) => drawing.drawingId));
             this._drawingManagerService.removeNotification(removedDrawings);
             for (const drawing of removedDrawings) {
                 if (!publishedDrawingIds.has(drawing.drawingId)) {
@@ -1154,12 +1479,14 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 this._drawingManagerService.refreshTransform(changedDrawings);
             }
         }
-        if (forceRecreate) {
-            this._restoreMultiDrawingSelection(selectedObjectKeys);
-        } else if (this._pendingMultiDrawingSelection.size > 0) {
-            this._restoreMultiDrawingSelection([...this._pendingMultiDrawingSelection]);
-        } else {
-            transformer?.refreshControls();
+        if (!this._docDrawingGestureService.isGestureActive(unitId)) {
+            if (forceRecreate) {
+                this._restoreMultiDrawingSelection(selectedObjectKeys);
+            } else if (this._pendingMultiDrawingSelection.size > 0) {
+                this._restoreMultiDrawingSelection([...this._pendingMultiDrawingSelection]);
+            } else {
+                transformer?.refreshControls();
+            }
         }
     }
 
@@ -1272,6 +1599,8 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
     ): void {
         const { aLeft, aTop, angle: skeletonAngle, drawingId, drawingOrigin, height: skeletonHeight, width: skeletonWidth } = drawing;
         const currentDrawing = this._context.unit?.getSnapshot?.().drawings?.[drawingId];
+        const isLiveOverlay = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE &&
+            currentDrawing?.layoutType === PositionedObjectLayoutType.WRAP_NONE;
         const runtimeDrawing = getDocsOverlayRuntimeDrawing(
             drawingOrigin,
             currentDrawing,
@@ -1305,20 +1634,28 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             hostPage: context.hostPage,
             drawingLayoutType: runtimeDrawing.layoutType,
         });
-        const pageRelativeLeft = anchorPage == null
-            ? undefined
-            : getDocsPageRelativeDrawingLeft({
-                hostPage: anchorPage,
+        // Body drawings that participate in layout use the published skeleton geometry directly.
+        // Only header/footer host-page stories and live WRAP_NONE overlays project from the model.
+        const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
+            anchorPage,
+            hostPage: context.hostPage,
+            drawingLayoutType: runtimeDrawing.layoutType,
+            isLiveOverlay,
+        });
+        const pageRelativeLeft = projectionAnchorPage != null
+            ? getDocsPageRelativeDrawingLeft({
+                hostPage: projectionAnchorPage,
                 positionH: runtimeDrawing.docTransform.positionH,
                 width,
-            });
-        const pageRelativeTop = anchorPage == null
-            ? undefined
-            : getDocsPageRelativeDrawingTop({
-                hostPage: anchorPage,
+            })
+            : undefined;
+        const pageRelativeTop = projectionAnchorPage != null
+            ? getDocsPageRelativeDrawingTop({
+                hostPage: projectionAnchorPage,
                 positionV: runtimeDrawing.docTransform.positionV,
                 height,
-            });
+            })
+            : undefined;
         const measuredPositionV = drawingOrigin.docTransform.positionV;
         const currentPositionV = runtimeDrawing.docTransform.positionV;
         let drawingTop = aTop;

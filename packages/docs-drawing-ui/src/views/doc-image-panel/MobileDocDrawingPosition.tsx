@@ -61,7 +61,7 @@ function MobileDocDrawingPositionControls(props: IMobileDocDrawingPositionProps)
         },
         {
             title: 'docs-drawing-ui.image-position.vertical',
-            reference: 'docs-drawing-ui.image-position.bellow',
+            reference: 'docs-drawing-ui.image-position.below',
             position: props.vPosition,
             options: props.verticalOptions,
             onOffsetChange: props.onVerticalOffsetChange,

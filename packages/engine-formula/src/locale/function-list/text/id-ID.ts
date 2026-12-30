@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan karakter yang ditentukan oleh nomor kode.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/char-function',
             },
         ],
@@ -88,7 +88,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kode numerik untuk karakter pertama dalam string teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/code-function',
             },
         ],
@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: 'Menemukan satu nilai teks di dalam nilai teks lain dengan membedakan huruf besar dan kecil.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -185,7 +185,7 @@ const locale: typeof enUS = {
         abstract: 'Menemukan satu nilai teks di dalam nilai teks lain dengan membedakan huruf besar dan kecil.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -215,7 +215,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan karakter paling kiri dari nilai teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/left-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan karakter paling kiri dari nilai teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/left-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah karakter dalam string teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/len-function',
             },
         ],
@@ -256,7 +256,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah byte yang digunakan untuk merepresentasikan karakter dalam string teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/len-function',
             },
         ],
@@ -269,7 +269,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi teks menjadi huruf kecil.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/lower-function',
             },
         ],
@@ -282,7 +282,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan sejumlah karakter tertentu dari string teks mulai dari posisi yang ditentukan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/mid-function',
             },
         ],
@@ -297,7 +297,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan sejumlah karakter tertentu dari string teks mulai dari posisi yang ditentukan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/mid-function',
             },
         ],
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: 'Mengonversi angka menjadi string bahasa Mandarin.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
@@ -367,7 +367,7 @@ const locale: typeof enUS = {
         abstract: 'Mengekstrak substring pertama yang cocok berdasarkan ekspresi reguler.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/3098244?hl=id',
             },
         ],
@@ -381,7 +381,7 @@ const locale: typeof enUS = {
         abstract: 'Menentukan apakah suatu teks cocok dengan ekspresi reguler.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/3098292?hl=id',
             },
         ],
@@ -395,7 +395,7 @@ const locale: typeof enUS = {
         abstract: 'Mengganti bagian dari string teks dengan string teks lain menggunakan ekspresi reguler.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/3098245?hl=id',
             },
         ],
@@ -410,7 +410,7 @@ const locale: typeof enUS = {
         abstract: 'Mengganti karakter dalam teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/replace-function',
             },
         ],
@@ -426,7 +426,7 @@ const locale: typeof enUS = {
         abstract: 'Mengganti karakter dalam teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/replace-function',
             },
         ],
@@ -442,7 +442,7 @@ const locale: typeof enUS = {
         abstract: 'Mengulang teks sebanyak jumlah tertentu. Gunakan REPT untuk mengisi sel dengan jumlah item string teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/rept-function',
             },
         ],
@@ -456,7 +456,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan karakter paling kanan dari nilai teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/right-function',
             },
         ],
@@ -470,7 +470,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan karakter paling kanan dari nilai teks.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/right-function',
             },
         ],
@@ -484,7 +484,7 @@ const locale: typeof enUS = {
         abstract: 'Menemukan satu nilai teks di dalam nilai teks lain tanpa membedakan huruf besar dan kecil.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/search-function',
             },
         ],
@@ -499,7 +499,7 @@ const locale: typeof enUS = {
         abstract: 'Menemukan satu nilai teks di dalam nilai teks lain tanpa membedakan huruf besar dan kecil.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/search-function',
             },
         ],
@@ -530,7 +530,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan teks yang dirujuk oleh nilai.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-function',
             },
         ],
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan teks yang muncul setelah karakter atau string tertentu. Fungsi ini merupakan kebalikan dari fungsi TEXTBEFORE .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/textafter-function',
             },
         ],
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan teks yang muncul sebelum karakter atau string tertentu. Fungsi ini merupakan kebalikan dari fungsi TEXTAFTER .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/textbefore-function',
             },
         ],
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi TEXTJOIN menggabungkan teks dari beberapa rentang dan/atau string, serta menyertakan pemisah yang Anda tentukan antara tiap nilai teks yang akan digabungkan. Jika pemisah adalah string teks kosong, fungsi ini akan secara efektif menggabungkan rentang.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/textjoin-function',
             },
         ],
@@ -731,7 +731,7 @@ const locale: typeof enUS = {
             source: { name: 'Sumber', detail: 'Diperlukan. String tiga huruf, atau referensi ke sel yang berisi string tersebut, yang terkait kode ISO untuk mata uang sumber. Kode mata uang berikut tersedia dalam fungsi EUROCONVERT:' },
             target: { name: 'Target', detail: 'Diperlukan. String tiga huruf, atau referensi sel, yang terkait dengan kode ISO mata uang hasil konversi angka. Lihat tabel Sumber sebelumnya untuk melihat kode ISO.' },
             fullPrecision: { name: 'Full_precision', detail: 'Diperlukan. Sebuah nilai logika (TRUE atau FALSE), atau ekspresi yang mengevaluasi sebuah nilai sebagai TRUE atau FALSE, yang menentukan cara menampilkan hasilnya.' },
-            triangulationPrecision: { name: 'Triangulation_precision', detail: 'Diperlukan. Sebuah bilangan bulat sama dengan atau lebih dari 3 yang menentukan jumlah digit signifikan yang akan digunakan untuk nilai euro langsung ketika mengonversi antara dua mata uang anggota euro. Jika Anda menghilangkan argumen ini, Excel tidak membulatkan nilai euro perantara tersebut. Jika Anda memasukkan argumen ini ketika mengonversi dari suatu mata uang anggota euro ke euro, Excel menghitung nilai euro perantara yang kemudian dapat dikonversi ke mata uang anggota euro.' },
+            triangulationPrecision: { name: 'Triangulation_precision', detail: 'Opsional. Sebuah bilangan bulat sama dengan atau lebih dari 3 yang menentukan jumlah digit signifikan yang akan digunakan untuk nilai euro langsung ketika mengonversi antara dua mata uang anggota euro. Jika Anda menghilangkan argumen ini, Excel tidak membulatkan nilai euro perantara tersebut. Jika Anda memasukkan argumen ini ketika mengonversi dari suatu mata uang anggota euro ke euro, Excel menghitung nilai euro perantara yang kemudian dapat dikonversi ke mata uang anggota euro.' },
         },
     },
     REGISTER_ID: {

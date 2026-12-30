@@ -16,9 +16,11 @@
 
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { DrawingTypeEnum, IPermissionService, LocaleType, SheetTypes } from '@univerjs/core';
-import { WorksheetEditPermission } from '@univerjs/sheets';
+import { getDrawingShapeKeyByDrawingSearch } from '@univerjs/drawing';
+import { CanvasColorService, ICanvasColorService, IRenderManagerService, ObjectType, Rect } from '@univerjs/engine-render';
+import { WorksheetEditExtraObjectPermission, WorksheetEditPermission } from '@univerjs/sheets';
 import { GroupSheetDrawingCommand, InsertSheetDrawingCommand, ISheetDrawingService, UngroupSheetDrawingCommand } from '@univerjs/sheets-drawing';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { createAbsoluteChart } from '../../__tests__/chart-drawing-test-bed';
 import { createSheetsDrawingUiTestBed } from '../../__tests__/create-sheets-drawing-ui-test-bed';
 import { FlipSheetDrawingCommand } from '../../commands/commands/flip-drawings.command';
@@ -33,15 +35,18 @@ function createPermissionRuntime(type?: SheetTypes) {
         styles: {},
         sheetOrder: ['sheet1'],
         sheets: { sheet1: { id: 'sheet1', name: 'Chart', ...(type === undefined ? {} : { type }) } },
-    });
+    }, [[ICanvasColorService, { useClass: CanvasColorService }]]);
     onTestFinished(() => runtime.univer.dispose());
     runtime.injector.add([SheetDrawingPermissionController]);
     runtime.injector.get(SheetDrawingPermissionController);
     return runtime;
 }
 
-it('cancels Chart Sheet group and flip commands through the existing worksheet permission check', () => {
-    const runtime = createPermissionRuntime(SheetTypes.CHART);
+it.each([
+    [SheetTypes.CHART, WorksheetEditPermission],
+    [SheetTypes.GRID, WorksheetEditExtraObjectPermission],
+] as const)('cancels group and flip commands on sheet type %s without %s', (type, Permission) => {
+    const runtime = createPermissionRuntime(type);
     runtime.commandService.registerCommand(FlipSheetDrawingCommand);
 
     const executed: string[] = [];
@@ -53,7 +58,7 @@ it('cancels Chart Sheet group and flip commands through the existing worksheet p
         children: [drawing],
     }];
     const permissions = runtime.injector.get(IPermissionService);
-    permissions.updatePermissionPoint(new WorksheetEditPermission(runtime.unitId, runtime.subUnitId).id, false);
+    permissions.updatePermissionPoint(new Permission(runtime.unitId, runtime.subUnitId).id, false);
 
     expect(runtime.commandService.syncExecuteCommand(GroupSheetDrawingCommand.id, group)).toBe(false);
     expect(runtime.commandService.syncExecuteCommand(UngroupSheetDrawingCommand.id, group)).toBe(false);
@@ -63,10 +68,12 @@ it('cancels Chart Sheet group and flip commands through the existing worksheet p
         flipH: true,
     })).toBe(false);
     expect(executed).toEqual([]);
+    expect(runtime.get(ISheetDrawingService).getDrawingEditable()).toBe(false);
 
-    permissions.updatePermissionPoint(new WorksheetEditPermission(runtime.unitId, runtime.subUnitId).id, true);
+    permissions.updatePermissionPoint(new Permission(runtime.unitId, runtime.subUnitId).id, true);
     expect(runtime.commandService.syncExecuteCommand(FlipSheetDrawingCommand.id, { unitId: runtime.unitId, drawings: [] })).toBe(false);
     expect(executed).toEqual([FlipSheetDrawingCommand.id]);
+    expect(runtime.get(ISheetDrawingService).getDrawingEditable()).toBe(true);
 });
 
 it.each([undefined, SheetTypes.CHART])('uses existing permission defaults for Drawing insertion and rejects explicit denial on sheet type %s', (type) => {
@@ -91,4 +98,34 @@ it.each([undefined, SheetTypes.CHART])('uses existing permission defaults for Dr
     })).toBe(false);
     expect(drawings.getDrawingByParam(denied)).toBeUndefined();
     expect(drawings.getDrawingByParam(drawing)).toEqual(drawing);
+});
+
+it('keeps a chart rendered after protection without a drag handler until edit permission returns', async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        return { canvas: this, setTransform: vi.fn(), clearRect: vi.fn() } as unknown as CanvasRenderingContext2D;
+    });
+    onTestFinished(() => canvas.mockRestore());
+    const runtime = createPermissionRuntime();
+    const drawing = createAbsoluteChart('chart', runtime.subUnitId);
+    expect(runtime.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+        unitId: runtime.unitId,
+        drawings: [drawing],
+    })).toBe(true);
+    const permissions = runtime.get(IPermissionService);
+    const point = new WorksheetEditExtraObjectPermission(runtime.unitId, runtime.subUnitId);
+    permissions.updatePermissionPoint(point.id, false);
+
+    const { scene } = runtime.get(IRenderManagerService).createRender(runtime.unitId);
+    const chart = new Rect(getDrawingShapeKeyByDrawingSearch(drawing));
+    chart.objectType = ObjectType.CHART;
+    scene.addObject(chart);
+    scene.attachTransformerTo(chart);
+    await Promise.resolve();
+
+    expect(scene.getObject(chart.oKey)).toBe(chart);
+    expect(chart.onPointerDown$.observed).toBe(false);
+    permissions.updatePermissionPoint(point.id, true);
+    expect(chart.onPointerDown$.observed).toBe(true);
+    permissions.updatePermissionPoint(point.id, false);
+    expect(chart.onPointerDown$.observed).toBe(false);
 });

@@ -19,7 +19,6 @@ import {
     CellValueType,
     DateSystem,
     ICommandService,
-    IPermissionService,
     IUndoRedoService,
     IUniverInstanceService,
     LocaleType,
@@ -28,7 +27,6 @@ import {
 } from '@univerjs/core';
 import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
 import { describe, expect, it } from 'vitest';
-import { SplitDelimiterEnum } from '../../../basics/split-range-text';
 import { IAutoFillService } from '../../../services/auto-fill/auto-fill.service';
 import { AUTO_FILL_APPLY_TYPE } from '../../../services/auto-fill/type';
 import { INumfmtService } from '../../../services/numfmt/type';
@@ -51,7 +49,6 @@ import { InsertDefinedNameCommand } from '../insert-defined-name.command';
 import { RefillCommand } from '../refill.command';
 import { ReorderRangeCommand } from '../reorder-range.command';
 import { SetRangeValuesCommand } from '../set-range-values.command';
-import { SplitTextToColumnsCommand } from '../split-text-to-columns.command';
 import { TextToNumberCommand } from '../text-to-number.command';
 import { ToggleCellCheckboxCommand } from '../toggle-checkbox.command';
 
@@ -613,92 +610,6 @@ describe('ToggleCellCheckboxCommand', () => {
             })],
         ]));
         expect(ToggleCellCheckboxCommand.handler(invalidParagraphAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', row: 4, col: 3, paragraphIndex: 999 })).toBe(false);
-    });
-});
-
-describe('SplitTextToColumnsCommand', () => {
-    it('splits single-column text into adjacent columns and inserts columns when output exceeds sheet width', () => {
-        const executed: Array<{ id: string; params: unknown }> = [];
-        const undoRecords: unknown[] = [];
-        const cellMatrix = new ObjectMatrix({
-            0: { 1: { v: 'North,West,East', t: CellValueType.STRING } },
-            1: { 1: { v: '1,2,3', t: CellValueType.STRING } },
-        });
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getColumnCount: () => 3,
-            getRowCount: () => 10,
-            getMaxColumns: () => 3,
-            getMaxRows: () => 10,
-            getCell: (row: number, col: number) => cellMatrix.getValue(row, col),
-            getCellMatrix: () => cellMatrix,
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: (id: string, params: unknown) => {
-                executed.push({ id, params });
-                return true;
-            } }],
-            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
-            [IPermissionService, { getPermissionPoint: () => ({ value: true }) }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-        ]));
-
-        expect(SplitTextToColumnsCommand.handler(accessor, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            range: { startRow: 0, endRow: 1, startColumn: 1, endColumn: 1 },
-            delimiter: SplitDelimiterEnum.Comma,
-        })).toBe(true);
-
-        expect(executed.map((call) => call.id)).toEqual(['sheet.mutation.insert-col', SetRangeValuesMutation.id]);
-        expect(executed[1].params).toMatchObject({
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            cellValue: {
-                0: {
-                    1: { v: 'North' },
-                    2: { v: 'West' },
-                    3: { v: 'East' },
-                },
-                1: {
-                    1: { v: '1' },
-                    2: { v: '2' },
-                    3: { v: '3' },
-                },
-            },
-        });
-        expect(undoRecords[0]).toMatchObject({
-            unitID: 'unit-1',
-            undoMutations: [{ id: SetRangeValuesMutation.id }, { id: 'sheet.mutation.remove-col' }],
-        });
-    });
-
-    it('returns false for multi-column source ranges, missing targets, or failed mutation sequence', () => {
-        const worksheet = {
-            getSheetId: () => 'sheet-1',
-            getColumnCount: () => 5,
-            getRowCount: () => 10,
-            getMaxColumns: () => 5,
-            getMaxRows: () => 10,
-            getCell: () => ({ v: 'A,B', t: CellValueType.STRING }),
-            getCellMatrix: () => new ObjectMatrix(),
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: () => true }],
-            [IUndoRedoService, { pushUndoRedo: () => undefined }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-        ]));
-        expect(() => SplitTextToColumnsCommand.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 } })).toThrowError('The range must be in the same column.');
-
-        const noTargetAccessor = createAccessor(new Map<unknown, unknown>([[IUniverInstanceService, { getUnit: () => null }]]));
-        expect(SplitTextToColumnsCommand.handler(noTargetAccessor, { unitId: 'missing', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
-
-        const failedAccessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: () => false }],
-            [IUndoRedoService, { pushUndoRedo: () => undefined }],
-            [IUniverInstanceService, createUniverInstanceService(worksheet)],
-        ]));
-        expect(SplitTextToColumnsCommand.handler(failedAccessor, { unitId: 'unit-1', subUnitId: 'sheet-1', range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } })).toBe(false);
     });
 });
 

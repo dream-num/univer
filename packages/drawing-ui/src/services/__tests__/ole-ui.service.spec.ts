@@ -28,7 +28,7 @@ import { IDrawingManagerService, OleService, UnitDrawingService } from '@univerj
 import { Image } from '@univerjs/engine-render';
 import { IDialogService, IMessageService, INotificationService } from '@univerjs/ui';
 import { Buffer } from 'node:buffer';
-import { createHash, webcrypto } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IOleHostActions } from '../ole-ui.service';
@@ -42,7 +42,6 @@ const sha256 = createHash('sha256').update(bytes).digest('hex');
 const injectors: Injector[] = [];
 
 function harness(online = false, type = UniverInstanceType.UNIVER_SHEET) {
-    vi.stubGlobal('crypto', webcrypto);
     const drawing = { unitId: 'host', subUnitId: 'page', drawingId: 'drawing', drawingType: DrawingTypeEnum.DRAWING_OLE, oleAttachmentId: 'ole-1' } as IOleDrawing;
     const resource = {
         version: 1,
@@ -95,7 +94,6 @@ function harness(online = false, type = UniverInstanceType.UNIVER_SHEET) {
 
 afterEach(() => {
     injectors.splice(0).forEach((injector) => injector.dispose());
-    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.useRealTimers();
 });

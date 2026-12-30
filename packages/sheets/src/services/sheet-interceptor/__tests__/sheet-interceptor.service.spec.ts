@@ -192,30 +192,43 @@ describe('Test SheetInterceptorService', () => {
             expect(sheet.mayFilterRows()).toBe(false);
 
             let active = false;
+            const versionBefore = service.getRowFilteredVersion();
+            expect(service.areRowFiltersIndependent()).toBeUndefined();
+
             const known = service.interceptRowFiltered({
                 mayFilterRows: (unitId, subUnitId) => active
                     && unitId === workbook.getUnitId()
                     && subUnitId === sheet.getSheetId(),
+                rowIndependent: true,
                 handler: (filtered, location, next) => (active && location.row === 1 ? true : next(filtered)),
             });
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 1);
             expect(sheet.mayFilterRows()).toBe(false);
+            expect(service.areRowFiltersIndependent()).toBe(true);
 
             active = true;
             expect(sheet.mayFilterRows()).toBe(true);
+            expect(service.areRowFiltersIndependent()).toBe(true);
             expect(sheet.getRowFiltered(1)).toBe(true);
             active = false;
 
             const custom = service.intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
                 handler: (_filtered, location) => location.row === 2,
             });
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 2);
             expect(sheet.mayFilterRows()).toBe(true);
+            expect(service.areRowFiltersIndependent()).toBe(false);
             expect(sheet.getRowFiltered(2)).toBe(true);
 
             custom.dispose();
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 3);
             expect(sheet.mayFilterRows()).toBe(false);
+            expect(service.areRowFiltersIndependent()).toBe(true);
 
             known.dispose();
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 4);
             expect(sheet.mayFilterRows()).toBe(false);
+            expect(service.areRowFiltersIndependent()).toBeUndefined();
         });
     });
 
@@ -316,6 +329,26 @@ describe('Test SheetInterceptorService', () => {
 
             expect(interceptorService.onWriteCell(workbook, worksheet, 1, 2, { v: 'origin' })).toEqual({ v: 'origin edited' });
             await expect(interceptorService.onValidateCell(workbook, worksheet, 3, 4)).resolves.toBe(false);
+        });
+
+        it('shares the final async rejection only with observers of single editor submissions', async () => {
+            const service = get(SheetInterceptorService);
+            const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+            const worksheet = workbook.getActiveSheet();
+            const results: Promise<boolean>[] = [];
+            const subscription = service.cellEditValidation$.subscribe(({ validation }) => results.push(validation));
+            service.writeCellInterceptor.intercept(VALIDATE_CELL, {
+                handler: async (value, _location, next) => {
+                    await value;
+                    return next(Promise.resolve(false))!;
+                },
+            });
+            await service.onValidateCell(workbook, worksheet, 3, 4);
+            const result = service.onValidateCell(workbook, worksheet, 3, 4, 'edit');
+            expect(results).toHaveLength(1);
+            expect(results[0]).toBe(result);
+            await expect(results[0]).resolves.toBe(false);
+            subscription.unsubscribe();
         });
 
         it('should intercept BEFORE_CELL_EDIT and sum the values', () => {

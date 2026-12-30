@@ -15,12 +15,32 @@
  */
 
 import type { ISheetDataValidationRule } from '@univerjs/core';
-import type { IRemoveDataValidationMutationParams, IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
+import type {
+    IRemoveDataValidationMutationParams,
+    IUpdateDataValidationMutationParams,
+} from '@univerjs/data-validation';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
-import { Disposable, Inject, Injector, isRangesEqual, Rectangle, toDisposable } from '@univerjs/core';
-import { DataValidatorRegistryService, RemoveDataValidationMutation, UpdateDataValidationMutation, UpdateRuleType } from '@univerjs/data-validation';
+import {
+    Disposable,
+    DisposableCollection,
+    Inject,
+    Injector,
+    isRangesEqual,
+    IUniverInstanceService,
+    Rectangle,
+    toDisposable,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DataValidatorRegistryService,
+    getRuleSetting,
+    RemoveDataValidationMutation,
+    UpdateDataValidationMutation,
+    UpdateRuleType,
+} from '@univerjs/data-validation';
 import {
     EffectRefRangId,
+    getSheetCommandTarget,
     handleCommonDefaultRangeChangeWithEffectRefCommands,
     RefRangeService,
 } from '@univerjs/sheets';
@@ -31,9 +51,10 @@ import { DataValidationFormulaService } from '../services/dv-formula.service';
 import { shouldOffsetFormulaByRange } from '../utils/formula';
 
 export class DataValidationRefRangeController extends Disposable {
-    private _disposableMap: Map<string, Set<() => void>> = new Map();
+    private readonly _disposableMap = new Map<string, { unitId: string; disposable: DisposableCollection }>();
 
     constructor(
+        @IUniverInstanceService private readonly _instanceService: IUniverInstanceService,
         @Inject(SheetDataValidationModel) private _dataValidationModel: SheetDataValidationModel,
         @Inject(Injector) private _injector: Injector,
         @Inject(RefRangeService) private _refRangeService: RefRangeService,
@@ -43,10 +64,22 @@ export class DataValidationRefRangeController extends Disposable {
     ) {
         super();
         this._initRefRange();
+        this.disposeWithMe(this._instanceService.getTypeOfUnitDisposed$(UniverInstanceType.UNIVER_SHEET).subscribe((unit) => {
+            for (const [key, registration] of this._disposableMap) {
+                if (registration.unitId === unit.getUnitId()) {
+                    this._unregister(key);
+                }
+            }
+        }));
     }
 
     private _getIdWithUnitId(unitID: string, subUnitId: string, ruleId: string) {
-        return `${unitID}_${subUnitId}_${ruleId}`;
+        return JSON.stringify([unitID, subUnitId, ruleId]);
+    }
+
+    private _unregister(key: string) {
+        this._disposableMap.get(key)?.disposable.dispose();
+        this._disposableMap.delete(key);
     }
 
     registerRule = (unitId: string, subUnitId: string, rule: ISheetDataValidationRule) => {
@@ -57,11 +90,10 @@ export class DataValidationRefRangeController extends Disposable {
         this.registerFormula(unitId, subUnitId, rule);
     };
 
-    // eslint-disable-next-line max-lines-per-function
     registerFormula(unitId: string, subUnitId: string, rule: ISheetDataValidationRule) {
         const ruleId = rule.uid;
         const id = this._getIdWithUnitId(unitId, subUnitId, ruleId);
-        const disposeSet = this._disposableMap.get(id) ?? new Set();
+        const disposeSet = this._disposableMap.get(id)!.disposable;
         const handleFormulaChange = (type: 'formula1' | 'formula2', formulaString: string) => {
             const oldRule = this._dataValidationModel.getRuleById(unitId, subUnitId, ruleId);
             if (!oldRule) {
@@ -78,9 +110,7 @@ export class DataValidationRefRangeController extends Disposable {
                 payload: {
                     type: UpdateRuleType.SETTING,
                     payload: {
-                        type: oldRule.type,
-                        formula1: oldRule.formula1,
-                        formula2: oldRule.formula2,
+                        ...getRuleSetting(oldRule),
                         [type]: formulaString,
                     },
                 },
@@ -92,11 +122,7 @@ export class DataValidationRefRangeController extends Disposable {
                 ruleId: rule.uid,
                 payload: {
                     type: UpdateRuleType.SETTING,
-                    payload: {
-                        type: oldRule.type,
-                        formula1: oldRule.formula1,
-                        formula2: oldRule.formula2,
-                    },
+                    payload: getRuleSetting(oldRule),
                 },
                 source: 'patched',
             };
@@ -126,7 +152,7 @@ export class DataValidationRefRangeController extends Disposable {
                     (newFormulaString) => handleFormulaChange('formula1', newFormulaString),
                     rule.ranges
                 );
-                disposeSet.add(() => disposable.dispose());
+                disposeSet.add(disposable);
             }
 
             if (formula2) {
@@ -137,7 +163,7 @@ export class DataValidationRefRangeController extends Disposable {
                     (newFormulaString) => handleFormulaChange('formula2', newFormulaString),
                     rule.ranges
                 );
-                disposeSet.add(() => disposable.dispose());
+                disposeSet.add(disposable);
             }
         }
     }
@@ -150,7 +176,9 @@ export class DataValidationRefRangeController extends Disposable {
             const oldRanges = [...rule.ranges];
             const resultRangesOrigin = oldRanges.map((range) => {
                 if (commandInfo.id === EffectRefRangId.MoveRangeCommandId && commandInfo.params) {
-                    const { fromSubUnitId, toSubUnitId, fromRange, toRange } = commandInfo.params;
+                    const { fromUnitId, toSubUnitId, fromRange, toRange } = commandInfo.params;
+                    const fromSubUnitId = commandInfo.params.fromSubUnitId
+                        ?? getSheetCommandTarget(this._instanceService, { unitId: fromUnitId })?.subUnitId;
                     if (fromSubUnitId && toSubUnitId && fromSubUnitId !== toSubUnitId) {
                         return Rectangle.subtract(range, subUnitId === fromSubUnitId ? fromRange : toRange);
                     }
@@ -198,16 +226,12 @@ export class DataValidationRefRangeController extends Disposable {
                 return { redos, undos };
             }
         };
-        const disposeList: (() => void)[] = [];
-
-        rule.ranges.forEach((range) => {
-            const disposable = this._refRangeService.registerRefRange(range, handleRangeChange, unitId, subUnitId);
-            disposeList.push(() => disposable.dispose());
-        });
+        const disposable = new DisposableCollection();
+        for (const range of rule.ranges) {
+            disposable.add(this._refRangeService.registerRefRange(range, handleRangeChange, unitId, subUnitId));
+        }
         const id = this._getIdWithUnitId(unitId, subUnitId, rule.uid);
-        const current = this._disposableMap.get(id) ?? new Set();
-        current.add(() => disposeList.forEach((dispose) => dispose()));
-        this._disposableMap.set(id, current);
+        this._disposableMap.set(id, { unitId, disposable });
     };
 
     private _initRefRange() {
@@ -221,38 +245,16 @@ export class DataValidationRefRangeController extends Disposable {
         }
 
         this.disposeWithMe(
-            this._dataValidationModel.ruleChange$.subscribe((option) => {
-                const { unitId, subUnitId, rule } = option;
-                switch (option.type) {
-                    case 'add': {
-                        const rule = option.rule!;
-                        this.registerRule(option.unitId, option.subUnitId, rule);
-                        break;
-                    }
-                    case 'remove': {
-                        const disposeSet = this._disposableMap.get(this._getIdWithUnitId(unitId, subUnitId, rule!.uid));
-                        if (disposeSet) {
-                            disposeSet.forEach((dispose) => dispose());
-                        }
-                        break;
-                    }
-                    case 'update': {
-                        const rule = option.rule!;
-                        const disposeSet = this._disposableMap.get(this._getIdWithUnitId(unitId, subUnitId, rule!.uid));
-                        if (disposeSet) {
-                            disposeSet.forEach((dispose) => dispose());
-                        }
-                        this.registerRule(option.unitId, option.subUnitId, rule);
-                        break;
-                    }
+            this._dataValidationModel.ruleChange$.subscribe(({ unitId, subUnitId, rule, type }) => {
+                this._unregister(this._getIdWithUnitId(unitId, subUnitId, rule.uid));
+                if (type !== 'remove') {
+                    this.registerRule(unitId, subUnitId, rule);
                 }
             })
         );
 
         this.disposeWithMe(toDisposable(() => {
-            this._disposableMap.forEach((item) => {
-                item.forEach((dispose) => dispose());
-            });
+            this._disposableMap.forEach(({ disposable }) => disposable.dispose());
             this._disposableMap.clear();
         }));
     }

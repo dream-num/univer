@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si todos sus argumentos son VERDADERO',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/and-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Aplica una función LAMBDA a cada columna y devuelve una matriz de los resultados',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/bycol-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'Aplica una función LAMBDA a cada fila y devuelve una matriz de los resultados',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/byrow-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el valor lógico FALSO.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/false-function',
             },
         ],
@@ -75,7 +75,7 @@ const locale: typeof enUS = {
         abstract: 'Especifica una prueba lógica que realizar',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/if-function',
             },
         ],
@@ -96,7 +96,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un valor que se especifica si una fórmula se evalúa como un error; de lo contrario, devuelve el resultado de la fórmula',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/iferror-function',
             },
         ],
@@ -110,7 +110,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el valor que se especifica si la expresión se resuelve en #N/A; de lo contrario, devuelve el resultado de la expresión',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/ifna-function',
             },
         ],
@@ -124,7 +124,7 @@ const locale: typeof enUS = {
         abstract: 'Comprueba si se cumplen una o más condiciones y devuelve un valor que corresponde a la primera condición VERDADERA.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/ifs-function',
             },
         ],
@@ -140,7 +140,7 @@ const locale: typeof enUS = {
         abstract: 'Crea funciones personalizadas y reutilizables y llámalas por un nombre descriptivo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/lambda-function',
             },
         ],
@@ -160,7 +160,7 @@ const locale: typeof enUS = {
         abstract: 'Asigna nombres a los resultados de los cálculos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/let-function',
             },
         ],
@@ -177,7 +177,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una matriz calculada de un tamaño de fila y columna especificado, mediante la aplicación de una LAMBDA',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/makearray-function',
             },
         ],
@@ -195,7 +195,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una matriz formada al asignar cada valor de las matrices a un nuevo valor aplicando una LAMBDA para crear un nuevo valor.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/map-function',
             },
         ],
@@ -210,7 +210,7 @@ const locale: typeof enUS = {
         abstract: 'Invierte el valor lógico de su argumento.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/not-function',
             },
         ],
@@ -223,7 +223,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si algún argumento es VERDADERO',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/or-function',
             },
         ],
@@ -237,7 +237,7 @@ const locale: typeof enUS = {
         abstract: 'Reduce una matriz a un valor acumulado aplicando una LAMBDA a cada valor y devolviendo el valor total en el acumulador.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/reduce-function',
             },
         ],
@@ -252,7 +252,7 @@ const locale: typeof enUS = {
         abstract: 'Examina una matriz aplicando una LAMBDA a cada valor y devuelve una matriz que tiene cada valor intermedio.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/scan-function',
             },
         ],
@@ -267,7 +267,7 @@ const locale: typeof enUS = {
         abstract: 'Evalúa una expresión comparándola con una lista de valores y devuelve el resultado correspondiente al primer valor coincidente. Si no hay ninguna coincidencia, puede devolverse un valor predeterminado opcional.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/switch-function',
             },
         ],
@@ -284,7 +284,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el valor lógico VERDADERO.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/true-function',
             },
         ],
@@ -295,7 +295,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve VERDADERO si un número impar de argumentos son VERDADERO',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/xor-function',
             },
         ],

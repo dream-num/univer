@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'رد أو إشارة إلى آخرين باستخدام @',
             reply: 'تعليق',
+            cancelReply: 'إلغاء الرد المحدد',
             cancel: 'إلغاء',
             save: 'حفظ',
+            saveUnconfirmed: 'تعذّر تأكيد حفظ التعليق. مسودتك لا تزال هنا. لن تتم إعادة المحاولة تلقائيًا. تحقّق من التعليقات قبل المحاولة مجددًا.',
         },
         item: {
+            reply: 'رد',
+            showOriginal: 'عرض التعليق الأصلي',
+            backToReply: 'العودة إلى الرد',
+            deletedComment: 'تعليق محذوف',
             markResolved: 'وضع علامة كمحلول',
             markUnresolved: 'وضع علامة كغير محلول',
             edit: 'تحرير',

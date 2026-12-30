@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'El rango está protegido y no tienes permiso de edición. Para editar, contacta al creador.',
+                editErr: 'No tienes permiso para editar los objetos de esta hoja de cálculo. Si necesitas editarlos, ponte en contacto con el creador.',
             },
         },
         shortcut: {

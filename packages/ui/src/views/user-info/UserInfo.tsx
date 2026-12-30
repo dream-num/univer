@@ -30,7 +30,7 @@ export interface IUserInfoData {
 }
 
 export interface IUserInfoContext {
-    scene: 'comment-author' | 'history-author' | 'history-filter' | 'permission-member' | 'permission-creator' | 'base-person';
+    scene: 'comment-author' | 'comment-mention' | 'history-author' | 'history-filter' | 'permission-member' | 'permission-creator' | 'base-person';
     /** Absent for standalone controls which have no associated document. */
     unitId?: string;
     subUnitId?: string;

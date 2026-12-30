@@ -17,6 +17,7 @@
 import type { Injector, IWorkbookData, Univer, Workbook } from '@univerjs/core';
 import {
     BooleanNumber,
+    cellToRange,
     Direction,
     ICommandService,
     IConfigService,
@@ -57,6 +58,7 @@ import {
     MoveSelectionCommand,
     MoveSelectionEnterAndTabCommand,
     SelectAllCommand,
+    TAB_NAVIGATION,
 } from '../set-selection.command';
 import {
     createSelectionCommandTestBed,
@@ -1082,6 +1084,46 @@ describe('Test commands used for change selections', () => {
         beforeEach(() => {
             prepareSelectionsTestBed();
             commandService.registerCommand(MoveSelectionEnterAndTabCommand);
+        });
+
+        it('wraps keyboard Tab inside a region and returns to the original column on the next row for Enter', async () => {
+            get(SheetInterceptorService).intercept(TAB_NAVIGATION, {
+                handler: (_, { origin }) => ({
+                    target: origin.startColumn === 3 ? cellToRange(3, 1) : cellToRange(2, 3),
+                }),
+            });
+            select(2, 2, 2, 2, 2, 2, false, false);
+            const tab = { keycode: KeyCode.TAB, direction: Direction.RIGHT, navigateRegion: true };
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, tab);
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, tab);
+            expect(selectionManagerService.getCurrentLastSelection()?.range).toMatchObject(cellToRange(3, 1));
+            // The renderer may re-emit the same selection with new object identities.
+            const wrapped = selectionManagerService.getCurrentLastSelection()!;
+            selectionManagerService.setSelections([{ range: { ...wrapped.range }, primary: { ...wrapped.primary } }]);
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
+                keycode: KeyCode.ENTER,
+                direction: Direction.DOWN,
+            });
+            expectSelectionToBe(4, 2, 4, 2);
+        });
+
+        it('preserves programmatic navigation and uses the selected range before a region', async () => {
+            const range = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+            get(SheetInterceptorService).intercept(TAB_NAVIGATION, {
+                handler: () => ({ target: cellToRange(3, 1) }),
+            });
+            select(2, 3, 2, 3, 2, 3, false, false);
+            const tab = { keycode: KeyCode.TAB, direction: Direction.RIGHT };
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, tab);
+            expectSelectionToBe(2, 4, 2, 4);
+            const selected = { ...range, startRow: 2, endRow: 2 };
+            selectionManagerService.setSelections([{
+                range: selected,
+                primary: { ...cellToRange(2, 3), actualRow: 2, actualColumn: 3, isMerged: false, isMergedMainCell: false },
+            }]);
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, { ...tab, navigateRegion: true });
+            expect(selectionManagerService.getCurrentLastSelection()?.range).toEqual(selected);
+            expect(selectionManagerService.getCurrentLastSelection()?.primary).toMatchObject(cellToRange(2, 1));
         });
 
         it('should move a single-cell selection left for Shift+Tab', async () => {

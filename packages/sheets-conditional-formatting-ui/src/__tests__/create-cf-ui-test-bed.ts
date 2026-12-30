@@ -36,6 +36,7 @@ import {
 } from '@univerjs/core';
 import {
     ActiveDirtyManagerService,
+    FormulaCalculationSessionService,
     IActiveDirtyManagerService,
     OtherFormulaMarkDirty,
     RegisterOtherFormulaService,
@@ -322,6 +323,7 @@ export function createCfUiTestBed() {
 
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([RegisterOtherFormulaService]);
     injector.add([ConditionalFormattingRuleModel]);
     injector.add([ConditionalFormattingRangeIndexModel]);

@@ -16,13 +16,14 @@
 
 import type { IDrawingGroupNestedParam, IDrawingParam } from '@univerjs/core';
 import type { ISheetClipboardHook } from '@univerjs/sheets-ui';
-import { DrawingTypeEnum, Injector, ObjectMatrix } from '@univerjs/core';
+import { DrawingTypeEnum, Injector, IPermissionService, LocaleType, ObjectMatrix } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SheetSkeletonService } from '@univerjs/sheets';
+import { SheetPermissionCheckController, SheetSkeletonService, WorksheetEditExtraObjectPermission } from '@univerjs/sheets';
 import { ISheetDrawingService, SetDrawingApplyMutation } from '@univerjs/sheets-drawing';
 import { COPY_TYPE, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createSheetsDrawingUiTestBed } from '../../__tests__/create-sheets-drawing-ui-test-bed';
 import { SheetsDrawingGroupCopyPasteController } from '../sheet-drawing-group-copy-paste.controller';
 
 interface ITestClipboardHook extends ISheetClipboardHook {
@@ -35,7 +36,18 @@ describe('SheetsDrawingGroupCopyPasteController', () => {
         let clipboardHook: ISheetClipboardHook | undefined;
         const nested = createNestedGroup();
         const getBatchAddOp = vi.fn((objects: IDrawingParam[]) => ({ redo: 'add', undo: 'remove', objects }));
+        const bed = createSheetsDrawingUiTestBed({
+            id: 'unit',
+            name: 'Book',
+            appVersion: 'test',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['sheet', 'sheet-2'],
+            sheets: { sheet: { id: 'sheet', name: 'Source' }, 'sheet-2': { id: 'sheet-2', name: 'Target' } },
+        });
+        onTestFinished(() => bed.univer.dispose());
         const injector = new Injector([
+            [SheetPermissionCheckController, { useValue: bed.get(SheetPermissionCheckController) }],
             [ISheetClipboardService, { useValue: {
                 addClipboardHook: vi.fn((hook: ISheetClipboardHook) => {
                     clipboardHook = hook;
@@ -64,13 +76,14 @@ describe('SheetsDrawingGroupCopyPasteController', () => {
         const hook = clipboardHook as ITestClipboardHook;
         expect(hook.onBeforeCopyFocusedObject('unit', 'sheet', COPY_TYPE.COPY)).toBe(true);
 
-        const mutations = hook.onPasteCells(
+        const paste = () => hook.onPasteCells(
             { unitId: 'unit', subUnitId: 'sheet', range: { rows: [0], cols: [0] } },
             { unitId: 'unit', subUnitId: 'sheet-2', range: { rows: [1], cols: [1] } },
             new ObjectMatrix(),
             { copyId: 'copy', copyType: COPY_TYPE.COPY, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE }
         );
 
+        const mutations = paste();
         expect(mutations.redos.map(({ id }) => id)).toEqual([
             'before-redo',
             SetDrawingApplyMutation.id,
@@ -85,6 +98,8 @@ describe('SheetsDrawingGroupCopyPasteController', () => {
             expect.objectContaining({ drawingType: DrawingTypeEnum.DRAWING_SLICER, slicerViewId: 'new-view' }),
         ]));
 
+        bed.get(IPermissionService).updatePermissionPoint(new WorksheetEditExtraObjectPermission('unit', 'sheet-2').id, false);
+        expect(paste).toThrow();
         beforeRegistration.dispose();
         controller.dispose();
         injector.dispose();

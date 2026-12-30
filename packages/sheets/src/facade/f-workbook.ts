@@ -35,6 +35,7 @@ import {
     Injector,
     IPermissionService,
     IResourceLoaderService,
+    IUndoRedoService,
     IUniverInstanceService,
     mergeWorksheetSnapshotWithDefault,
     RANGE_TYPE,
@@ -576,10 +577,12 @@ export class FWorkbook extends FBaseInitialable {
     setEditable(value: boolean): FWorkbook {
         const instance = new WorkbookEditablePermission(this._workbook.getUnitId());
         const editPermissionPoint = this._permissionService.getPermissionPoint(instance.id);
+        if (editPermissionPoint?.value === value) return this;
         if (!editPermissionPoint) {
             this._permissionService.addPermissionPoint(instance);
         }
         this._permissionService.updatePermissionPoint(instance.id, value);
+        this._injector.get(IUndoRedoService).clearUndoRedo(this.getId());
 
         return this;
     }

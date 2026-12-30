@@ -23,7 +23,6 @@ import {
     DocxBreakType,
     GridType,
     PositionedObjectLayoutType,
-    resolveDocumentParagraphStyle,
     TabStopAlignment,
 } from '@univerjs/core';
 import type { IDocumentSkeletonGlyph } from '../../../../../basics/i-document-skeleton-cached';
@@ -45,7 +44,11 @@ import {
     startWithEmoji,
 } from '../../../../../basics/tools';
 import { getDocsCustomBlockRenderViewport } from '../../../custom-block-render-viewport';
-import { getDocumentCompatibilityPolicy, getDocumentFontStyle, isTraditionalDocumentCompatibility } from '../../../document-compatibility';
+import {
+    getDocumentCompatibilityPolicy,
+    getDocumentFontStyle,
+    isTraditionalDocumentCompatibility,
+} from '../../../document-compatibility';
 import { resolveHeaderFooterFieldGlyph } from '../../header-footer-field';
 import { Lang } from '../../hyphenation/lang';
 import { Break, BreakPointType } from '../../line-breaker/break';
@@ -71,6 +74,7 @@ import {
     getCustomRangeGlyphMetrics,
     getCustomRangeGlyphMetricsFromRange,
     getFontCreateConfig,
+    getLayoutBaseParagraphStyle,
     isMeasuredWholeEntityRange,
 } from '../../tools';
 import { ArabicHandler, emojiHandler, otherHandler, ThaiHandler, TibetanHandler } from './language-ruler';
@@ -573,10 +577,12 @@ function appendShapedText(
     }
 }
 
-function getLeadingTabNumberWidth(shapedTextList: IShapedText[], index: number, start: number): number | undefined {
+function getFirstTabToken(shapedTextList: IShapedText[], index: number, start: number) {
+    let leadingSpace = 0;
     for (; index < shapedTextList.length; index++) {
         let text = '';
         let width = 0;
+        let tokenWidth = 0;
         let reachedBoundary = false;
         const glyphs = shapedTextList[index].glyphs;
         for (let glyphIndex = start; glyphIndex < glyphs.length; glyphIndex++) {
@@ -587,17 +593,19 @@ function getLeadingTabNumberWidth(shapedTextList: IShapedText[], index: number, 
             }
             if (glyph.width > 0) {
                 text += glyph.content;
+                width += glyph.width;
                 if (glyph.content.trim()) {
-                    width += glyph.width;
+                    tokenWidth = width;
                 }
             }
         }
         if (text.trim()) {
-            return /^\d+(?:[–-]\d+)?,?$/.test(text.trim()) ? width : undefined;
+            return { text: text.trim(), width: leadingSpace + tokenWidth, tokenWidth };
         }
         if (reachedBoundary) {
             return;
         }
+        leadingSpace += width;
         start = 0;
     }
 }
@@ -608,25 +616,40 @@ function setTabAlignedTextWidths(
     fixedTabStops: BooleanNumber | undefined,
     tabStops: IParagraphStyle['tabStops']
 ): void {
-    const measureNumbers = traditionalLayout && fixedTabStops !== BooleanNumber.TRUE &&
-        tabStops?.some((stop) => !stop.clear && stop.alignment === TabStopAlignment.END) === true;
-    // Alignment tabs measure the entire following field, not just the next word-break slice.
+    const hasAlignmentTab = traditionalLayout && fixedTabStops !== BooleanNumber.TRUE &&
+        tabStops?.some((stop) => !stop.clear && (stop.alignment === TabStopAlignment.CENTER ||
+            stop.alignment === TabStopAlignment.END)) === true;
+    // Keep the full field width for positioned tabs; Word alignment tabs
+    // ignore whitespace at the visible end of their field.
     let tabAlignedTextWidth = 0;
+    let trailingWidth = 0;
+    let hasVisibleGlyph = false;
     for (let index = shapedTextList.length - 1; index >= 0; index--) {
         const glyphs = shapedTextList[index].glyphs;
         for (let glyphIndex = glyphs.length - 1; glyphIndex >= 0; glyphIndex--) {
             const glyph = glyphs[glyphIndex];
             if (glyph.glyphType === GlyphType.TAB) {
-                glyph.tabAlignedTextWidth = tabAlignedTextWidth;
-                if (measureNumbers && tabAlignedTextWidth > 0) {
-                    glyph.tabAlignedNumberWidth = getLeadingTabNumberWidth(shapedTextList, index, glyphIndex + 1);
+                const alignmentTab = hasAlignmentTab && glyph.ts?.positionedTab == null;
+                glyph.tabAlignedTextWidth = alignmentTab ? tabAlignedTextWidth - trailingWidth : tabAlignedTextWidth;
+                if (alignmentTab && hasVisibleGlyph) {
+                    const first = getFirstTabToken(shapedTextList, index, glyphIndex + 1);
+                    glyph.tabFirstTokenWidth = first?.width;
+                    if (first && /^\d+(?:[–-]\d+)?,?$/.test(first.text)) {
+                        glyph.tabAlignedNumberWidth = first.tokenWidth;
+                    }
                 }
-                tabAlignedTextWidth = 0;
-            } else if (glyph.streamType === DataStreamTreeTokenType.PARAGRAPH || glyph.content === '\v') {
-                tabAlignedTextWidth = 0;
-            } else {
+            } else if (glyph.streamType !== DataStreamTreeTokenType.PARAGRAPH && glyph.content !== '\v') {
                 tabAlignedTextWidth += glyph.width;
+                hasVisibleGlyph ||= glyph.width > 0 && glyph.content.trim().length > 0;
+                if (!hasVisibleGlyph) {
+                    trailingWidth += glyph.width;
+                }
+                continue;
             }
+
+            tabAlignedTextWidth = 0;
+            trailingWidth = 0;
+            hasVisibleGlyph = false;
         }
     }
 }
@@ -650,10 +673,7 @@ export function shaping(
     const { paragraphStyle = {} } = paragraph;
     const { snapToGrid = BooleanNumber.TRUE } = paragraphStyle;
     const snapshot = viewModel.getSnapshot();
-    const resolvedParagraphStyle = resolveDocumentParagraphStyle(snapshot.documentStyle, paragraphStyle, {
-        styles: snapshot.styles,
-        paragraphStyleId: paragraph.styleId,
-    });
+    const resolvedParagraphStyle = getLayoutBaseParagraphStyle(sectionBreakConfig, snapshot, paragraph);
     const wordWrap = viewModel.getParagraphWordWrap(resolvedParagraphStyle);
     const measuredWholeEntityRanges = collectMeasuredWholeEntityRanges(content, viewModel, paragraphNode);
     const measuredWholeEntityRangeByStart = new Map(measuredWholeEntityRanges.map((range) => [
@@ -879,7 +899,12 @@ export function shaping(
         addCJKLatinSpacing(shapedTextList);
     }
 
-    setTabAlignedTextWidths(shapedTextList, traditionalLayout, paragraphStyle.fixedTabStops, resolvedParagraphStyle.tabStops);
+    setTabAlignedTextWidths(
+        shapedTextList,
+        traditionalLayout,
+        paragraphStyle.fixedTabStops,
+        resolvedParagraphStyle.tabStops
+    );
 
     return shapedTextList;
 }

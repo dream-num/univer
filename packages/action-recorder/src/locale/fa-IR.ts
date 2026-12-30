@@ -30,9 +30,9 @@ const locale: typeof enUS = {
         menu: {
             title: 'ثبت اقدامات',
             record: 'ثبت اقدامات...',
-            'replay-local': 'بازپخش محلی ثبت...',
-            'replay-local-name': 'بازپخش محلی ثبت بر اساس نام زیر واحد...',
-            'replay-local-active': 'بازپخش محلی ثبت بر اساس زیر واحد فعلی...',
+            'replay-local': 'بازپخش ضبط محلی...',
+            'replay-local-name': 'بازپخش ضبط محلی بر اساس نام زیرواحد...',
+            'replay-local-active': 'بازپخش ضبط محلی بر اساس زیرواحد فعلی...',
         },
     },
 };

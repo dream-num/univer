@@ -37,6 +37,7 @@ import type {
     ISetTextWrapCommandParams,
     IToggleGridlinesCommandParams,
 } from '@univerjs/sheets';
+import type { LocaleKey } from '@univerjs/sheets/locale/types';
 import {
     BooleanNumber,
     covertCellValue,
@@ -46,6 +47,7 @@ import {
     ILogService,
     Inject,
     Injector,
+    LocaleService,
     ObjectMatrix,
     RANGE_TYPE,
     WorksheetHiddenState,
@@ -2380,6 +2382,7 @@ export class FWorksheet extends FBaseInitialable {
      * Sets the sheet name.
      * @param {string} name - The new name for the sheet.
      * @returns {FWorksheet} Returns the current worksheet instance for method chaining
+     * @throws {Error} If another sheet in the workbook already has this name, ignoring case.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -2390,11 +2393,14 @@ export class FWorksheet extends FBaseInitialable {
      * ```
      */
     setName(name: string): FWorksheet {
-        this._commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
+        const renamed = this._commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
             unitId: this._workbook.getUnitId(),
             subUnitId: this._worksheet.getSheetId(),
             name,
         });
+        if (!renamed && this.getSheetName().toLowerCase() !== name.toLowerCase() && this._workbook.checkSheetName(name)) {
+            throw new Error(this._injector.get(LocaleService).t<LocaleKey>('sheets.definedName.nameSheetConflict'));
+        }
 
         return this;
     }

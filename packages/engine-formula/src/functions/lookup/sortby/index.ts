@@ -22,7 +22,7 @@ import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { createSortCompare } from '../../../engine/utils/sort-compare';
 import { compareSortValues, getSortIndices } from '../../../engine/utils/sort-order';
 import { calculateMaxDimensions } from '../../../engine/utils/value-object';
-import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { ArrayValueObject, mapCycleValues } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -175,22 +175,19 @@ export class Sortby extends BaseFunction {
                     continue;
                 }
 
-                let arrayValue = array.getArrayValue();
-                const simple = byArrays.every((values) => values[0]?.isNumber()
-                    ? values.every((value) => value?.isNumber())
-                    : values.every((value) => value?.isString() && !/[^a-z0-9]/i.test(String(value.getValue()))));
-
-                arrayValue = this._sortArray(arrayValue, byArrays, sortOrders as Array<1 | -1>, byArray1RowCount === 1, arrayColumnCount, simple);
+                const source = array as ArrayValueObject;
+                const cache = source.getCalculationCache();
+                const arrayValue = this._getSortedValues(source, byArrays, sortOrders, byArray1RowCount === 1);
 
                 const result = ArrayValueObject.create({
                     calculateValueList: arrayValue,
                     rowCount: arrayValue.length,
-                    columnCount: arrayColumnCount,
+                    columnCount: arrayValue[0].length || 0,
                     unitId: this.unitId as string,
                     sheetId: this.subUnitId as string,
                     row: this.row,
                     column: this.column,
-                });
+                }).withCalculationCache(cache?.probingArrayReads ? cache : undefined);
 
                 consumed = true;
                 if (lifted) {
@@ -205,9 +202,69 @@ export class Sortby extends BaseFunction {
         return resultArray;
     }
 
+    private _getSortedValues(source: ArrayValueObject, byArrays: Nullable<BaseValueObject>[][], sortOrders: Array<1 | -1>, byColumn: boolean) {
+        if (byArrays[0].length === 1) {
+            return source.getArrayValue();
+        }
+        const simple = byArrays.every((values) => values[0]?.isNumber()
+            ? values.every((value) => value?.isNumber())
+            : values.every((value) => value?.isString() && !/[^a-z0-9]/i.test(String(value.getValue()))));
+        const cache = source.getCalculationCache();
+        const columnCount = source.getColumnCount();
+        if (!cache?.probingArrayReads && !byColumn && columnCount === 1) {
+            // A single data column has no wide payload to avoid transposing.
+            const rows = this._transposeArray(this._transposeArray(source.getArrayValue()).concat(byArrays));
+            const compare = this._sort(columnCount, sortOrders);
+            const sorted = simple
+                ? rows.sort(compare)
+                : getSortIndices(rows.length, (left, right) => compare(rows[left], rows[right])).map((index) => rows[index]);
+            return sorted.map((row) => row.slice(0, columnCount));
+        }
+
+        const order = this._sortIndices(byArrays, sortOrders, simple);
+        if (cache?.probingArrayReads) {
+            // All keys affect the order. Only the selected output cells consume payload reads.
+            return mapCycleValues(cache, source.getRowCount(), columnCount, (row, column) =>
+                byColumn ? source.get(row, order[column]) : source.get(order[row], column));
+        }
+
+        const values = source.getArrayValue();
+        if (byColumn) {
+            return values.map((row) => order.map((index) => row[index]));
+        }
+        return order.map((index) => {
+            const row = values[index].slice(0, columnCount);
+            if (row.length < columnCount) {
+                row.length = columnCount;
+            }
+            return row;
+        });
+    }
+
+    private _sortIndices(byArrays: Nullable<BaseValueObject>[][], sortOrders: Array<1 | -1>, simple: boolean) {
+        const compare = createSortCompare();
+        const primary = byArrays[0];
+        const primaryOrder = sortOrders[0];
+        const compareIndices = (a: number, b: number) => {
+            let result = compareSortValues(primary[a], primary[b], primaryOrder, compare);
+            if (result === 0) {
+                for (let i = 1; i < sortOrders.length; i++) {
+                    result = compareSortValues(byArrays[i][a], byArrays[i][b], sortOrders[i], compare);
+                    if (result !== 0) {
+                        return result;
+                    }
+                }
+            }
+            return result;
+        };
+        return simple
+            ? Array.from({ length: primary.length }, (_, index) => index).sort(compareIndices)
+            : getSortIndices(primary.length, compareIndices);
+    }
+
     private _getByArraysAndSortOrders(variants: BaseValueObject[], r: number, c: number, byArray1ColumnCount: number, readArrays: boolean) {
         const byArrays = [];
-        const sortOrders = [];
+        const sortOrders: Array<1 | -1> = [];
 
         let isError: boolean = false;
         let errorObject: ErrorValueObject | null = null;
@@ -308,57 +365,5 @@ export class Sortby extends BaseFunction {
 
             return result;
         };
-    }
-
-    private _sortArray(array: Nullable<BaseValueObject>[][], byArrays: Nullable<BaseValueObject>[][], sortOrders: Array<1 | -1>, byColumns: boolean, columnCount: number, simple: boolean) {
-        if (byArrays[0].length === 1) return array;
-
-        if (!byColumns && columnCount === 1) {
-            // A single data column has no wide payload to avoid transposing.
-            let rows = this._transposeArray(this._transposeArray(array).concat(byArrays));
-            const compare = this._sort(columnCount, sortOrders);
-            rows = simple ? rows.sort(compare) : getSortIndices(rows.length, (left, right) => compare(rows[left], rows[right])).map((index) => rows[index]);
-            return rows.map((row) => row.slice(0, columnCount));
-        }
-
-        const indices = this._sortIndices(byArrays, sortOrders, simple);
-        if (byColumns) {
-            return array.map((row) => {
-                const result: Nullable<BaseValueObject>[] = [];
-                for (let i = 0; i < indices.length; i++) {
-                    result[i] = row[indices[i]];
-                }
-                return result;
-            });
-        }
-
-        return indices.map((index) => {
-            const row = array[index].slice(0, columnCount);
-            if (row.length < columnCount) {
-                row.length = columnCount;
-            }
-            return row;
-        });
-    }
-
-    private _sortIndices(byArrays: Nullable<BaseValueObject>[][], sortOrders: Array<1 | -1>, simple: boolean) {
-        const compare = createSortCompare();
-        const primary = byArrays[0];
-        const primaryOrder = sortOrders[0];
-        const compareIndices = (a: number, b: number) => {
-            let result = compareSortValues(primary[a], primary[b], primaryOrder, compare);
-            if (result === 0) {
-                for (let i = 1; i < sortOrders.length; i++) {
-                    result = compareSortValues(byArrays[i][a], byArrays[i][b], sortOrders[i], compare);
-                    if (result !== 0) {
-                        return result;
-                    }
-                }
-            }
-            return result;
-        };
-        return simple
-            ? Array.from({ length: primary.length }, (_, index) => index).sort(compareIndices)
-            : getSortIndices(primary.length, compareIndices);
     }
 }

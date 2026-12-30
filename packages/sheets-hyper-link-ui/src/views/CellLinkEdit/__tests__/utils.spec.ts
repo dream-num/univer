@@ -28,10 +28,14 @@ describe('CellLinkEdit utils', () => {
     it('returns an empty payload for invalid range text', () => {
         expect(resolveRangePayload('', 'Sheet1')).toBe('');
         expect(resolveRangePayload('not-a-range', 'Sheet1')).toBe('');
+        expect(resolveRangePayload('A1,B2', 'Sheet1')).toBe('');
+        expect(resolveRangePayload('A1,', 'Sheet1')).toBe('');
+        expect(resolveRangePayload("'Q1,Q2'!A1,B2", 'Sheet1')).toBe('');
     });
 
     it('normalizes valid range text and falls back to the active sheet name', () => {
         expect(resolveRangePayload('A1:B2', 'Sheet1')).toBe('Sheet1!A1:B2');
         expect(resolveRangePayload('Sheet2!A1:B2', 'Sheet1')).toBe('Sheet2!A1:B2');
+        expect(resolveRangePayload("'Q1,Q2'!B5", 'Sheet1')).toBe("'Q1,Q2'!B5");
     });
 });

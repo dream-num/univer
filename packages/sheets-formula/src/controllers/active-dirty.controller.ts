@@ -86,7 +86,8 @@ export class ActiveDirtyController extends Disposable {
                 return !options?.onlyLocal &&
                     params.trigger !== SetStyleCommand.id &&
                     params.trigger !== SetBorderCommand.id &&
-                    params.trigger !== ClearSelectionFormatCommand.id;
+                    params.trigger !== ClearSelectionFormatCommand.id &&
+                    !isVisualStyleChange(params);
             },
             getDirtyData: (command: ICommandInfo) => {
                 const params = command.params as ISetRangeValuesMutationParams;
@@ -571,4 +572,17 @@ export class ActiveDirtyController extends Disposable {
 
         return dirtyRanges;
     }
+}
+
+// A number format can change the stored value type and the result of CELL("format", ...).
+function isVisualStyleChange({ cellValue, isOverrideStyle }: ISetRangeValuesMutationParams): boolean {
+    if (!cellValue || isOverrideStyle) return false;
+    let visualOnly = true;
+    new ObjectMatrix(cellValue).forValue((_row, _column, cell) => {
+        if (!cell?.s || typeof cell.s !== 'object' || 'n' in cell.s || Object.keys(cell).length !== 1) {
+            visualOnly = false;
+            return false;
+        }
+    });
+    return visualOnly;
 }

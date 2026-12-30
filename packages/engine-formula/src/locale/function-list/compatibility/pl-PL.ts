@@ -28,9 +28,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość między A a B, dla której określa się funkcję.' },
-            alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
+            alpha: { name: 'alfa', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -44,10 +44,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem beta.' },
-            alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem beta.' },
+            alpha: { name: 'alfa', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -61,10 +61,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberS: { name: 'number_s', detail: 'Wymagane. Liczba sukcesów w próbach.' },
-            trials: { name: 'trials', detail: 'Wymagane. Liczba niezależnych prób.' },
-            probabilityS: { name: 'probability_s', detail: 'Wymagane. Prawdopodobieństwo sukcesu w każdej próbie.' },
-            cumulative: { name: 'cumulative', detail: 'Wymagane. Wartość logiczna, która określa postać funkcji. Jeśli argument „skumulowany” ma wartość PRAWDA, funkcja ROZKŁAD.DWUM zwraca funkcję rozkładu skumulowanego, czyli prawdopodobieństwo, że zachodzi co najwyżej liczba_s sukcesów; jeśli FAŁSZ, zwraca funkcję masy prawdopodobieństwa, czyli prawdopodobieństwo, że zajdzie liczba_s sukcesów.' },
+            numberS: { name: 'liczba_s', detail: 'Wymagane. Liczba sukcesów w próbach.' },
+            trials: { name: 'próby', detail: 'Wymagane. Liczba niezależnych prób.' },
+            probabilityS: { name: 'prawdopodob_s', detail: 'Wymagane. Prawdopodobieństwo sukcesu w każdej próbie.' },
+            cumulative: { name: 'skumulowany', detail: 'Wymagane. Wartość logiczna, która określa postać funkcji. Jeśli argument „skumulowany” ma wartość PRAWDA, funkcja ROZKŁAD.DWUM zwraca funkcję rozkładu skumulowanego, czyli prawdopodobieństwo, że zachodzi co najwyżej liczba_s sukcesów; jeśli FAŁSZ, zwraca funkcję masy prawdopodobieństwa, czyli prawdopodobieństwo, że zajdzie liczba_s sukcesów.' },
         },
     },
     CHIDIST: {
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość, przy której ma być szacowany rozkład.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Argument wymagany. Liczba stopni swobody.' },
+            degFreedom: { name: 'stopnie_swobody', detail: 'Argument wymagany. Liczba stopni swobody.' },
         },
     },
     CHIINV: {
@@ -86,13 +86,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca odwrotność prawostronnego prawdopodobieństwa rozkładu chi-kwadrat. Jeśli prawdopodobieństwo = ROZKŁAD.CHI(x;...), to ROZKŁAD.CHI.ODW(prawdopodobieństwo;...) = x. Ta funkcja służy do porównywania wyników obserwowanych z wynikami spodziewanymi w celu określenia, czy hipoteza jest prawidłowa.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/chiinv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem chi-kwadrat.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Wymagane. Liczba stopni swobody.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem chi-kwadrat.' },
+            degFreedom: { name: 'stopnie_swobody', detail: 'Wymagane. Liczba stopni swobody.' },
         },
     },
     CHITEST: {
@@ -105,8 +105,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            actualRange: { name: 'actual_range', detail: 'Wymagane. Zakres danych zawierający wartości obserwowane, które należy porównać z wartościami przewidywanymi.' },
-            expectedRange: { name: 'expected_range', detail: 'Wymagane. Zakres danych zawierający współczynnik iloczynu sum wierszy i sum kolumn do sumy końcowej.' },
+            actualRange: { name: 'zakres_bieżący', detail: 'Wymagane. Zakres danych zawierający wartości obserwowane, które należy porównać z wartościami przewidywanymi.' },
+            expectedRange: { name: 'zakres_przewidywany', detail: 'Wymagane. Zakres danych zawierający współczynnik iloczynu sum wierszy i sum kolumn do sumy końcowej.' },
         },
     },
     CONFIDENCE: {
@@ -119,9 +119,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: 'Wymagane. Poziom istotności używany do obliczania poziomu ufności. Poziom ufności jest równy 100*(1 – alfa)%, czyli wartość alfa równa 0,05 wskazuje poziom ufności 95%.' },
-            standardDev: { name: 'standard_dev', detail: 'Wymagane. Odchylenie standardowe dla zakresu danych, które z założenia jest znane.' },
-            size: { name: 'size', detail: 'Wymagane. Wielkość próby.' },
+            alpha: { name: 'alfa', detail: 'Wymagane. Poziom istotności używany do obliczania poziomu ufności. Poziom ufności jest równy 100*(1 – alfa)%, czyli wartość alfa równa 0,05 wskazuje poziom ufności 95%.' },
+            standardDev: { name: 'odchylenie_std', detail: 'Wymagane. Odchylenie standardowe dla zakresu danych, które z założenia jest znane.' },
+            size: { name: 'rozmiar', detail: 'Wymagane. Wielkość próby.' },
         },
     },
     COVAR: {
@@ -134,8 +134,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Wymagane. Pierwszy zakres komórek zawierających liczby całkowite.' },
-            array2: { name: 'array2', detail: 'Wymagane. Drugi zakres komórek zawierających liczby całkowite.' },
+            array1: { name: 'tablica1', detail: 'Wymagane. Pierwszy zakres komórek zawierających liczby całkowite.' },
+            array2: { name: 'tablica2', detail: 'Wymagane. Drugi zakres komórek zawierających liczby całkowite.' },
         },
     },
     CRITBINOM: {
@@ -148,9 +148,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Wymagane. Liczba prób Bernoulliego.' },
-            probabilityS: { name: 'probability_s', detail: 'Wymagane. Prawdopodobieństwo sukcesu w każdej próbie.' },
-            alpha: { name: 'alpha', detail: 'Wymagane. Wartość kryterium.' },
+            trials: { name: 'próby', detail: 'Wymagane. Liczba prób Bernoulliego.' },
+            probabilityS: { name: 'prawdopodob_s', detail: 'Wymagane. Prawdopodobieństwo sukcesu w każdej próbie.' },
+            alpha: { name: 'alfa', detail: 'Wymagane. Wartość kryterium.' },
         },
     },
     EXPONDIST: {
@@ -165,7 +165,7 @@ const locale: typeof enUS = {
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość funkcji.' },
             lambda: { name: 'lambda', detail: 'Wymagane. Wartość parametru.' },
-            cumulative: { name: 'cumulative', detail: 'Wymagane. Wartość logiczna określająca postać funkcji wykładniczej, która ma zostać podana. Jeśli argument „skumulowany” ma wartość PRAWDA, funkcja ROZKŁAD.EXP zwraca funkcję rozkładu skumulowanego, a jeśli FAŁSZ — funkcję gęstości prawdopodobieństwa.' },
+            cumulative: { name: 'skumulowany', detail: 'Wymagane. Wartość logiczna określająca postać funkcji wykładniczej, która ma zostać podana. Jeśli argument „skumulowany” ma wartość PRAWDA, funkcja ROZKŁAD.EXP zwraca funkcję rozkładu skumulowanego, a jeśli FAŁSZ — funkcję gęstości prawdopodobieństwa.' },
         },
     },
     FDIST: {
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość, dla której ta funkcja ma zostać obliczona.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Wymagane. Wartość stopni swobody w liczniku.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Wymagane. Wartość stopni swobody w mianowniku.' },
+            degFreedom1: { name: 'stopnie_swobody1', detail: 'Wymagane. Wartość stopni swobody w liczniku.' },
+            degFreedom2: { name: 'stopnie_swobody2', detail: 'Wymagane. Wartość stopni swobody w mianowniku.' },
         },
     },
     FINV: {
@@ -193,9 +193,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone ze skumulowanym rozkładem F.' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Wymagane. Wartość stopni swobody w liczniku.' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Wymagane. Wartość stopni swobody w mianowniku.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Wymagane. Prawdopodobieństwo skojarzone ze skumulowanym rozkładem F.' },
+            degFreedom1: { name: 'stopnie_swobody1', detail: 'Wymagane. Wartość stopni swobody w liczniku.' },
+            degFreedom2: { name: 'stopnie_swobody2', detail: 'Wymagane. Wartość stopni swobody w mianowniku.' },
         },
     },
     FTEST: {
@@ -208,8 +208,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Wymagane. Pierwsza tablica lub pierwszy zakres danych.' },
-            array2: { name: 'array2', detail: 'Wymagane. Druga tablica lub drugi zakres danych.' },
+            array1: { name: 'tablica1', detail: 'Wymagane. Pierwsza tablica lub pierwszy zakres danych.' },
+            array2: { name: 'tablica2', detail: 'Wymagane. Druga tablica lub drugi zakres danych.' },
         },
     },
     GAMMADIST: {
@@ -223,9 +223,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość, przy której ma być szacowany rozkład.' },
-            alpha: { name: 'alpha', detail: 'Argument wymagany. Parametr rozkładu.' },
+            alpha: { name: 'alfa', detail: 'Argument wymagany. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Argument wymagany. Parametr rozkładu. Jeśli wartość argumentu beta = 1, funkcja ROZKŁAD.GAMMA zwraca standardowy rozkład gamma.' },
-            cumulative: { name: 'cumulative', detail: 'Argument wymagany. Wartość logiczna, która określa postać funkcji. Jeśli wartością argumentu „skumulowany” jest PRAWDA, funkcja ROZKŁAD.GAMMA zwraca funkcję rozkładu skumulowanego, a jeśli FAŁSZ — funkcję gęstości prawdopodobieństwa.' },
+            cumulative: { name: 'skumulowany', detail: 'Argument wymagany. Wartość logiczna, która określa postać funkcji. Jeśli wartością argumentu „skumulowany” jest PRAWDA, funkcja ROZKŁAD.GAMMA zwraca funkcję rozkładu skumulowanego, a jeśli FAŁSZ — funkcję gęstości prawdopodobieństwa.' },
         },
     },
     GAMMAINV: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo związane z rozkładem gamma.' },
-            alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Wymagane. Prawdopodobieństwo związane z rozkładem gamma.' },
+            alpha: { name: 'alfa', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu. Jeśli wartość argumentu beta = 1, funkcja ROZKŁAD.GAMMA.ODW zwraca standardowy rozkład gamma.' },
         },
     },
@@ -253,10 +253,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            sampleS: { name: 'sample_s', detail: 'Wymagane. Liczba sukcesów w próbce.' },
-            numberSample: { name: 'number_sample', detail: 'Wymagane. Wielkość próbki.' },
-            populationS: { name: 'population_s', detail: 'Wymagane. Liczba sukcesów w populacji.' },
-            numberPop: { name: 'number_pop', detail: 'Wymagane. Wielkość populacji.' },
+            sampleS: { name: 'próbka_s', detail: 'Wymagane. Liczba sukcesów w próbce.' },
+            numberSample: { name: 'wielk_próbki', detail: 'Wymagane. Wielkość próbki.' },
+            populationS: { name: 'populacja_s', detail: 'Wymagane. Liczba sukcesów w populacji.' },
+            numberPop: { name: 'wielk_populacji', detail: 'Wymagane. Wielkość populacji.' },
         },
     },
     LOGINV: {
@@ -269,9 +269,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem logarytmiczno-normalnym.' },
-            mean: { name: 'mean', detail: 'Wymagane. Wartość średnia ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Wymagane. Odchylenie standardowe ln(x).' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem logarytmiczno-normalnym.' },
+            mean: { name: 'średnia', detail: 'Wymagane. Wartość średnia ln(x).' },
+            standardDev: { name: 'odchylenie_std', detail: 'Wymagane. Odchylenie standardowe ln(x).' },
         },
     },
     LOGNORMDIST: {
@@ -285,8 +285,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość, dla której ta funkcja ma zostać obliczona.' },
-            mean: { name: 'mean', detail: 'Wymagane. Wartość średnia ln(x).' },
-            standardDev: { name: 'standard_dev', detail: 'Wymagane. Odchylenie standardowe ln(x).' },
+            mean: { name: 'średnia', detail: 'Wymagane. Wartość średnia ln(x).' },
+            standardDev: { name: 'odchylenie_std', detail: 'Wymagane. Odchylenie standardowe ln(x).' },
         },
     },
     MODE: {
@@ -299,8 +299,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwsza liczba zakresu, dla którego ma zostać obliczona dominanta.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Argumenty liczbowe od 2 do 255, dla których należy obliczyć dominantę. Zamiast argumentów rozdzielonych średnikami można użyć pojedynczej tablicy lub odwołania do tablicy.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwsza liczba zakresu, dla którego ma zostać obliczona dominanta.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Argumenty liczbowe od 2 do 255, dla których należy obliczyć dominantę. Zamiast argumentów rozdzielonych średnikami można użyć pojedynczej tablicy lub odwołania do tablicy.' },
         },
     },
     NEGBINOMDIST: {
@@ -313,9 +313,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberF: { name: 'number_f', detail: 'Wymagane. Liczba porażek.' },
-            numberS: { name: 'number_s', detail: 'Wymagane. Progowa liczba sukcesów.' },
-            probabilityS: { name: 'probability_s', detail: 'Wymagane. Prawdopodobieństwo sukcesu.' },
+            numberF: { name: 'liczba_p', detail: 'Wymagane. Liczba porażek.' },
+            numberS: { name: 'liczba_s', detail: 'Wymagane. Progowa liczba sukcesów.' },
+            probabilityS: { name: 'prawdopodob_s', detail: 'Wymagane. Prawdopodobieństwo sukcesu.' },
         },
     },
     NORMDIST: {
@@ -329,9 +329,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość, dla której należy obliczyć rozkład' },
-            mean: { name: 'mean', detail: 'Wymagane. Średnia arytmetyczna rozkładu' },
-            standardDev: { name: 'standard_dev', detail: 'Wymagane. Odchylenie standardowe rozkładu' },
-            cumulative: { name: 'cumulative', detail: 'Wymagane. Wartość logiczna, która określa postać funkcji. Jeśli wartością argumentu "skumulowany" jest PRAWDA, funkcja ROZKŁAD.NORMALNY zwraca funkcję rozkładu skumulowanego. jeśli wartością argumentu "skumulowany" jest FAŁSZ, funkcja zwraca funkcję masy prawdopodobieństwa.' },
+            mean: { name: 'średnia', detail: 'Wymagane. Średnia arytmetyczna rozkładu' },
+            standardDev: { name: 'odchylenie_std', detail: 'Wymagane. Odchylenie standardowe rozkładu' },
+            cumulative: { name: 'skumulowany', detail: 'Wymagane. Wartość logiczna, która określa postać funkcji. Jeśli wartością argumentu "skumulowany" jest PRAWDA, funkcja ROZKŁAD.NORMALNY zwraca funkcję rozkładu skumulowanego. jeśli wartością argumentu "skumulowany" jest FAŁSZ, funkcja zwraca funkcję masy prawdopodobieństwa.' },
         },
     },
     NORMINV: {
@@ -344,9 +344,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Argument wymagany. Prawdopodobieństwo odpowiadające rozkładowi normalnemu.' },
-            mean: { name: 'mean', detail: 'Argument wymagany. Średnia arytmetyczna rozkładu.' },
-            standardDev: { name: 'standard_dev', detail: 'Argument wymagany. Odchylenie standardowe rozkładu.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Argument wymagany. Prawdopodobieństwo odpowiadające rozkładowi normalnemu.' },
+            mean: { name: 'średnia', detail: 'Argument wymagany. Średnia arytmetyczna rozkładu.' },
+            standardDev: { name: 'odchylenie_std', detail: 'Argument wymagany. Odchylenie standardowe rozkładu.' },
         },
     },
     NORMSDIST: {
@@ -372,7 +372,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Argument wymagany. Prawdopodobieństwo odpowiadające rozkładowi normalnemu.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Argument wymagany. Prawdopodobieństwo odpowiadające rozkładowi normalnemu.' },
         },
     },
     PERCENTILE: {
@@ -385,7 +385,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica lub zakres danych definiujący względną pozycję.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica lub zakres danych definiujący względną pozycję.' },
             k: { name: 'k', detail: 'Argument wymagany. Wartość percentylu z przedziału domkniętego od 0 do 1.' },
         },
     },
@@ -399,9 +399,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Zakres danych (lub wstępnie zdefiniowana tablica) wartości liczbowych, w których jest określana pozycja procentu.' },
+            array: { name: 'tablica', detail: 'Wymagane. Zakres danych (lub wstępnie zdefiniowana tablica) wartości liczbowych, w których jest określana pozycja procentu.' },
             x: { name: 'x', detail: 'Argument wymagany. Wartość, dla której ma zostać określona pozycja w tablicy.' },
-            significance: { name: 'significance', detail: 'Opcjonalne. Wartość identyfikująca liczbę cyfr znaczących dla zwracanej wartości procentowej. Jeśli ten argument zostanie pominięty, funkcja PROCENT.POZYCJA użyje trzech cyfr (0,xxx).' },
+            significance: { name: 'istotność', detail: 'Opcjonalne. Wartość identyfikująca liczbę cyfr znaczących dla zwracanej wartości procentowej. Jeśli ten argument zostanie pominięty, funkcja PROCENT.POZYCJA użyje trzech cyfr (0,xxx).' },
         },
     },
     POISSON: {
@@ -415,8 +415,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Liczba zdarzeń.' },
-            mean: { name: 'mean', detail: 'Argument wymagany. Oczekiwana wartość liczbowa.' },
-            cumulative: { name: 'cumulative', detail: 'Argument wymagany. Wartość logiczna, która określa postać zwracanego rozkładu prawdopodobieństwa. Jeśli argument skumulowany ma wartość PRAWDA, funkcja ROZKŁAD.POISSON zwraca skumulowane prawdopodobieństwo Poissona, że liczba przypadkowych zdarzeń będzie między zero a x włącznie; jeśli ma wartość FAŁSZ, funkcja zwraca funkcję masy prawdopodobieństwa Poissona, że liczba zdarzeń będzie równa dokładnie x.' },
+            mean: { name: 'średnia', detail: 'Argument wymagany. Oczekiwana wartość liczbowa.' },
+            cumulative: { name: 'skumulowany', detail: 'Argument wymagany. Wartość logiczna, która określa postać zwracanego rozkładu prawdopodobieństwa. Jeśli argument skumulowany ma wartość PRAWDA, funkcja ROZKŁAD.POISSON zwraca skumulowane prawdopodobieństwo Poissona, że liczba przypadkowych zdarzeń będzie między zero a x włącznie; jeśli ma wartość FAŁSZ, funkcja zwraca funkcję masy prawdopodobieństwa Poissona, że liczba zdarzeń będzie równa dokładnie x.' },
         },
     },
     QUARTILE: {
@@ -429,8 +429,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica lub zakres komórek z wartościami liczbowymi, dla których ma zostać obliczona wartość kwartylu.' },
-            quart: { name: 'quart', detail: 'Wymagane. Wskazuje, która wartość ma zostać zwrócona.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica lub zakres komórek z wartościami liczbowymi, dla których ma zostać obliczona wartość kwartylu.' },
+            quart: { name: 'kwartyl', detail: 'Wymagane. Wskazuje, która wartość ma zostać zwrócona.' },
         },
     },
     RANK: {
@@ -443,9 +443,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wymagane. Liczba, której pozycja ma zostać określona.' },
-            ref: { name: 'ref', detail: 'Wymagane. Odwołanie do listy liczb. Nieliczbowe wartości argumentu lista są ignorowane.' },
-            order: { name: 'order', detail: 'Opcjonalne. Liczba wskazująca sposób określania pozycji liczby. Jeżeli argument lp jest równy 0 lub jest pominięty, program Microsoft Excel określa pozycję liczby, jak gdyby argument lista był listą sortowaną w kolejności malejącej. Jeżeli argument lp ma dowolną wartość niezerową, program Microsoft Excel określa pozycję liczby, jak gdyby argument lista był listą sortowaną w kolejności rosnącej.' },
+            number: { name: 'liczba', detail: 'Wymagane. Liczba, której pozycja ma zostać określona.' },
+            ref: { name: 'lista', detail: 'Wymagane. Odwołanie do listy liczb. Nieliczbowe wartości argumentu lista są ignorowane.' },
+            order: { name: 'lp', detail: 'Opcjonalne. Liczba wskazująca sposób określania pozycji liczby. Jeżeli argument lp jest równy 0 lub jest pominięty, program Microsoft Excel określa pozycję liczby, jak gdyby argument lista był listą sortowaną w kolejności malejącej. Jeżeli argument lp ma dowolną wartość niezerową, program Microsoft Excel określa pozycję liczby, jak gdyby argument lista był listą sortowaną w kolejności rosnącej.' },
         },
     },
     STDEV: {
@@ -458,8 +458,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający próbce populacji.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających próbce populacji. Zamiast argumentów rozdzielonych średnikami można użyć pojedynczej tablicy lub odwołania do tablicy.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający próbce populacji.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających próbce populacji. Zamiast argumentów rozdzielonych średnikami można użyć pojedynczej tablicy lub odwołania do tablicy.' },
         },
     },
     STDEVP: {
@@ -472,8 +472,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający populacji.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających populacji. Zamiast argumentów rozdzielonych średnikami można użyć pojedynczej tablicy lub odwołania do tablicy.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający populacji.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających populacji. Zamiast argumentów rozdzielonych średnikami można użyć pojedynczej tablicy lub odwołania do tablicy.' },
         },
     },
     TDIST: {
@@ -487,8 +487,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość liczbowa, przy której należy oszacować rozkład.' },
-            degFreedom: { name: 'degFreedom', detail: 'Wymagane. Liczba całkowita oznaczająca liczbę stopni swobody.' },
-            tails: { name: 'tails', detail: 'Wymagane. Określa liczbę stron zwracanego układu. Jeśli strony = 1, funkcja ROZKŁAD.T zwraca rozkład jednostronny. Jeśli strony = 2, funkcja ROZKŁAD.T zwraca rozkład dwustronny.' },
+            degFreedom: { name: 'stopnie_swobody', detail: 'Wymagane. Liczba całkowita oznaczająca liczbę stopni swobody.' },
+            tails: { name: 'strony', detail: 'Wymagane. Określa liczbę stron zwracanego układu. Jeśli strony = 1, funkcja ROZKŁAD.T zwraca rozkład jednostronny. Jeśli strony = 2, funkcja ROZKŁAD.T zwraca rozkład dwustronny.' },
         },
     },
     TINV: {
@@ -501,8 +501,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Argument wymagany. Prawdopodobieństwo skojarzone z rozkładem dwustronnym t-Studenta.' },
-            degFreedom: { name: 'degFreedom', detail: 'Argument wymagany. Liczba stopni swobody charakteryzująca rozkład.' },
+            probability: { name: 'prawdopodobieństwo', detail: 'Argument wymagany. Prawdopodobieństwo skojarzone z rozkładem dwustronnym t-Studenta.' },
+            degFreedom: { name: 'stopnie_swobody', detail: 'Argument wymagany. Liczba stopni swobody charakteryzująca rozkład.' },
         },
     },
     TTEST: {
@@ -515,10 +515,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Argument wymagany. Pierwszy zbiór danych.' },
-            array2: { name: 'array2', detail: 'Argument wymagany. Drugi zbiór danych.' },
-            tails: { name: 'tails', detail: 'Argument wymagany. Określa liczbę stron rozkładu. Jeśli argument strony = 1, funkcja TEST.T stosuje rozkład jednostronny. Jeśli argument strony = 2, funkcja TEST.T stosuje rozkład dwustronny.' },
-            type: { name: 'type', detail: 'Argument wymagany. Typ testu t, który należy przeprowadzić.' },
+            array1: { name: 'tablica1', detail: 'Argument wymagany. Pierwszy zbiór danych.' },
+            array2: { name: 'tablica2', detail: 'Argument wymagany. Drugi zbiór danych.' },
+            tails: { name: 'strony', detail: 'Argument wymagany. Określa liczbę stron rozkładu. Jeśli argument strony = 1, funkcja TEST.T stosuje rozkład jednostronny. Jeśli argument strony = 2, funkcja TEST.T stosuje rozkład dwustronny.' },
+            type: { name: 'typ', detail: 'Argument wymagany. Typ testu t, który należy przeprowadzić.' },
         },
     },
     VAR: {
@@ -526,13 +526,13 @@ const locale: typeof enUS = {
         abstract: 'Szacuje wariancję na podstawie próbki.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/var-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający próbce populacji.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających próbce populacji.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający próbce populacji.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających próbce populacji.' },
         },
     },
     VARP: {
@@ -540,13 +540,13 @@ const locale: typeof enUS = {
         abstract: 'Oblicza wariancję na podstawie całej populacji.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/varp-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający populacji.' },
-            number2: { name: 'number2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających populacji.' },
+            number1: { name: 'liczba1', detail: 'Wymagane. Pierwszy argument liczbowy odpowiadający populacji.' },
+            number2: { name: 'liczba2', detail: 'Opcjonalne. Od 2 do 255 argumentów liczbowych odpowiadających populacji.' },
         },
     },
     WEIBULL: {
@@ -560,9 +560,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Argument wymagany. Wartość, dla której ta funkcja ma zostać obliczona.' },
-            alpha: { name: 'alpha', detail: 'Argument wymagany. Parametr rozkładu.' },
+            alpha: { name: 'alfa', detail: 'Argument wymagany. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Argument wymagany. Parametr rozkładu.' },
-            cumulative: { name: 'cumulative', detail: 'Argument wymagany. Wyznacza postać funkcji.' },
+            cumulative: { name: 'skumulowany', detail: 'Argument wymagany. Wyznacza postać funkcji.' },
         },
     },
     ZTEST: {
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Wymagane. Tablica lub zakres danych, w stosunku do którego ma być testowana wartość x.' },
+            array: { name: 'tablica', detail: 'Wymagane. Tablica lub zakres danych, w stosunku do którego ma być testowana wartość x.' },
             x: { name: 'x', detail: 'Argument wymagany. Testowana wartość.' },
             sigma: { name: 'sigma', detail: 'Opcjonalne. Odchylenie standardowe populacji (znane). W przypadku pomięcia tego argumentu stosowane będzie odchylenie standardowe próbki.' },
         },

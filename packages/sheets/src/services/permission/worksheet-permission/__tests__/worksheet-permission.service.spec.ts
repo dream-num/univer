@@ -34,6 +34,7 @@ import {
     RangeProtectionRuleModel,
     ViewStateEnum,
 } from '../../../../models/range-protection-rule.model';
+import { WorksheetInsertRowPermission } from '../../permission-point/worksheet/insert-row';
 import { WorksheetProtectionPointModel } from '../worksheet-permission-point.model';
 import { WorksheetProtectionRuleModel } from '../worksheet-permission-rule.model';
 import { WorksheetPermissionService } from '../worksheet-permission.service';
@@ -74,7 +75,7 @@ class TestPermissionService {
 class TestResourceManagerService {
     readonly resources: Array<{
         pluginName: string;
-        toJson: () => string;
+        toJson: (unitId: string) => string;
         parseJson: (json: string) => IObjectModel | IObjectPointModel;
         onLoad: (unitId: string, resources: IObjectModel | IObjectPointModel) => void;
         onUnLoad: (unitId: string) => void;
@@ -199,6 +200,30 @@ describe('WorksheetPermissionService', () => {
         expect(permissionService.updatedPermissionPoints.some((item) => item.value !== true)).toBe(true);
     });
 
+    it.each([true, false])('resets legacy unbound values only after the last protection, worksheet first: %s', (sheetFirst) => {
+        const unitId = 'book-1';
+        const subUnitId = 'sheet-1';
+        const common = { unitId, subUnitId, viewState: ViewStateEnum.OthersCanView, editState: EditStateEnum.OnlyMe };
+        worksheetRuleModel.addRule(unitId, { ...common, permissionId: 'sheet', unitType: UnitObject.Worksheet });
+        const range = {
+            ...common,
+            id: 'range',
+            permissionId: 'range-perm',
+            unitType: UnitObject.SelectRange,
+            ranges: [{ startRow: 1, endRow: 3, startColumn: 1, endColumn: 1 }],
+        };
+        rangeRuleModel.addRule(unitId, subUnitId, range);
+        const point = new WorksheetInsertRowPermission(unitId, subUnitId);
+        permissionService.updatePermissionPoint(point.id, false);
+        const removeSheet = () => worksheetRuleModel.deleteRule(unitId, subUnitId);
+        const removeRange = () => rangeRuleModel.deleteRule(unitId, subUnitId, range.id);
+        const [first, last] = sheetFirst ? [removeSheet, removeRange] : [removeRange, removeSheet];
+        first();
+        expect(permissionService.getPermissionPoint(point.id)?.value).toBe(false);
+        last();
+        expect(permissionService.getPermissionPoint(point.id)?.value).toBe(true);
+    });
+
     it('restores worksheet rule and point snapshots and removes resources on unload', () => {
         const ruleResource = resourceManagerService.resources[0];
         const pointResource = resourceManagerService.resources[1];
@@ -214,8 +239,8 @@ describe('WorksheetPermissionService', () => {
 
         worksheetRuleModel.addRule('book-1', worksheetRule);
         worksheetPointModel.addRule(worksheetPoint);
-        expect(ruleResource.toJson()).toContain('worksheet-perm-1');
-        expect(pointResource.toJson()).toContain('worksheet-point-1');
+        expect(ruleResource.toJson('book-1')).toContain('worksheet-perm-1');
+        expect(pointResource.toJson('book-1')).toContain('worksheet-point-1');
         expect(ruleResource.parseJson('')).toEqual({});
         expect(pointResource.parseJson('{bad json')).toEqual({});
 
@@ -239,7 +264,7 @@ describe('WorksheetPermissionService', () => {
         const existingAddCount = permissionService.addedPermissionIds.length;
 
         ruleResource.onLoad('book-1', {
-            'sheet-1': [{
+            'book-1': [{
                 permissionId: 'worksheet-perm-1',
                 unitType: UnitObject.Worksheet,
                 unitId: 'book-1',

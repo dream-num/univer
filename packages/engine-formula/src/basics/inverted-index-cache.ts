@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import type { NumericTuple } from '@flatten-js/interval-tree';
-import IntervalTree from '@flatten-js/interval-tree';
-import { isRealNum, isTextFormat } from '@univerjs/core';
+import type { BBox } from '@univerjs/core';
+import { isRealNum, isTextFormat, RBush } from '@univerjs/core';
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { ErrorType } from './error-type';
 import { normalizeTextForComparison } from '../engine/utils/compare';
@@ -209,31 +208,68 @@ export class ColumnValueIndex extends Map<ValueTypeWithSymbol, Set<number>> {
     }
 }
 
-class ColumnCoverage extends IntervalTree<NumericTuple> {
-    private _recent: NumericTuple;
+export type RowInterval = [start: number, end: number];
+
+// Each column has its own tree. A unit width lets RBush compare area growth along the row axis.
+function rowBounds(start: number, end: number): BBox {
+    return { minX: 0, maxX: 1, minY: start, maxY: end };
+}
+
+class ColumnCoverage {
+    private readonly _tree = new RBush();
+    private _recent: BBox;
 
     constructor(start: number, end: number) {
-        super();
-        this._recent = [start, end];
-        this.insert(this._recent);
+        this._recent = rowBounds(start, end);
+        this._tree.insert(this._recent);
     }
 
-    covers(start: number, end: number) {
-        return start >= this._recent[0] && end <= this._recent[1];
+    private _coversRecent(start: number, end: number) {
+        return start >= this._recent.minY && end <= this._recent.maxY;
+    }
+
+    hasRow(row: number) {
+        return this._coversRecent(row, row) || this._tree.collides(rowBounds(row, row));
     }
 
     addRange(start: number, end: number) {
-        if (this.covers(start, end)) {
+        if (this._coversRecent(start, end)) {
             return;
         }
-        const merged: NumericTuple = [start, end];
-        for (const interval of this.search([Math.max(0, start - 1), end + 1])) {
-            merged[0] = Math.min(merged[0], interval[0]);
-            merged[1] = Math.max(merged[1], interval[1]);
-            this.remove(interval);
+        const merged = rowBounds(start, end);
+        for (const interval of this._tree.search(rowBounds(start - 1, end + 1))) {
+            merged.minY = Math.min(merged.minY, interval.minY);
+            merged.maxY = Math.max(merged.maxY, interval.maxY);
+            this._tree.remove(interval);
         }
-        this.insert(merged);
+        this._tree.insert(merged);
         this._recent = merged;
+    }
+
+    getCoverage(start: number, end: number) {
+        const rowsInCache: RowInterval[] = [];
+        const rowsNotInCache: RowInterval[] = [];
+        if (this._coversRecent(start, end)) {
+            rowsInCache.push([start, end]);
+            return { rowsInCache, rowsNotInCache };
+        }
+
+        const intervals = this._tree.search(rowBounds(start, end));
+        intervals.sort((a, b) => a.minY - b.minY);
+        let nextRow = start;
+        for (const { minY, maxY } of intervals) {
+            if (nextRow < minY) {
+                rowsNotInCache.push([nextRow, minY - 1]);
+            }
+            const lastRow = Math.min(maxY, end);
+            rowsInCache.push([Math.max(minY, start), lastRow]);
+            nextRow = lastRow + 1;
+        }
+        // On a complete miss the caller scans the entire range itself.
+        if (intervals.length && nextRow <= end) {
+            rowsNotInCache.push([nextRow, end]);
+        }
+        return { rowsInCache, rowsNotInCache };
     }
 }
 
@@ -281,7 +317,7 @@ export class InvertedIndexCache {
         }
     }
 
-    getCellPositions(unitId: string, sheetId: string, column: number, value: ValueTypeWithNullUndefined, ranges: NumericTuple[]): {
+    getCellPositions(unitId: string, sheetId: string, column: number, value: ValueTypeWithNullUndefined, ranges: RowInterval[]): {
         errorType: ErrorType | null;
         matchingRows: number[];
     } | undefined {
@@ -379,16 +415,7 @@ export class InvertedIndexCache {
 
         const columnMap = this._continueBuildingCache.get(unitId)?.get(sheetId)?.get(column);
 
-        if (!columnMap) {
-            return true;
-        }
-
-        if (columnMap.covers(row, row)) {
-            return false;
-        }
-        const result = columnMap.search([row, row]);
-
-        return result.length === 0;
+        return !columnMap?.hasRow(row);
     }
 
     canUseCache(unitId: string, sheetId: string, column: number, rangeStartRow: number, rangeEndRow: number) {
@@ -401,62 +428,7 @@ export class InvertedIndexCache {
             };
         }
 
-        if (columnMap.covers(rangeStartRow, rangeEndRow)) {
-            return { rowsInCache: [[rangeStartRow, rangeEndRow] as NumericTuple], rowsNotInCache: [] };
-        }
-
-        const result = columnMap.search([rangeStartRow, rangeEndRow]);
-
-        if (result.length === 0) {
-            return {
-                rowsInCache: [],
-                rowsNotInCache: [],
-            };
-        }
-
-        result.sort((a, b) => a[0] - b[0]);
-
-        const rowsInCache: NumericTuple[] = [];
-        const rowsNotInCache: NumericTuple[] = [];
-
-        let _rangeStartRow = rangeStartRow;
-
-        for (let i = 0; i < result.length; i++) {
-            const [start, end] = result[i];
-
-            if (_rangeStartRow >= start) {
-                if (rangeEndRow <= end) {
-                    rowsInCache.push([_rangeStartRow, rangeEndRow]);
-                    break;
-                }
-
-                rowsInCache.push([_rangeStartRow, end]);
-                _rangeStartRow = end + 1;
-
-                if (i === result.length - 1 && _rangeStartRow <= rangeEndRow) {
-                    rowsNotInCache.push([_rangeStartRow, rangeEndRow]);
-                }
-            } else {
-                if (rangeEndRow > end) {
-                    rowsInCache.push([start, end]);
-                    rowsNotInCache.push([_rangeStartRow, start - 1]);
-                    _rangeStartRow = end + 1;
-
-                    if (i === result.length - 1 && _rangeStartRow <= rangeEndRow) {
-                        rowsNotInCache.push([_rangeStartRow, rangeEndRow]);
-                    }
-                    continue;
-                }
-
-                rowsInCache.push([start, rangeEndRow]);
-                rowsNotInCache.push([_rangeStartRow, start - 1]);
-            }
-        }
-
-        return {
-            rowsInCache,
-            rowsNotInCache,
-        };
+        return columnMap.getCoverage(rangeStartRow, rangeEndRow);
     }
 
     deleteUnit(unitId: string): void {

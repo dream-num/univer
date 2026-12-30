@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'Der Bereich ist geschützt, und Sie haben keine Bearbeitungsberechtigung. Um zu bearbeiten, wenden Sie sich bitte an den Ersteller.',
+            editErr: 'Sie haben keine Berechtigung, Objekte auf diesem Arbeitsblatt zu bearbeiten. Wenden Sie sich bei Bedarf an den Ersteller.',
         },
     },
 };

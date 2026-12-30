@@ -15,7 +15,29 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { getColorStyleForCanvas } from '../color';
+import { getColorStyleForCanvas, getWordAutomaticTextColor, getWordShadingColor } from '../color';
+
+describe('Word automatic text contrast', () => {
+    it.each([
+        ['#c00000', true],
+        ['#4a4a4a', true],
+        ['#4b4b4b', false],
+        ['rgba(0,0,0,0.2)', false],
+    ])('uses the rendered shading %s to decide whether automatic text is white', (rgb, dark) => {
+        const shading = getWordShadingColor(rgb, { r: 255, g: 255, b: 255 });
+        expect(getWordAutomaticTextColor(shading)).toBe(dark ? '#ffffff' : 'rgb(0,0,0)');
+    });
+
+    it.each([
+        ['#242424', 'rgb(0,0,0)'],
+        ['#585858', 'rgb(0,0,0)'],
+        ['#a0a0a0', '#ffffff'],
+        ['rgba(255,255,255,0.3)', 'rgb(0,0,0)'],
+    ])('chooses the higher-contrast rendered text against dark-mode shading %s', (rgb, expected) => {
+        const shading = getWordShadingColor(rgb, { r: 0, g: 0, b: 0 });
+        expect(getWordAutomaticTextColor(shading, { black: 1, white: 0 })).toBe(expected);
+    });
+});
 
 describe('getColorStyleForCanvas', () => {
     it.each(['auto', '#auto', 'AUTO'])('uses the renderer default for Word automatic color %s', (rgb) => {

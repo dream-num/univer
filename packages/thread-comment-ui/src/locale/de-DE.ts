@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Antworten oder andere mit @ erwähnen',
             reply: 'Kommentar',
+            cancelReply: 'Gezielte Antwort abbrechen',
             cancel: 'Abbrechen',
             save: 'Speichern',
+            saveUnconfirmed: 'Speichern nicht bestätigt. Dein Entwurf bleibt hier. Es gibt keinen automatischen Neuversuch. Prüfe vor einem erneuten Versuch die Kommentare.',
         },
         item: {
+            reply: 'Antworten',
+            showOriginal: 'Ursprünglichen Kommentar anzeigen',
+            backToReply: 'Zurück zur Antwort',
+            deletedComment: 'Gelöschter Kommentar',
             markResolved: 'Als gelöst markieren',
             markUnresolved: 'Als ungelöst markieren',
             edit: 'Bearbeiten',

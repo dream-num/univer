@@ -14,11 +14,22 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable, IDocDrawingBase, IDocDrawingPosition, Nullable } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IDisposable,
+    IDocDrawingBase,
+    IDocDrawingPosition,
+    IObjectPositionH,
+    IObjectPositionV,
+    ISize,
+    Nullable,
+} from '@univerjs/core';
 import type { IDrawingDocTransform, IUpdateDrawingDocTransformCommandParams } from '@univerjs/docs-drawing';
 import type {
     BaseObject,
     Documents,
+    IDocumentSkeletonColumnGroup,
+    IDocumentSkeletonColumnGroupColumn,
     IDocumentSkeletonGlyph,
     IDocumentSkeletonPage,
     IDocumentSkeletonRow,
@@ -67,7 +78,7 @@ import {
     IMoveInlineDrawingCommand,
     ITransformNonInlineDrawingCommand,
 } from '../commands/commands/update-doc-drawing.command';
-import { findDrawingAnchor, getDrawingWrappingPosition } from '../utils/drawing-wrapping-position';
+import { findDrawingAnchorLookup, getDrawingWrappingPosition } from '../utils/drawing-wrapping-position';
 import {
     getDocsDrawingBehindText,
     getDocsDrawingClipPage,
@@ -84,6 +95,23 @@ interface IDrawingCache {
     width: number;
     height: number;
     angle: number;
+}
+
+interface IPendingMultiTransformCommit {
+    drawingId: string;
+    expected: {
+        size?: ISize;
+        angle?: number;
+        positionH?: IObjectPositionH;
+        positionV?: IObjectPositionV;
+    };
+    nextBaseline: {
+        left?: number;
+        top?: number;
+        width?: number;
+        height?: number;
+        angle?: number;
+    };
 }
 
 interface IDrawingAnchor {
@@ -131,7 +159,7 @@ export function shouldUseDocsDrawingOuterPageOrigin(config: {
     width: number;
 }): boolean {
     const { drawing, height, hostPage, page, width } = config;
-    if (drawing.layoutType !== PositionedObjectLayoutType.WRAP_NONE) {
+    if (drawing.layoutType === PositionedObjectLayoutType.INLINE) {
         return false;
     }
 
@@ -145,7 +173,41 @@ export function shouldUseDocsDrawingOuterPageOrigin(config: {
         page,
     });
 
-    return getDocsPageRelativeDrawingAnchorPage({ page, clipPage, hostPage }) != null;
+    return getDocsPageRelativeDrawingAnchorPage({
+        page,
+        clipPage,
+        hostPage,
+        drawingLayoutType: drawing.layoutType,
+    }) != null;
+}
+
+function getObjectSceneOrigin(object: Pick<BaseObject, 'left' | 'top'> & Partial<Pick<BaseObject, 'isInGroup' | 'ancestorTransform'>>): { left: number; top: number } {
+    if (object.isInGroup && object.ancestorTransform) {
+        const origin = object.ancestorTransform.applyPoint(Vector2.FromArray([0, 0]));
+        return { left: origin.x, top: origin.y };
+    }
+    return { left: object.left, top: object.top };
+}
+
+function getColumnGroupContainerContext(page: IDocumentSkeletonPage): Nullable<{
+    hostPage: IDocumentSkeletonPage;
+    offset: { left: number; top: number };
+}> {
+    const column = page.parent as IDocumentSkeletonColumnGroupColumn | undefined;
+    const group = column?.parent as IDocumentSkeletonColumnGroup | undefined;
+    const hostPage = group?.parent as IDocumentSkeletonPage | undefined;
+
+    if (!column || !group || !hostPage || column.page !== page || !group.columns?.includes(column)) {
+        return null;
+    }
+
+    return {
+        hostPage,
+        offset: {
+            left: group.left + column.left + page.marginLeft,
+            top: group.top + column.top + page.marginTop,
+        },
+    };
 }
 
 // Listen doc drawing transformer change, and update drawing data.
@@ -154,7 +216,9 @@ export class DocDrawingTransformerController extends Disposable {
     private _listenerOnImageMap = new Map<string, IDisposable>();
     // Use to cache the drawings is under transforming or scaling.
     private _transformerCache: Map<string, IDrawingCache> = new Map();
+    private _multiTransformEpoch = 0;
     private _anchorShape: Nullable<Rect>;
+    private _lastAnchorHitPreviewOnly = false;
 
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
@@ -173,6 +237,7 @@ export class DocDrawingTransformerController extends Disposable {
         }
         this._listenerOnImageMap.clear();
         this._transformerCache.clear();
+        this._multiTransformEpoch += 1;
         this._anchorShape?.dispose();
         this._anchorShape = null;
         super.dispose();
@@ -219,6 +284,7 @@ export class DocDrawingTransformerController extends Disposable {
 
         const listeners = new DisposableCollection();
         listeners.add(toDisposable(() => {
+            this._multiTransformEpoch += 1;
             for (const [id, cached] of this._transformerCache) {
                 if (cached.drawing.unitId === unitId) {
                     this._transformerCache.delete(id);
@@ -232,11 +298,12 @@ export class DocDrawingTransformerController extends Disposable {
         listeners.add(
             toDisposable(
                 transformer.changeStart$.subscribe((state) => {
+                    this._multiTransformEpoch += 1;
                     this._transformerCache.clear();
                     const { objects } = state;
 
                     for (const object of objects.values()) {
-                        const { oKey, width, height, left, top, angle } = object;
+                        const { oKey, width, height, angle } = object;
                         const drawing = this._drawingManagerService.getDrawingOKey(oKey);
                         if (drawing == null) {
                             continue;
@@ -253,10 +320,11 @@ export class DocDrawingTransformerController extends Disposable {
                         }
 
                         if (drawingData != null) {
+                            const sceneOrigin = getObjectSceneOrigin(object);
                             this._transformerCache.set(drawing.drawingId, {
                                 drawing: drawingData,
-                                top,
-                                left,
+                                top: sceneOrigin.top,
+                                left: sceneOrigin.left,
                                 width,
                                 height,
                                 angle,
@@ -284,7 +352,8 @@ export class DocDrawingTransformerController extends Disposable {
                     if (objects.size === 1) {
                         const drawingCache: Nullable<IDrawingCache> = this._transformerCache.values().next().value;
                         const object: BaseObject = objects.values().next().value!;
-                        const { width, height, top, left, angle } = object;
+                        const { width, height, angle } = object;
+                        const { left, top } = getObjectSceneOrigin(object);
 
                         if (
                             drawingCache &&
@@ -337,7 +406,8 @@ export class DocDrawingTransformerController extends Disposable {
                     } else if (objects.size === 1) {
                         const drawingCache: Nullable<IDrawingCache> = this._transformerCache.values().next().value;
                         const object: BaseObject = objects.values().next().value!;
-                        const { width, height, top, left, angle } = object;
+                        const { width, height, angle } = object;
+                        const { left, top } = getObjectSceneOrigin(object);
 
                         if (
                             drawingCache &&
@@ -347,24 +417,29 @@ export class DocDrawingTransformerController extends Disposable {
                             left === drawingCache.left &&
                             angle === drawingCache.angle
                         ) {
+                            this._transformerCache.clear();
                             return;
                         }
 
-                        if (drawingCache && drawingCache.drawing.layoutType === PositionedObjectLayoutType.INLINE) {
-                            // Handle inline drawing.
+                        const latestDrawing = drawingCache ? this._getLiveEditableDrawing(drawingCache.drawing, object) : null;
+                        if (drawingCache && latestDrawing) {
+                            if (latestDrawing.layoutType === PositionedObjectLayoutType.INLINE) {
+                                // Handle inline drawing.
 
-                            if (width !== drawingCache.width || height !== drawingCache.height || angle !== drawingCache.angle) {
-                                this._updateDrawingSize(drawingCache, object);
-                            } else if (offsetX != null && offsetY != null) {
-                                this._moveInlineDrawing(drawingCache.drawing, offsetX, offsetY);
+                                if (width !== drawingCache.width || height !== drawingCache.height || angle !== drawingCache.angle) {
+                                    this._updateDrawingSize({ ...drawingCache, drawing: latestDrawing }, object);
+                                } else if (offsetX != null && offsetY != null) {
+                                    this._moveInlineDrawing(latestDrawing, offsetX, offsetY);
+                                }
+                            } else {
+                                // Handle non-inline drawing.
+                                this._nonInlineDrawingTransform(latestDrawing, object);
                             }
-                        } else if (drawingCache) {
-                            // Handle non-inline drawing.
-                            this._nonInlineDrawingTransform(drawingCache.drawing, object);
                         }
                     }
 
                     this._transformerCache.clear();
+                    this._multiTransformEpoch += 1;
                 })
             )
         );
@@ -377,12 +452,15 @@ export class DocDrawingTransformerController extends Disposable {
             return;
         }
 
+        const gestureEpoch = this._multiTransformEpoch;
         const drawings: IDrawingDocTransform[] = [];
+        const pendingCommits: IPendingMultiTransformCommit[] = [];
         let unitId;
         let subUnitId;
         // The new position is calculated based on the offset.
         for (const object of objects.values()) {
-            const { oKey, left, top, angle } = object;
+            const { oKey, angle } = object;
+            const { left, top } = getObjectSceneOrigin(object);
             let { width, height } = object;
             const drawing = this._drawingManagerService.getDrawingOKey(oKey);
             if (drawing == null) {
@@ -403,7 +481,23 @@ export class DocDrawingTransformerController extends Disposable {
                 continue;
             }
 
-            const { drawing: drawingData, top: oldTop, left: oldLeft, width: oldWidth, height: oldHeight, angle: oldAngle } = drawingCache;
+            const liveDrawing = this._getLiveEditableDrawing(drawingCache.drawing, object);
+            if (liveDrawing == null) {
+                continue;
+            }
+
+            const { top: oldTop, left: oldLeft, width: oldWidth, height: oldHeight, angle: oldAngle } = drawingCache;
+            const drawingData = liveDrawing;
+
+            const manager = this._renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
+            const skeleton = manager?.getSkeleton()?.getSkeletonData();
+            const viewModel = manager?.getViewModel?.();
+            const anchorLookup = skeleton
+                ? findDrawingAnchorLookup(unitId, drawing.drawingId, skeleton, viewModel?.getEditArea(), drawingData)
+                : { anchor: null, previewOnly: false };
+            if (anchorLookup.previewOnly) {
+                continue;
+            }
 
             const { width: maxWidth, height: maxHeight } = this._getPageContentSize(drawingData);
 
@@ -411,15 +505,21 @@ export class DocDrawingTransformerController extends Disposable {
             width = Math.min(width, maxWidth);
             height = Math.min(height, maxHeight);
 
+            const expected: IPendingMultiTransformCommit['expected'] = {};
+            const nextBaseline: IPendingMultiTransformCommit['nextBaseline'] = {};
+            let pushed = false;
+
             if (oldWidth !== width || oldHeight !== height) {
+                const nextSize = { width, height };
                 drawings.push({
                     drawingId: drawing.drawingId,
                     key: 'size',
-                    value: {
-                        width,
-                        height,
-                    },
+                    value: nextSize,
                 });
+                expected.size = nextSize;
+                nextBaseline.width = width;
+                nextBaseline.height = height;
+                pushed = true;
             }
 
             if (oldAngle !== angle) {
@@ -428,6 +528,9 @@ export class DocDrawingTransformerController extends Disposable {
                     key: 'angle',
                     value: angle,
                 });
+                expected.angle = angle;
+                nextBaseline.angle = angle;
+                pushed = true;
             }
 
             if (oldTop !== top || oldLeft !== left) {
@@ -437,48 +540,109 @@ export class DocDrawingTransformerController extends Disposable {
                 let resolvedPosition: IDocDrawingPosition | undefined;
                 const hasHorizontalOffset = positionH.posOffset != null && positionH.align == null;
                 const hasVerticalOffset = positionV.posOffset != null && positionV.align == null;
-                if (!hasHorizontalOffset || !hasVerticalOffset) {
-                    const manager = this._renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
-                    const skeleton = manager?.getSkeleton().getSkeletonData();
-                    const viewModel = manager?.getViewModel();
-                    const anchor = skeleton && viewModel ? findDrawingAnchor(unitId, drawing.drawingId, skeleton, viewModel.getEditArea(), drawingData) : null;
-                    if (anchor) {
-                        resolvedPosition = getDrawingWrappingPosition(anchor, drawingData.layoutType, undefined, undefined, { left: horizontalDelta, top: verticalDelta });
-                    }
+                if ((!hasHorizontalOffset || !hasVerticalOffset) && anchorLookup.anchor) {
+                    resolvedPosition = getDrawingWrappingPosition(
+                        anchorLookup.anchor,
+                        drawingData.layoutType,
+                        undefined,
+                        undefined,
+                        { left: horizontalDelta, top: verticalDelta }
+                    );
                 }
                 const posOffsetV = hasVerticalOffset ? positionV.posOffset! + verticalDelta : resolvedPosition?.positionV.posOffset;
                 const posOffsetH = hasHorizontalOffset ? positionH.posOffset! + horizontalDelta : resolvedPosition?.positionH.posOffset;
 
                 if (verticalDelta !== 0 && posOffsetV != null) {
+                    const nextPositionV: IObjectPositionV = {
+                        relativeFrom: positionV.relativeFrom,
+                        posOffset: posOffsetV,
+                    };
                     drawings.push({
                         drawingId: drawing.drawingId,
                         key: 'positionV',
-                        value: {
-                            relativeFrom: positionV.relativeFrom,
-                            posOffset: posOffsetV,
-                        },
+                        value: nextPositionV,
                     });
+                    expected.positionV = nextPositionV;
+                    nextBaseline.top = top;
+                    pushed = true;
                 }
 
                 if (horizontalDelta !== 0 && posOffsetH != null) {
+                    const nextPositionH: IObjectPositionH = {
+                        relativeFrom: positionH.relativeFrom,
+                        posOffset: posOffsetH,
+                    };
                     drawings.push({
                         drawingId: drawing.drawingId,
                         key: 'positionH',
-                        value: {
-                            relativeFrom: positionH.relativeFrom,
-                            posOffset: posOffsetH,
-                        },
+                        value: nextPositionH,
                     });
+                    expected.positionH = nextPositionH;
+                    nextBaseline.left = left;
+                    pushed = true;
                 }
+            }
+
+            if (pushed) {
+                pendingCommits.push({
+                    drawingId: drawing.drawingId,
+                    expected,
+                    nextBaseline,
+                });
             }
         }
 
         if (drawings.length > 0 && unitId && subUnitId) {
-            this._commandService.executeCommand<IUpdateDrawingDocTransformCommandParams>(UpdateDrawingDocTransformCommand.id, {
+            const execution = this._commandService.executeCommand<IUpdateDrawingDocTransformCommandParams>(UpdateDrawingDocTransformCommand.id, {
                 unitId,
                 subUnitId,
                 drawings,
             });
+            this._syncCommittedMultiTransformCache(unitId, pendingCommits);
+            Promise.resolve(execution).then((result) => {
+                if (result && gestureEpoch === this._multiTransformEpoch) {
+                    this._syncCommittedMultiTransformCache(unitId, pendingCommits);
+                }
+            }).catch(() => undefined);
+        }
+    }
+
+    private _syncCommittedMultiTransformCache(unitId: string, pendingCommits: IPendingMultiTransformCommit[]): void {
+        if (pendingCommits.length === 0) {
+            return;
+        }
+        const documentDataModel = this._univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
+        if (!documentDataModel) {
+            return;
+        }
+        const snapshot = documentDataModel.getSnapshot();
+        for (const commit of pendingCommits) {
+            const cache = this._transformerCache.get(commit.drawingId);
+            if (!cache) {
+                continue;
+            }
+            const liveDrawing = findDocDrawing(snapshot, commit.drawingId)?.drawing;
+            if (!liveDrawing) {
+                continue;
+            }
+            const { expected, nextBaseline } = commit;
+            if (expected.size && Tools.diffValue(liveDrawing.docTransform.size, expected.size)) {
+                cache.width = nextBaseline.width!;
+                cache.height = nextBaseline.height!;
+                delete expected.size;
+            }
+            if (expected.angle !== undefined && Tools.diffValue(liveDrawing.docTransform.angle, expected.angle)) {
+                cache.angle = nextBaseline.angle!;
+                delete expected.angle;
+            }
+            if (expected.positionH && Tools.diffValue(liveDrawing.docTransform.positionH, expected.positionH)) {
+                cache.left = nextBaseline.left!;
+                delete expected.positionH;
+            }
+            if (expected.positionV && Tools.diffValue(liveDrawing.docTransform.positionV, expected.positionV)) {
+                cache.top = nextBaseline.top!;
+                delete expected.positionV;
+            }
         }
     }
 
@@ -567,6 +731,7 @@ export class DocDrawingTransformerController extends Disposable {
 
     // eslint-disable-next-line max-lines-per-function, complexity
     private _getDrawingAnchor(drawing: IDocDrawingBase, object: BaseObject): Nullable<IDrawingAnchor> {
+        this._lastAnchorHitPreviewOnly = false;
         const currentRender = this._renderManagerService.getRenderUnitById(drawing.unitId);
         const skeleton = currentRender?.with(DocSkeletonManagerService).getSkeleton();
 
@@ -577,12 +742,12 @@ export class DocDrawingTransformerController extends Disposable {
 
         const { pages, skeHeaders, skeFooters } = skeletonData;
 
-        const { mainComponent, scene } = currentRender;
+        const { mainComponent } = currentRender;
         const documentComponent = mainComponent as Documents;
-        const activeViewport = scene.getViewports()[0];
         const offsetConfig = documentComponent.getOffsetConfig();
         const { pageLayoutType = PageLayoutType.VERTICAL, pageMarginLeft, pageMarginTop, docsLeft, docsTop } = offsetConfig;
-        const { left, top, angle } = object;
+        const { angle } = object;
+        const { left, top } = getObjectSceneOrigin(object);
         let { width, height } = object;
         const { positionV, positionH } = drawing.docTransform;
 
@@ -604,9 +769,7 @@ export class DocDrawingTransformerController extends Disposable {
             angle,
         };
 
-        const { x, y } = scene.getViewportScrollXY(activeViewport);
-
-        const coord = this._getTransformCoordForDocumentOffset(documentComponent, activeViewport, left - x, top - y);
+        const coord = this._getTransformCoordForScenePoint(documentComponent, left, top);
         if (coord == null) {
             return;
         }
@@ -645,12 +808,32 @@ export class DocDrawingTransformerController extends Disposable {
 
         this._liquid.reset();
 
-        const tableCellContext = page.type === DocumentSkeletonPageType.CELL ? getDocsTableCellAnchorContext(drawing.unitId, page) : null;
-        const anchorPage = tableCellContext?.hostPage ?? page;
+        let anchorPage = page;
+        let nestedContainerOffsetLeft = 0;
+        let nestedContainerOffsetTop = 0;
+        while (anchorPage.type === DocumentSkeletonPageType.CELL) {
+            const nestedContext = getDocsTableCellAnchorContext(drawing.unitId, anchorPage) ??
+                getColumnGroupContainerContext(anchorPage);
+            if (!nestedContext) {
+                return;
+            }
+            nestedContainerOffsetLeft += nestedContext.offset.left;
+            nestedContainerOffsetTop += nestedContext.offset.top;
+            anchorPage = nestedContext.hostPage;
+        }
+
         const pageType = anchorPage.type;
         const drawingHostPage = (page.type === DocumentSkeletonPageType.HEADER || page.type === DocumentSkeletonPageType.FOOTER) && segmentPage > -1
             ? pages[segmentPage]
             : undefined;
+        const rootTargetPage = segmentPage > -1 && (pageType === DocumentSkeletonPageType.HEADER || pageType === DocumentSkeletonPageType.FOOTER)
+            ? pages[segmentPage]
+            : anchorPage;
+        if (rootTargetPage == null || rootTargetPage.isLayoutPlaceholder || rootTargetPage.isMaterializationPlaceholder) {
+            this._lastAnchorHitPreviewOnly = Boolean(rootTargetPage?.isLayoutPlaceholder || rootTargetPage?.isMaterializationPlaceholder);
+            return;
+        }
+
         const useOuterPageOrigin = shouldUseDocsDrawingOuterPageOrigin({
             drawing,
             height: object.height,
@@ -660,10 +843,11 @@ export class DocDrawingTransformerController extends Disposable {
         });
         let pageOffsetLeft = this._liquid.x;
         let pageOffsetTop = this._liquid.y;
+        let matchedAnchorPage = false;
 
         for (const p of pages) {
             this._liquid.alignPage(p, documentComponent.pageAlignmentWidth);
-            const { headerId, footerId, pageHeight, pageWidth, marginLeft, marginBottom } = p;
+            const { headerId, footerId, pageHeight, pageWidth, marginLeft } = p;
             const pIndex = pages.indexOf(p);
 
             if (segmentPage > -1 && pIndex === segmentPage) {
@@ -691,7 +875,7 @@ export class DocDrawingTransformerController extends Disposable {
 
                         if (footerSke) {
                             this._liquid.translatePagePadding({
-                                marginTop: pageHeight - marginBottom + footerSke.marginTop,
+                                marginTop: pageHeight - footerSke.height - footerSke.marginBottom,
                                 marginLeft,
                             } as IDocumentSkeletonPage);
                         } else {
@@ -707,6 +891,7 @@ export class DocDrawingTransformerController extends Disposable {
                     }
                 }
 
+                matchedAnchorPage = true;
                 break;
             }
 
@@ -717,6 +902,7 @@ export class DocDrawingTransformerController extends Disposable {
 
             this._liquid.translatePagePadding(p);
             if (p === anchorPage) {
+                matchedAnchorPage = true;
                 break;
             }
 
@@ -724,8 +910,12 @@ export class DocDrawingTransformerController extends Disposable {
             this._liquid.translatePage(p, pageLayoutType, pageMarginLeft, pageMarginTop);
         }
 
-        if (tableCellContext) {
-            this._liquid.translate(tableCellContext.offset.left, tableCellContext.offset.top);
+        if (!matchedAnchorPage) {
+            return;
+        }
+
+        if (nestedContainerOffsetLeft !== 0 || nestedContainerOffsetTop !== 0) {
+            this._liquid.translate(nestedContainerOffsetLeft, nestedContainerOffsetTop);
         }
 
         if (positionV.relativeFrom === ObjectRelativeFromV.LINE) {
@@ -734,47 +924,90 @@ export class DocDrawingTransformerController extends Disposable {
             glyphAnchor = paragraphStartLine.divides?.[0]?.glyphGroup?.[0] ?? glyphAnchor;
         }
 
-        docTransform.positionH = {
-            relativeFrom: positionH.relativeFrom,
-            posOffset: left - this._liquid.x - docsLeft,
-        };
+        const drawingCache = this._transformerCache.get(drawing.drawingId);
+        const previousAnchor = drawingCache != null && (left === drawingCache.left || top === drawingCache.top)
+            ? findDrawingAnchorLookup(drawing.unitId, drawing.drawingId, skeletonData, undefined, drawing).anchor
+            : null;
+        const sameAnchorContainer = previousAnchor != null &&
+            previousAnchor.page === page &&
+            previousAnchor.hostPage === drawingHostPage;
 
-        switch (positionH.relativeFrom) {
-            case ObjectRelativeFromH.PAGE: {
-                if (useOuterPageOrigin) {
-                    docTransform.positionH.posOffset = left - pageOffsetLeft - docsLeft;
+        const preserveHorizontal = drawingCache != null &&
+            sameAnchorContainer &&
+            left === drawingCache.left &&
+            angle === drawingCache.angle &&
+            (positionH.align == null || width === drawingCache.width) &&
+            (positionH.relativeFrom !== ObjectRelativeFromH.COLUMN || (
+                !previousAnchor.skeDrawing.isPageBreak &&
+                previousAnchor.skeDrawing.columnLeft === column.left
+            ));
+
+        if (preserveHorizontal) {
+            docTransform.positionH = { ...positionH };
+        } else {
+            docTransform.positionH = {
+                relativeFrom: positionH.relativeFrom,
+                posOffset: left - this._liquid.x - docsLeft,
+            };
+
+            switch (positionH.relativeFrom) {
+                case ObjectRelativeFromH.PAGE: {
+                    docTransform.positionH.posOffset = useOuterPageOrigin
+                        ? left - pageOffsetLeft - docsLeft
+                        : left - this._liquid.x - docsLeft + page.marginLeft;
+                    break;
                 }
-                break;
-            }
-            case ObjectRelativeFromH.MARGIN: {
-                docTransform.positionH.posOffset = left - this._liquid.x - docsLeft - page.marginLeft;
-                break;
-            }
-            case ObjectRelativeFromH.COLUMN: {
-                docTransform.positionH.posOffset = left - this._liquid.x - docsLeft - column.left;
-                break;
+                case ObjectRelativeFromH.MARGIN: {
+                    docTransform.positionH.posOffset = left - this._liquid.x - docsLeft;
+                    break;
+                }
+                case ObjectRelativeFromH.COLUMN: {
+                    docTransform.positionH.posOffset = left - this._liquid.x - docsLeft - column.left;
+                    break;
+                }
             }
         }
 
-        docTransform.positionV = {
-            relativeFrom: positionV.relativeFrom,
-            posOffset: top - this._liquid.y - docsTop,
-        };
+        const preserveVertical = drawingCache != null &&
+            sameAnchorContainer &&
+            top === drawingCache.top &&
+            angle === drawingCache.angle &&
+            (positionV.align == null || height === drawingCache.height) &&
+            (
+                positionV.relativeFrom === ObjectRelativeFromV.PAGE ||
+                positionV.relativeFrom === ObjectRelativeFromV.MARGIN ||
+                (positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH &&
+                    !previousAnchor.skeDrawing.isPageBreak &&
+                    previousAnchor.skeDrawing.columnLeft === column.left &&
+                    previousAnchor.skeDrawing.blockAnchorTop === sectionTop + paragraphStartLine.top) ||
+                (positionV.relativeFrom === ObjectRelativeFromV.LINE &&
+                    previousAnchor.skeDrawing.columnLeft === column.left &&
+                    previousAnchor.skeDrawing.lineTop === sectionTop + line.top)
+            );
 
-        switch (positionV.relativeFrom) {
-            case ObjectRelativeFromV.PAGE: {
-                docTransform.positionV.posOffset = useOuterPageOrigin
-                    ? top - pageOffsetTop - docsTop
-                    : top - this._liquid.y - docsTop + page.marginTop;
-                break;
-            }
-            case ObjectRelativeFromV.LINE: {
-                docTransform.positionV.posOffset = top - this._liquid.y - docsTop - sectionTop - line.top;
-                break;
-            }
-            case ObjectRelativeFromV.PARAGRAPH: {
-                docTransform.positionV.posOffset = top - this._liquid.y - docsTop - sectionTop - paragraphStartLine.top;
-                break;
+        if (preserveVertical) {
+            docTransform.positionV = { ...positionV };
+        } else {
+            docTransform.positionV = {
+                relativeFrom: positionV.relativeFrom,
+                posOffset: top - this._liquid.y - docsTop,
+            };
+
+            switch (positionV.relativeFrom) {
+                case ObjectRelativeFromV.PAGE: {
+                    docTransform.positionV.posOffset = useOuterPageOrigin
+                        ? top - pageOffsetTop - docsTop
+                        : top - this._liquid.y - docsTop + page.marginTop;
+                    break;
+                }
+                case ObjectRelativeFromV.LINE: {
+                    docTransform.positionV.posOffset = top - this._liquid.y - docsTop - sectionTop - line.top;
+                    break;
+                }
+                case ObjectRelativeFromV.PARAGRAPH: {
+                    docTransform.positionV.posOffset = top - this._liquid.y - docsTop - sectionTop - paragraphStartLine.top;
+                    break;
+                }
             }
         }
 
@@ -866,7 +1099,8 @@ export class DocDrawingTransformerController extends Disposable {
     // and the upper and lower limits cannot exceed the page margin area.
     private _limitDrawingInPage(drawing: IDocDrawingBase, object: BaseObject) {
         const currentRender = this._renderManagerService.getRenderUnitById(drawing.unitId);
-        const { left, top, width, height, angle } = object;
+        const { width, height, angle } = object;
+        const { left, top } = getObjectSceneOrigin(object);
         const skeleton = currentRender?.with(DocSkeletonManagerService).getSkeleton();
 
         const skeletonData = skeleton?.getSkeletonData();
@@ -932,16 +1166,22 @@ export class DocDrawingTransformerController extends Disposable {
     }
 
     private _nonInlineDrawingTransform(drawing: IDocDrawingBase, object: BaseObject, isMoving = false) {
-        const objectPosition = drawing.isMultiTransform === BooleanNumber.TRUE ? object : this._limitDrawingInPage(drawing, object);
+        const sceneOrigin = getObjectSceneOrigin(object);
+        const objectPosition = drawing.isMultiTransform === BooleanNumber.TRUE
+            ? { left: sceneOrigin.left, top: sceneOrigin.top, width: object.width, height: object.height, angle: object.angle }
+            : this._limitDrawingInPage(drawing, object);
 
-        if (isMoving && objectPosition.top !== object.top) {
+        if (isMoving && objectPosition.top !== sceneOrigin.top) {
             return;
         }
 
         const anchor = this._getDrawingAnchor(drawing, objectPosition as BaseObject);
         const { offset, docTransform, segmentId, segmentPage } = anchor ?? {};
         if (offset == null || docTransform == null) {
-            // No need to change the anchor ,when the new anchor is not found. reuse the `_updateMultipleDrawingDocTransform` to modify the transform.
+            if (this._lastAnchorHitPreviewOnly) {
+                return;
+            }
+            // No need to change the anchor when the new anchor is not found. Reuse `_updateMultipleDrawingDocTransform` to modify the transform.
             return this._updateMultipleDrawingDocTransform(new Map([[drawing.drawingId, object]]));
         }
 
@@ -954,6 +1194,33 @@ export class DocDrawingTransformerController extends Disposable {
             segmentId,
             segmentPage,
         });
+    }
+
+    private _getLiveEditableDrawing(
+        drawing: IDocDrawingBase,
+        object?: Partial<Pick<BaseObject, 'visible' | 'evented'>>
+    ): Nullable<IDocDrawingBase> {
+        if (object?.visible === false || object?.evented === false) {
+            return null;
+        }
+        const runtimeDrawing = this._drawingManagerService.getDrawingByParam?.({
+            unitId: drawing.unitId,
+            subUnitId: drawing.subUnitId,
+            drawingId: drawing.drawingId,
+        }) as (IDocDrawingBase & { selectable?: boolean }) | undefined;
+        if (runtimeDrawing?.selectable === false) {
+            return null;
+        }
+        const documentDataModel = this._univerInstanceService.getUnit<DocumentDataModel>(drawing.unitId, UniverInstanceType.UNIVER_DOC);
+        if (!documentDataModel) {
+            return null;
+        }
+        return findDocDrawing(documentDataModel.getSnapshot(), drawing.drawingId)?.drawing ?? null;
+    }
+
+    private _getTransformCoordForScenePoint(document: Documents, sceneX: number, sceneY: number) {
+        const { documentTransform } = document.getOffsetConfig();
+        return documentTransform.clone().invert().applyPoint(Vector2.FromArray([sceneX, sceneY]));
     }
 
     private _getSceneAndTransformerByDrawingSearch(unitId: Nullable<string>) {

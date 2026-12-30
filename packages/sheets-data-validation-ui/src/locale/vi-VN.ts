@@ -48,7 +48,7 @@ const locale: typeof enUS = {
             removeAll: 'Xóa tất cả',
             add: 'Tạo quy tắc mới',
             range: 'Phạm vi áp dụng',
-            rangeError: 'Phạm vi không hợp pháp',
+            rangeError: 'Phạm vi không hợp lệ',
             type: 'Loại điều kiện',
             options: 'Cài đặt nâng cao',
             operator: 'Dữ liệu',

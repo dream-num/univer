@@ -18,9 +18,13 @@ import type {
     BooleanNumber,
     GridType,
     IDocStyleBase,
+    IDocumentData,
     IDocumentLayout,
     IDocumentStyle,
+    IMargin,
     IOffset,
+    IParagraph,
+    IParagraphStyle,
     IReferenceSource,
     IScale,
     ISectionBreakBase,
@@ -117,6 +121,8 @@ export interface IFooterIds {
 }
 
 export interface ISectionBreakConfig extends IDocStyleBase, ISectionBreakBase, IDocsConfig {
+    glyphStylePool?: ILayoutGlyphStylePool;
+    getBaseParagraphStyle?: (snapshot: IDocumentData, paragraph: Pick<IParagraph, 'paragraphStyle' | 'styleId'>) => Readonly<IParagraphStyle>;
     renderConfig?: IDocumentLayoutRenderConfig;
     sectionId: string;
     /** Cell continuation pages retain their segment and physical row-slice budgets. */
@@ -131,6 +137,8 @@ export interface ISectionBreakConfig extends IDocStyleBase, ISectionBreakBase, I
     footerIds?: IFooterIds;
     useFirstPageHeaderFooter?: BooleanNumber;
     evenAndOddHeaders?: BooleanNumber;
+    /** Authored section margins when Modern continuous layout overrides effective horizontal margins. */
+    declaredMargins?: IMargin;
 }
 
 export interface IParagraphTableCache {
@@ -174,7 +182,18 @@ export interface IParagraphConfig {
     // sectionBreakConfig: ISectionBreakConfig;
 }
 
+export interface ILayoutStyleCache<T> {
+    buckets: Map<string, T | T[]>;
+    size: number;
+}
+
+export interface ILayoutGlyphStylePool {
+    fontStyles: ILayoutStyleCache<IDocumentSkeletonFontStyle>;
+    textStyles: ILayoutStyleCache<IDocumentLayoutTextStyle>;
+}
+
 export interface IFontCreateConfig {
+    glyphStylePool?: ILayoutGlyphStylePool;
     stackedText?: boolean;
     fontStyle: IDocumentSkeletonFontStyle;
     textStyle: IDocumentLayoutTextStyle;

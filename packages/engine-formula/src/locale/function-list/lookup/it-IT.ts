@@ -44,7 +44,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obbligatorio. Riferimento a una cella o a un intervallo di celle e può riferirsi a più aree. Se si desidera specificare più riferimenti in un unico argomento, sarà necessario includere coppie supplementari di parentesi in modo che il punto e virgola non venga interpretato da Microsoft Excel come un separatore di campo. Vedere l\'esempio seguente.' },
+            reference: { name: 'rif', detail: 'Obbligatorio. Riferimento a una cella o a un intervallo di celle e può riferirsi a più aree. Se si desidera specificare più riferimenti in un unico argomento, sarà necessario includere coppie supplementari di parentesi in modo che il punto e virgola non venga interpretato da Microsoft Excel come un separatore di campo. Vedere l\'esempio seguente.' },
         },
     },
     CHOOSE: {
@@ -57,9 +57,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            indexNum: { name: 'index_num', detail: 'Specifica quale argomento valore viene selezionato. Deve essere un numero da 1 a 254, una formula o un riferimento a una cella contenente tale numero.' },
-            value1: { name: 'value1', detail: 'Valore o azione selezionata in base a index_num. Può essere un numero, riferimento di cella, nome definito, formula, funzione o testo.' },
-            value2: { name: 'value2', detail: 'Da 1 a 254 argomenti valore.' },
+            indexNum: { name: 'indice', detail: 'Specifica quale argomento valore viene selezionato. Deve essere un numero da 1 a 254, una formula o un riferimento a una cella contenente tale numero.' },
+            value1: { name: 'val1', detail: 'Valore o azione selezionata in base a index_num. Può essere un numero, riferimento di cella, nome definito, formula, funzione o testo.' },
+            value2: { name: 'val2', detail: 'Da 1 a 254 argomenti valore.' },
         },
     },
     CHOOSECOLS: {
@@ -72,7 +72,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice contenente le colonne da restituire nella nuova matrice. Obbligatorio.' },
+            array: { name: 'matrice', detail: 'Matrice contenente le colonne da restituire nella nuova matrice. Obbligatorio.' },
             colNum1: { name: 'col_num1', detail: 'Prima colonna da restituire. Obbligatorio.' },
             colNum2: { name: 'col_num2', detail: 'Colonne aggiuntive da restituire. Facoltativo.' },
         },
@@ -87,9 +87,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice contenente le colonne da restituire nella nuova matrice. Obbligatorio.' },
-            rowNum1: { name: 'row_num1', detail: 'Il numero della prima riga da restituire. Obbligatorio.' },
-            rowNum2: { name: 'row_num2', detail: 'Ulteriori numeri di riga da restituire. Facoltativo.' },
+            array: { name: 'matrice', detail: 'Matrice contenente le colonne da restituire nella nuova matrice. Obbligatorio.' },
+            rowNum1: { name: 'riga_num1', detail: 'Il numero della prima riga da restituire. Obbligatorio.' },
+            rowNum2: { name: 'riga_num2', detail: 'Ulteriori numeri di riga da restituire. Facoltativo.' },
         },
     },
     COLUMN: {
@@ -102,7 +102,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Cella o intervallo di celle di cui si desidera restituire il numero di colonna.' },
+            reference: { name: 'rif', detail: 'Cella o intervallo di celle di cui si desidera restituire il numero di colonna.' },
         },
     },
     COLUMNS: {
@@ -115,7 +115,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Una formula matrice o matrice oppure un riferimento a un intervallo di celle di cui si desidera calcolare il numero di colonne.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Una formula matrice o matrice oppure un riferimento a un intervallo di celle di cui si desidera calcolare il numero di colonne.' },
         },
     },
     DROP: {
@@ -128,9 +128,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice da cui rilasciare righe o colonne.' },
-            rows: { name: 'rows', detail: 'Numero di righe da eliminare. Un valore negativo viene eliminato dalla fine della matrice.' },
-            columns: { name: 'columns', detail: 'Numero di colonne da escludere. Un valore negativo viene eliminato dalla fine della matrice.' },
+            array: { name: 'matrice', detail: 'Matrice da cui rilasciare righe o colonne.' },
+            rows: { name: 'righe', detail: 'Numero di righe da eliminare. Un valore negativo viene eliminato dalla fine della matrice.' },
+            columns: { name: 'colonne', detail: 'Numero di colonne da escludere. Un valore negativo viene eliminato dalla fine della matrice.' },
         },
     },
     EXPAND: {
@@ -143,10 +143,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice da espandere.' },
-            rows: { name: 'rows', detail: 'Numero di righe nella matrice espansa. Se mancano, le righe non verranno espanse.' },
-            columns: { name: 'columns', detail: 'Numero di colonne nella matrice espansa. Se mancano, le colonne non verranno espanse.' },
-            padWith: { name: 'pad_with', detail: 'Valore con cui inserire il tastierino. L\'impostazione predefinita è #N/A.' },
+            array: { name: 'matrice', detail: 'Matrice da espandere.' },
+            rows: { name: 'righe', detail: 'Numero di righe nella matrice espansa. Se mancano, le righe non verranno espanse.' },
+            columns: { name: 'colonne', detail: 'Numero di colonne nella matrice espansa. Se mancano, le colonne non verranno espanse.' },
+            padWith: { name: 'riempi_con', detail: 'Valore con cui inserire il tastierino. L\'impostazione predefinita è #N/A.' },
         },
     },
     FILTER: {
@@ -159,9 +159,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'La matrice o l’intervallo da filtrare' },
-            include: { name: 'include', detail: 'Una matrice booleana la cui altezza o larghezza equivale alla matrice' },
-            ifEmpty: { name: 'if_empty', detail: 'Il valore da restituire se tutti i valori nella matrice inclusa sono vuoti (il filtro non restituisce nulla)' },
+            array: { name: 'matrice', detail: 'La matrice o l’intervallo da filtrare' },
+            include: { name: 'includi', detail: 'Una matrice booleana la cui altezza o larghezza equivale alla matrice' },
+            ifEmpty: { name: 'se_vuoto', detail: 'Il valore da restituire se tutti i valori nella matrice inclusa sono vuoti (il filtro non restituisce nulla)' },
         },
     },
     FORMULATEXT: {
@@ -174,7 +174,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obbligatorio. Riferimento a una cella o un intervallo di celle.' },
+            reference: { name: 'rif', detail: 'Obbligatorio. Riferimento a una cella o un intervallo di celle.' },
         },
     },
     GETPIVOTDATA: {
@@ -187,10 +187,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dataField: { name: 'dataField', detail: 'Nome del campo della tabella pivot contenente i dati che si desidera recuperare. Deve essere racchiuso tra virgolette. Esempio: =INFO.DATI.TAB.PIVOT("Vendite", A3). "Vendite" è il campo Valori che si desidera recuperare. Poiché non viene specificato nessun altro campo, INFO.DATI.TAB.PIVOT restituisce l\'importo totale delle vendite.' },
-            pivotTable: { name: 'pivotTable', detail: 'Riferimento a una cella, a un intervallo di celle o a un intervallo di celle denominato all\'interno della tabella pivot. Questa informazione viene utilizzata per determinare quale tabella pivot contiene i dati che si desidera recuperare. Esempio: =INFO.DATI.TAB.PIVOT("Vendite", A3). Qui A3 è un riferimento all\'interno della tabella pivot e indica alla formula quale tabella pivot usare.' },
-            field1: { name: 'field1', detail: 'Da 1 a 126 coppie di nomi di campi e nomi di elementi che descrivono i dati che si desidera recuperare. Le coppie possono trovarsi in qualsiasi ordine. I nomi di campi e di elementi diversi da date e numeri devono essere racchiusi tra virgolette. Esempio: =INFO.DATI.TAB.PIVOT("Vendite",A3, "Mese", "Mar"). Qui "Mese" è il campo e "Mar" è l\'elemento. Per specificare più elementi per un campo, racchiuderli tra parentesi graffe (ad esempio: {"Mar", "Apr"}). Per le tabelle pivot OLAP , gli elementi possono contenere il nome dell\'origine della dimensione e il nome dell\'origine dell\'elemento. Una coppia campo-elemento per una tabella pivot OLAP ha un aspetto simile al seguente: "[Prodotto]","[Prodotto].[Tutti i prodotti].[Alimenti].[Prodotti da forno]"' },
-            item1: { name: 'item1', detail: 'Da 1 a 126 coppie di nomi di campi e nomi di elementi che descrivono i dati che si desidera recuperare. Le coppie possono trovarsi in qualsiasi ordine. I nomi di campi e di elementi diversi da date e numeri devono essere racchiusi tra virgolette. Esempio: =INFO.DATI.TAB.PIVOT("Vendite",A3, "Mese", "Mar"). Qui "Mese" è il campo e "Mar" è l\'elemento. Per specificare più elementi per un campo, racchiuderli tra parentesi graffe (ad esempio: {"Mar", "Apr"}). Per le tabelle pivot OLAP , gli elementi possono contenere il nome dell\'origine della dimensione e il nome dell\'origine dell\'elemento. Una coppia campo-elemento per una tabella pivot OLAP ha un aspetto simile al seguente: "[Prodotto]","[Prodotto].[Tutti i prodotti].[Alimenti].[Prodotti da forno]"' },
+            dataField: { name: 'campo_dati', detail: 'Nome del campo della tabella pivot contenente i dati che si desidera recuperare. Deve essere racchiuso tra virgolette. Esempio: =INFO.DATI.TAB.PIVOT("Vendite", A3). "Vendite" è il campo Valori che si desidera recuperare. Poiché non viene specificato nessun altro campo, INFO.DATI.TAB.PIVOT restituisce l\'importo totale delle vendite.' },
+            pivotTable: { name: 'tabella_pivot', detail: 'Riferimento a una cella, a un intervallo di celle o a un intervallo di celle denominato all\'interno della tabella pivot. Questa informazione viene utilizzata per determinare quale tabella pivot contiene i dati che si desidera recuperare. Esempio: =INFO.DATI.TAB.PIVOT("Vendite", A3). Qui A3 è un riferimento all\'interno della tabella pivot e indica alla formula quale tabella pivot usare.' },
+            field1: { name: 'campo1', detail: 'Da 1 a 126 coppie di nomi di campi e nomi di elementi che descrivono i dati che si desidera recuperare. Le coppie possono trovarsi in qualsiasi ordine. I nomi di campi e di elementi diversi da date e numeri devono essere racchiusi tra virgolette. Esempio: =INFO.DATI.TAB.PIVOT("Vendite",A3, "Mese", "Mar"). Qui "Mese" è il campo e "Mar" è l\'elemento. Per specificare più elementi per un campo, racchiuderli tra parentesi graffe (ad esempio: {"Mar", "Apr"}). Per le tabelle pivot OLAP , gli elementi possono contenere il nome dell\'origine della dimensione e il nome dell\'origine dell\'elemento. Una coppia campo-elemento per una tabella pivot OLAP ha un aspetto simile al seguente: "[Prodotto]","[Prodotto].[Tutti i prodotti].[Alimenti].[Prodotti da forno]"' },
+            item1: { name: 'elemento1', detail: 'Da 1 a 126 coppie di nomi di campi e nomi di elementi che descrivono i dati che si desidera recuperare. Le coppie possono trovarsi in qualsiasi ordine. I nomi di campi e di elementi diversi da date e numeri devono essere racchiusi tra virgolette. Esempio: =INFO.DATI.TAB.PIVOT("Vendite",A3, "Mese", "Mar"). Qui "Mese" è il campo e "Mar" è l\'elemento. Per specificare più elementi per un campo, racchiuderli tra parentesi graffe (ad esempio: {"Mar", "Apr"}). Per le tabelle pivot OLAP , gli elementi possono contenere il nome dell\'origine della dimensione e il nome dell\'origine dell\'elemento. Una coppia campo-elemento per una tabella pivot OLAP ha un aspetto simile al seguente: "[Prodotto]","[Prodotto].[Tutti i prodotti].[Alimenti].[Prodotti da forno]"' },
         },
     },
     HLOOKUP: {
@@ -203,10 +203,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Obbligatorio. Valore da ricercare nella prima riga della tabella. Valore può essere un valore, un riferimento o una stringa di testo.' },
-            tableArray: { name: 'table_array', detail: 'Obbligatorio. Tabella di informazioni nella quale vengono cercati i dati. Usare un riferimento a un intervallo o un nome di intervallo. I valori nella prima riga di tabella_matrice possono essere testo, numeri o valori logici. Se range_lookup è VERO, i valori nella prima riga di table_array devono essere disposti in ordine crescente: ...-2, -1, 0, 1, 2,... , A-Z, FALSO, VERO; in caso contrario, CERCA.ORIZZ potrebbe non fornire il valore corretto. Se range_lookup è FALSO, non è necessario ordinare table_array. La funzione non rileva le maiuscole. Disporre i valori in ordine crescente, da sinistra a destra. Per altre informazioni, vedere Ordinare i dati in un intervallo o in una tabella .' },
-            rowIndexNum: { name: 'row_index_num', detail: 'Obbligatorio. Numero di riga in table_array da cui verrà restituito il valore corrispondente. Un row_index_num di 1 restituisce il valore della prima riga in table_array, un row_index_num di 2 restituisce il valore della seconda riga in table_array e così via. Se row_index_num è minore di 1, CERCA.ORIZZ restituirà il #VALUE! valore di errore; se row_index_num è maggiore del numero di righe in table_array, CERCA.ORIZZ restituirà il #REF! .' },
-            rangeLookup: { name: 'range_lookup', detail: 'Opzionale. Valore logico che specifica se si vuole che CERCA.ORIZZ trovi una corrispondenza esatta o approssimativa. Se VERO o è omesso, verrà restituita una corrispondenza approssimativa. In altre parole, se non viene trovata una corrispondenza esatta, viene restituito il valore più grande successivo minore di lookup_value. Se è FALSO, CERCA.ORIZZ troverà una corrispondenza esatta. Se non ne viene trovato uno, viene restituito il valore di errore #N/D.' },
+            lookupValue: { name: 'valore', detail: 'Obbligatorio. Valore da ricercare nella prima riga della tabella. Valore può essere un valore, un riferimento o una stringa di testo.' },
+            tableArray: { name: 'matrice_tabella', detail: 'Obbligatorio. Tabella di informazioni nella quale vengono cercati i dati. Usare un riferimento a un intervallo o un nome di intervallo. I valori nella prima riga di tabella_matrice possono essere testo, numeri o valori logici. Se range_lookup è VERO, i valori nella prima riga di table_array devono essere disposti in ordine crescente: ...-2, -1, 0, 1, 2,... , A-Z, FALSO, VERO; in caso contrario, CERCA.ORIZZ potrebbe non fornire il valore corretto. Se range_lookup è FALSO, non è necessario ordinare table_array. La funzione non rileva le maiuscole. Disporre i valori in ordine crescente, da sinistra a destra. Per altre informazioni, vedere Ordinare i dati in un intervallo o in una tabella .' },
+            rowIndexNum: { name: 'indice', detail: 'Obbligatorio. Numero di riga in table_array da cui verrà restituito il valore corrispondente. Un row_index_num di 1 restituisce il valore della prima riga in table_array, un row_index_num di 2 restituisce il valore della seconda riga in table_array e così via. Se row_index_num è minore di 1, CERCA.ORIZZ restituirà il #VALUE! valore di errore; se row_index_num è maggiore del numero di righe in table_array, CERCA.ORIZZ restituirà il #REF! .' },
+            rangeLookup: { name: 'intervallo', detail: 'Opzionale. Valore logico che specifica se si vuole che CERCA.ORIZZ trovi una corrispondenza esatta o approssimativa. Se VERO o è omesso, verrà restituita una corrispondenza approssimativa. In altre parole, se non viene trovata una corrispondenza esatta, viene restituito il valore più grande successivo minore di lookup_value. Se è FALSO, CERCA.ORIZZ troverà una corrispondenza esatta. Se non ne viene trovato uno, viene restituito il valore di errore #N/D.' },
         },
     },
     HSTACK: {
@@ -219,8 +219,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Matrici da accodare.' },
-            array2: { name: 'array', detail: 'Matrici da accodare.' },
+            array1: { name: 'matrice', detail: 'Matrici da accodare.' },
+            array2: { name: 'matrice', detail: 'Matrici da accodare.' },
         },
     },
     HYPERLINK: {
@@ -228,7 +228,7 @@ const locale: typeof enUS = {
         abstract: 'Crea un collegamento ipertestuale all\'interno di una cella.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/3093313?hl=it',
             },
         ],
@@ -247,11 +247,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            source: { name: 'source', detail: 'Percorso URL, con protocollo "https", del file di immagine.' },
-            altText: { name: 'alt_text', detail: 'Testo alternativo che descrive l\'immagine per l\'accessibilità.' },
-            sizing: { name: 'sizing', detail: 'Specifica le dimensioni dell\'immagine.' },
-            height: { name: 'height', detail: 'Altezza personalizzata dell\'immagine in pixel.' },
-            width: { name: 'width', detail: 'Larghezza personalizzata dell\'immagine in pixel.' },
+            source: { name: 'origine', detail: 'Percorso URL, con protocollo "https", del file di immagine.' },
+            altText: { name: 'testo_alt', detail: 'Testo alternativo che descrive l\'immagine per l\'accessibilità.' },
+            sizing: { name: 'modalità_ridimensionamento', detail: 'Specifica le dimensioni dell\'immagine.' },
+            height: { name: 'altezza', detail: 'Altezza personalizzata dell\'immagine in pixel.' },
+            width: { name: 'larghezza', detail: 'Larghezza personalizzata dell\'immagine in pixel.' },
         },
     },
     INDEX: {
@@ -264,10 +264,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Riferimento a uno o più intervalli di celle.' },
-            rowNum: { name: 'row_num', detail: 'Numero della riga in riferimento da cui restituire un riferimento.' },
-            columnNum: { name: 'column_num', detail: 'Numero della colonna in riferimento da cui restituire un riferimento.' },
-            areaNum: { name: 'area_num', detail: 'Seleziona un intervallo in riferimento da cui restituire l\'intersezione di row_num e column_num.' },
+            reference: { name: 'rif', detail: 'Riferimento a uno o più intervalli di celle.' },
+            rowNum: { name: 'riga', detail: 'Numero della riga in riferimento da cui restituire un riferimento.' },
+            columnNum: { name: 'col', detail: 'Numero della colonna in riferimento da cui restituire un riferimento.' },
+            areaNum: { name: 'area', detail: 'Seleziona un intervallo in riferimento da cui restituire l\'intersezione di row_num e column_num.' },
         },
     },
     INDIRECT: {
@@ -280,7 +280,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            refText: { name: 'ref_text', detail: 'Obbligatorio. Un riferimento a una cella che contiene un riferimento di tipo A1, un riferimento di tipo R1C1, un nome definito come riferimento oppure un riferimento a una cella come stringa di testo. Se rif non è un riferimento di cella valido, INDIRETTO restituirà il valore di errore #RIF! . Se rif si riferisce a un\'altra cartella di lavoro (un riferimento esterno), l\'altra cartella di lavoro deve essere aperta. Se la cartella di lavoro non è aperta, INDIRETTO restituirà il valore di errore #RIF! . Nota I riferimenti esterni non sono supportati in Excel Web App. Se rif si riferisce a un intervallo di celle esterno al limite di riga pari a 1.048.576 o al limite di colonna pari a 16.384 (XFD), INDIRETTO restituirà il valore di errore #RIF! .' },
+            refText: { name: 'rif', detail: 'Obbligatorio. Un riferimento a una cella che contiene un riferimento di tipo A1, un riferimento di tipo R1C1, un nome definito come riferimento oppure un riferimento a una cella come stringa di testo. Se rif non è un riferimento di cella valido, INDIRETTO restituirà il valore di errore #RIF! . Se rif si riferisce a un\'altra cartella di lavoro (un riferimento esterno), l\'altra cartella di lavoro deve essere aperta. Se la cartella di lavoro non è aperta, INDIRETTO restituirà il valore di errore #RIF! . Nota I riferimenti esterni non sono supportati in Excel Web App. Se rif si riferisce a un intervallo di celle esterno al limite di riga pari a 1.048.576 o al limite di colonna pari a 16.384 (XFD), INDIRETTO restituirà il valore di errore #RIF! .' },
             a1: { name: 'a1', detail: 'Opzionale. Valore logico che specifica il tipo di riferimento contenuto nella cella rif. Se a1 è VERO o è omesso, rif verrà interpretato come un riferimento di tipo A1. Se a1 è FALSO, rif verrà interpretato come un riferimento di tipo R1C1.' },
         },
     },
@@ -294,9 +294,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Valore che CERCA cerca nel primo vettore. Può essere un numero, testo, valore logico, nome o riferimento a un valore.' },
+            lookupValue: { name: 'valore', detail: 'Valore che CERCA cerca nel primo vettore. Può essere un numero, testo, valore logico, nome o riferimento a un valore.' },
             lookupVectorOrArray: { name: 'lookup_vectorOrArray', detail: 'Intervallo che contiene una sola riga o una sola colonna.' },
-            resultVector: { name: 'result_vector', detail: 'Intervallo che contiene una sola riga o colonna e deve avere le stesse dimensioni di lookup_vector.' },
+            resultVector: { name: 'risultato', detail: 'Intervallo che contiene una sola riga o colonna e deve avere le stesse dimensioni di lookup_vector.' },
         },
     },
     MATCH: {
@@ -309,9 +309,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'CONFRONTA trova il valore più grande minore o uguale a lookup_value . I valori nell\'argomento lookup_array devono essere disposti in ordine crescente, ad esempio...-2, -1, 0, 1, 2, ..., A-Z, FALSO, VERO.' },
-            lookupArray: { name: 'lookup_array', detail: 'CONFRONTA trova il primo valore esattamente uguale a lookup_value . I valori nell\'argomento lookup_array possono essere in qualsiasi ordine.' },
-            matchType: { name: 'match_type', detail: 'CONFRONTA trova il valore più piccolo maggiore o uguale a lookup_value . I valori nell\'argomento lookup_array devono essere disposti in ordine decrescente, ad esempio: VERO, FALSO, Z-A, ... 2, 1, 0, -1, -2, ..., e così via.' },
+            lookupValue: { name: 'valore', detail: 'CONFRONTA trova il valore più grande minore o uguale a lookup_value . I valori nell\'argomento lookup_array devono essere disposti in ordine crescente, ad esempio...-2, -1, 0, 1, 2, ..., A-Z, FALSO, VERO.' },
+            lookupArray: { name: 'matrice', detail: 'CONFRONTA trova il primo valore esattamente uguale a lookup_value . I valori nell\'argomento lookup_array possono essere in qualsiasi ordine.' },
+            matchType: { name: 'corrisp', detail: 'CONFRONTA trova il valore più piccolo maggiore o uguale a lookup_value . I valori nell\'argomento lookup_array devono essere disposti in ordine decrescente, ad esempio: VERO, FALSO, Z-A, ... 2, 1, 0, -1, -2, ..., e così via.' },
         },
     },
     OFFSET: {
@@ -324,11 +324,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obbligatorio. Riferimento da cui si desidera che inizi lo spostamento. Rif deve essere un riferimento a una cella o a un intervallo di celle adiacenti. In caso contrario, SCARTO restituirà il valore di errore #VALORE!.' },
-            rows: { name: 'rows', detail: 'Obbligatorio. Numero di righe, verso l\'alto o verso il basso, che si desidera come riferimento per la cella superiore sinistra. Se righe è uguale a 5, significa che la cella superiore sinistra del riferimento si trova cinque righe al di sotto di rif. Righe può essere un valore positivo, che indica le righe al di sotto del riferimento iniziale, o negativo, che indica le righe al di sopra del riferimento iniziale.' },
-            cols: { name: 'columns', detail: 'Obbligatorio. Numero di colonne, a sinistra o a destra, che si desidera come riferimento per la cella superiore sinistra. Se colonne è uguale a 5, significa che la cella superiore sinistra del riferimento si trova cinque colonne a destra di rif. Colonne può essere un valore positivo, che indica le colonne a destra del riferimento iniziale, o negativo, che indica le colonne a sinistra del riferimento iniziale.' },
-            height: { name: 'height', detail: 'Opzionale. Altezza del riferimento restituito espressa in numero di righe. Altezza deve essere un valore positivo.' },
-            width: { name: 'width', detail: 'Opzionale. Larghezza del riferimento restituito espressa in numero di colonne. Largh deve essere un valore positivo.' },
+            reference: { name: 'rif', detail: 'Obbligatorio. Riferimento da cui si desidera che inizi lo spostamento. Rif deve essere un riferimento a una cella o a un intervallo di celle adiacenti. In caso contrario, SCARTO restituirà il valore di errore #VALORE!.' },
+            rows: { name: 'righe', detail: 'Obbligatorio. Numero di righe, verso l\'alto o verso il basso, che si desidera come riferimento per la cella superiore sinistra. Se righe è uguale a 5, significa che la cella superiore sinistra del riferimento si trova cinque righe al di sotto di rif. Righe può essere un valore positivo, che indica le righe al di sotto del riferimento iniziale, o negativo, che indica le righe al di sopra del riferimento iniziale.' },
+            cols: { name: 'colonne', detail: 'Obbligatorio. Numero di colonne, a sinistra o a destra, che si desidera come riferimento per la cella superiore sinistra. Se colonne è uguale a 5, significa che la cella superiore sinistra del riferimento si trova cinque colonne a destra di rif. Colonne può essere un valore positivo, che indica le colonne a destra del riferimento iniziale, o negativo, che indica le colonne a sinistra del riferimento iniziale.' },
+            height: { name: 'altezza', detail: 'Opzionale. Altezza del riferimento restituito espressa in numero di righe. Altezza deve essere un valore positivo.' },
+            width: { name: 'largh', detail: 'Opzionale. Larghezza del riferimento restituito espressa in numero di colonne. Largh deve essere un valore positivo.' },
         },
     },
     ROW: {
@@ -341,7 +341,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Opzionale. Cella o intervallo di celle di cui si desidera il numero di riga. Se rif è omesso, verrà considerato uguale al riferimento della cella contenente la funzione RIF.RIGA. Se rif è un intervallo di celle e se RIF.RIGA viene immesso come matrice verticale, RIF.RIGA restituirà i numeri di riga di riferimento come matrice verticale. Rif non può contenere riferimenti a più aree.' },
+            reference: { name: 'rif', detail: 'Opzionale. Cella o intervallo di celle di cui si desidera il numero di riga. Se rif è omesso, verrà considerato uguale al riferimento della cella contenente la funzione RIF.RIGA. Se rif è un intervallo di celle e se RIF.RIGA viene immesso come matrice verticale, RIF.RIGA restituirà i numeri di riga di riferimento come matrice verticale. Rif non può contenere riferimenti a più aree.' },
         },
     },
     ROWS: {
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Obbligatorio. Matrice, formula di matrice o riferimento a un intervallo di celle di cui si desidera calcolare il numero di righe.' },
+            array: { name: 'matrice', detail: 'Obbligatorio. Matrice, formula di matrice o riferimento a un intervallo di celle di cui si desidera calcolare il numero di righe.' },
         },
     },
     RTD: {
@@ -367,10 +367,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            progId: { name: 'progId', detail: 'Obbligatorio. Nome dell\'IDProg di un componente aggiuntivo di automazione COM registrato installato nel computer locale. È necessario racchiudere il nome tra virgolette.' },
+            progId: { name: 'IDprog', detail: 'Obbligatorio. Nome dell\'IDProg di un componente aggiuntivo di automazione COM registrato installato nel computer locale. È necessario racchiudere il nome tra virgolette.' },
             server: { name: 'server', detail: 'Obbligatorio. Nome del server in cui deve essere eseguito il componente aggiuntivo. Se non vi sono server e il programma viene eseguito localmente, lasciare vuoto questo argomento. In caso contrario, racchiudere il nome del server tra virgolette (""). Se la funzione DATITEMPOREALE viene usata in Visual Basic, Applications Edition (VBA), anche se il server viene eseguito localmente è necessario usare le virgolette doppie o la proprietà VBA NullString .' },
-            topic1: { name: 'topic1', detail: 'Argomento1 è obbligatorio, gli argomenti successivi sono facoltativi. Da 1 a 253 parametri che rappresentano nell\'insieme la porzione univoca di dati in tempo reale.' },
-            topic2: { name: 'topic2', detail: 'Argomento1 è obbligatorio, gli argomenti successivi sono facoltativi. Da 1 a 253 parametri che rappresentano nell\'insieme la porzione univoca di dati in tempo reale.' },
+            topic1: { name: 'arg1', detail: 'Argomento1 è obbligatorio, gli argomenti successivi sono facoltativi. Da 1 a 253 parametri che rappresentano nell\'insieme la porzione univoca di dati in tempo reale.' },
+            topic2: { name: 'arg2', detail: 'Argomento1 è obbligatorio, gli argomenti successivi sono facoltativi. Da 1 a 253 parametri che rappresentano nell\'insieme la porzione univoca di dati in tempo reale.' },
         },
     },
     SORT: {
@@ -383,10 +383,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'L\'intervallo o matrice da ordinare' },
-            sortIndex: { name: 'sort_index', detail: 'Numero che indica la riga o colonna in base a cui ordinare' },
-            sortOrder: { name: 'sort_order', detail: 'Numero che indica il criterio di ordinamento desiderato, 1 per ordinamento crescente (impostazione predefinita), -1 per ordinamento decrescente' },
-            byCol: { name: 'by_col', detail: 'Un valore logico che indica la direzione di ordinamento desiderata. FALSE per ordinare per riga (impostazione predefinita), TRUE per ordinare per colonna' },
+            array: { name: 'matrice', detail: 'L\'intervallo o matrice da ordinare' },
+            sortIndex: { name: 'indice_ordinamento', detail: 'Numero che indica la riga o colonna in base a cui ordinare' },
+            sortOrder: { name: 'ordinamento', detail: 'Numero che indica il criterio di ordinamento desiderato, 1 per ordinamento crescente (impostazione predefinita), -1 per ordinamento decrescente' },
+            byCol: { name: 'per_col', detail: 'Un valore logico che indica la direzione di ordinamento desiderata. FALSE per ordinare per riga (impostazione predefinita), TRUE per ordinare per colonna' },
         },
     },
     SORTBY: {
@@ -399,11 +399,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'La matrice o l’intervallo da ordinare' },
-            byArray1: { name: 'by_array1', detail: 'La matrice o l’intervallo in base a cui ordinare' },
-            sortOrder1: { name: 'sort_order1', detail: 'L\'ordine da utilizzare per l\'ordinamento. 1 per ordine crescente, -1 per ordine decrescente. L\'impostazione predefinita è crescente.' },
-            byArray2: { name: 'by_array2', detail: 'La matrice o l’intervallo in base a cui ordinare' },
-            sortOrder2: { name: 'sort_order2', detail: 'L\'ordine da utilizzare per l\'ordinamento. 1 per ordine crescente, -1 per ordine decrescente. L\'impostazione predefinita è crescente.' },
+            array: { name: 'matrice', detail: 'La matrice o l’intervallo da ordinare' },
+            byArray1: { name: 'per_matrice1', detail: 'La matrice o l’intervallo in base a cui ordinare' },
+            sortOrder1: { name: 'ordinamento1', detail: 'L\'ordine da utilizzare per l\'ordinamento. 1 per ordine crescente, -1 per ordine decrescente. L\'impostazione predefinita è crescente.' },
+            byArray2: { name: 'per_matrice2', detail: 'La matrice o l’intervallo in base a cui ordinare' },
+            sortOrder2: { name: 'ordinamento2', detail: 'L\'ordine da utilizzare per l\'ordinamento. 1 per ordine crescente, -1 per ordine decrescente. L\'impostazione predefinita è crescente.' },
         },
     },
     TAKE: {
@@ -416,9 +416,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice da cui prendere righe o colonne.' },
-            rows: { name: 'rows', detail: 'Numero di righe da accettare. Un valore negativo viene prelevato dalla fine della matrice.' },
-            columns: { name: 'columns', detail: 'Il numero di colonne da accettare. Un valore negativo viene prelevato dalla fine della matrice.' },
+            array: { name: 'matrice', detail: 'Matrice da cui prendere righe o colonne.' },
+            rows: { name: 'righe', detail: 'Numero di righe da accettare. Un valore negativo viene prelevato dalla fine della matrice.' },
+            columns: { name: 'colonne', detail: 'Il numero di colonne da accettare. Un valore negativo viene prelevato dalla fine della matrice.' },
         },
     },
     TOCOL: {
@@ -431,9 +431,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Matrice o riferimento da restituire come colonna.' },
-            ignore: { name: 'ignore', detail: 'Indica se ignorare determinati tipi di valori. Per impostazione predefinita non viene ignorato alcun valore: 0 mantiene tutti, 1 ignora i vuoti, 2 gli errori, 3 entrambi.' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Analizza la matrice per colonna. Per impostazione predefinita viene analizzata per riga; ciò determina l\'ordinamento dei valori.' },
+            array: { name: 'matrice', detail: 'Matrice o riferimento da restituire come colonna.' },
+            ignore: { name: 'ignora', detail: 'Indica se ignorare determinati tipi di valori. Per impostazione predefinita non viene ignorato alcun valore: 0 mantiene tutti, 1 ignora i vuoti, 2 gli errori, 3 entrambi.' },
+            scanByColumn: { name: 'analisi_per_colonna', detail: 'Analizza la matrice per colonna. Per impostazione predefinita viene analizzata per riga; ciò determina l\'ordinamento dei valori.' },
         },
     },
     TOROW: {
@@ -441,14 +441,14 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la matrice in una singola riga.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/torow-function',
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'La matrice o il riferimento da restituire come una singola riga.' },
-            ignore: { name: 'ignore', detail: 'Indica se ignorare determinati tipi di valori. Per impostazione predefinita non viene ignorato alcun valore. Specificare uno dei valori seguenti:\n0 Mantieni tutti i valori (impostazione predefinita)\n1 Ignora le celle vuote\n2 Ignora gli errori\n3 Ignora le celle vuote e gli errori' },
-            scanByColumn: { name: 'scan_by_column', detail: 'Indica se analizzare la matrice per colonna. Per impostazione predefinita, la matrice viene analizzata per riga. L\'ordine di analisi determina se i valori vengono ordinati per riga o per colonna.' },
+            array: { name: 'matrice', detail: 'La matrice o il riferimento da restituire come una singola riga.' },
+            ignore: { name: 'ignora', detail: 'Indica se ignorare determinati tipi di valori. Per impostazione predefinita non viene ignorato alcun valore. Specificare uno dei valori seguenti:\n0 Mantieni tutti i valori (impostazione predefinita)\n1 Ignora le celle vuote\n2 Ignora gli errori\n3 Ignora le celle vuote e gli errori' },
+            scanByColumn: { name: 'analisi_per_colonna', detail: 'Indica se analizzare la matrice per colonna. Per impostazione predefinita, la matrice viene analizzata per riga. L\'ordine di analisi determina se i valori vengono ordinati per riga o per colonna.' },
         },
     },
     TRANSPOSE: {
@@ -461,7 +461,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Intervallo di celle o matrice in un foglio di lavoro.' },
+            array: { name: 'matrice', detail: 'Intervallo di celle o matrice in un foglio di lavoro.' },
         },
     },
     UNIQUE: {
@@ -474,8 +474,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'L\'intervallo o matrice da cui restituire righe o colonne univoche' },
-            byCol: { name: 'by_col', detail: 'L\'argomento by_col è un valore logico che indica come eseguire il confronto. VERO confronta le colonne tra loro e restituisce le colonne univoche FALSO (o omesso) confronta le righe tra loro e restituisce le righe univoche' },
+            array: { name: 'matrice', detail: 'L\'intervallo o matrice da cui restituire righe o colonne univoche' },
+            byCol: { name: 'per_col', detail: 'L\'argomento by_col è un valore logico che indica come eseguire il confronto. VERO confronta le colonne tra loro e restituisce le colonne univoche FALSO (o omesso) confronta le righe tra loro e restituisce le righe univoche' },
             exactlyOnce: { name: 'exactly_once', detail: 'L’argomento exactly_once è un valore logico che restituisce righe e colonne che ricorrono esattamente una volta in un intervallo o matrice. Questo è il concetto di database di UNICI. VERO restituisce tutte le righe e colonne univoche che ricorrono esattamente una volta in un intervallo o matrice FALSO (o omesso) restituisce tutte le righe e colonne univoche in un intervallo o matrice.' },
         },
     },
@@ -489,10 +489,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Valore da cercare, che deve trovarsi nella prima colonna dell\'intervallo specificato in table_array.' },
-            tableArray: { name: 'table_array', detail: 'Intervallo di celle in cui CERCA.VERT cerca lookup_value e il valore da restituire. Può essere un intervallo denominato o una tabella.' },
-            colIndexNum: { name: 'col_index_num', detail: 'Numero della colonna, iniziando da 1 per la colonna più a sinistra di table_array, che contiene il valore da restituire.' },
-            rangeLookup: { name: 'range_lookup', detail: 'Valore logico che specifica se CERCA.VERT deve trovare una corrispondenza approssimativa (1/VERO) o esatta (0/FALSO).' },
+            lookupValue: { name: 'valore', detail: 'Valore da cercare, che deve trovarsi nella prima colonna dell\'intervallo specificato in table_array.' },
+            tableArray: { name: 'matrice_tabella', detail: 'Intervallo di celle in cui CERCA.VERT cerca lookup_value e il valore da restituire. Può essere un intervallo denominato o una tabella.' },
+            colIndexNum: { name: 'indice', detail: 'Numero della colonna, iniziando da 1 per la colonna più a sinistra di table_array, che contiene il valore da restituire.' },
+            rangeLookup: { name: 'intervallo', detail: 'Valore logico che specifica se CERCA.VERT deve trovare una corrispondenza approssimativa (1/VERO) o esatta (0/FALSO).' },
         },
     },
     VSTACK: {
@@ -505,8 +505,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array', detail: 'Matrici da accodare.' },
-            array2: { name: 'array', detail: 'Matrici da accodare.' },
+            array1: { name: 'matrice', detail: 'Matrici da accodare.' },
+            array2: { name: 'matrice', detail: 'Matrici da accodare.' },
         },
     },
     WRAPCOLS: {
@@ -519,9 +519,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Vettore o riferimento da mandare a capo.' },
-            wrapCount: { name: 'wrap_count', detail: 'Numero massimo di valori per ogni colonna.' },
-            padWith: { name: 'pad_with', detail: 'Valore con cui inserire il tastierino. L\'impostazione predefinita è #N/A.' },
+            vector: { name: 'vettore', detail: 'Vettore o riferimento da mandare a capo.' },
+            wrapCount: { name: 'numero_disposizione', detail: 'Numero massimo di valori per ogni colonna.' },
+            padWith: { name: 'riempi_con', detail: 'Valore con cui inserire il tastierino. L\'impostazione predefinita è #N/A.' },
         },
     },
     WRAPROWS: {
@@ -534,9 +534,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            vector: { name: 'vector', detail: 'Vettore o riferimento da mandare a capo.' },
-            wrapCount: { name: 'wrap_count', detail: 'Numero massimo di valori per ogni riga.' },
-            padWith: { name: 'pad_with', detail: 'Valore con cui inserire il tastierino. L\'impostazione predefinita è #N/A.' },
+            vector: { name: 'vettore', detail: 'Vettore o riferimento da mandare a capo.' },
+            wrapCount: { name: 'numero_disposizione', detail: 'Numero massimo di valori per ogni riga.' },
+            padWith: { name: 'riempi_con', detail: 'Valore con cui inserire il tastierino. L\'impostazione predefinita è #N/A.' },
         },
     },
     XLOOKUP: {
@@ -549,12 +549,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Il valore da cercare *Se viene omesso, CERCA.X restituirà le celle vuote che trova in lookup_array .' },
-            lookupArray: { name: 'lookup_array', detail: 'La matrice o l’intervallo in cui effettuare la ricerca' },
-            returnArray: { name: 'return_array', detail: 'La matrice o l’intervallo da restituire' },
-            ifNotFound: { name: 'if_not_found', detail: 'Se non è stata trovata una corrispondenza valida, restituire il testo [se_non_trovato] che si specifica. Se non viene trovata una corrispondenza valida e [se_non_trovato] manca, verrà restituito #N/A .' },
-            matchMode: { name: 'match_mode', detail: 'Specificare il tipo di corrispondenza: 0 - Corrispondenza esatta. Se non trovata, restituisce #N/D. Questa è l’impostazione predefinita. -1 - Corrispondenza esatta. Se non trovata, restituisce l’elemento successivo più piccolo. 1 - Corrispondenza esatta. Se non trovata, restituisce l’elemento successivo più grande. 2 - Una corrispondenza jolly in cui *, ? e ~ hanno un significato speciale .' },
-            searchMode: { name: 'search_mode', detail: 'Specificare la modalità di ricerca da usare: 1 - Effettuare una ricerca a partire dal primo elemento. Questa è l’impostazione predefinita. -1 - Effettuare una ricerca inversa a partire dall’ultimo elemento. 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine crescente . Se non è classificata, vengono restituiti risultati non validi. - 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine decrescente . Se non è classificata, vengono restituiti risultati non validi.' },
+            lookupValue: { name: 'valore', detail: 'Il valore da cercare *Se viene omesso, CERCA.X restituirà le celle vuote che trova in lookup_array .' },
+            lookupArray: { name: 'matrice_ricerca', detail: 'La matrice o l’intervallo in cui effettuare la ricerca' },
+            returnArray: { name: 'matrice_restituita', detail: 'La matrice o l’intervallo da restituire' },
+            ifNotFound: { name: 'se_non_trovato', detail: 'Se non è stata trovata una corrispondenza valida, restituire il testo [se_non_trovato] che si specifica. Se non viene trovata una corrispondenza valida e [se_non_trovato] manca, verrà restituito #N/A .' },
+            matchMode: { name: 'corrispondenza_maiusc_minusc', detail: 'Specificare il tipo di corrispondenza: 0 - Corrispondenza esatta. Se non trovata, restituisce #N/D. Questa è l’impostazione predefinita. -1 - Corrispondenza esatta. Se non trovata, restituisce l’elemento successivo più piccolo. 1 - Corrispondenza esatta. Se non trovata, restituisce l’elemento successivo più grande. 2 - Una corrispondenza jolly in cui *, ? e ~ hanno un significato speciale .' },
+            searchMode: { name: 'modalità_ricerca', detail: 'Specificare la modalità di ricerca da usare: 1 - Effettuare una ricerca a partire dal primo elemento. Questa è l’impostazione predefinita. -1 - Effettuare una ricerca inversa a partire dall’ultimo elemento. 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine crescente . Se non è classificata, vengono restituiti risultati non validi. - 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine decrescente . Se non è classificata, vengono restituiti risultati non validi.' },
         },
     },
     XMATCH: {
@@ -567,10 +567,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Il valore' },
-            lookupArray: { name: 'lookup_array', detail: 'La matrice o l’intervallo in cui effettuare la ricerca' },
-            matchMode: { name: 'match_mode', detail: 'Specificare il tipo di corrispondenza: 0 - Corrispondenza esatta (impostazione predefinita) -1 - Corrispondenza esatta o elemento successivo più piccolo 1 - Corrispondenza esatta o elemento successivo più grande 2 - Una corrispondenza jolly in cui *, ? e ~ hanno un significato speciale .' },
-            searchMode: { name: 'search_mode', detail: 'Specificare il tipo di ricerca: 1 - Ricerca dal primo all\'ultimo (impostazione predefinita) -1 - Ricerca dall\'ultimo al primo (ricerca inversa). 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine crescente . Se non è classificata, vengono restituiti risultati non validi. - 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine decrescente . Se non è classificata, vengono restituiti risultati non validi.' },
+            lookupValue: { name: 'valore', detail: 'Il valore' },
+            lookupArray: { name: 'matrice_ricerca', detail: 'La matrice o l’intervallo in cui effettuare la ricerca' },
+            matchMode: { name: 'corrispondenza_maiusc_minusc', detail: 'Specificare il tipo di corrispondenza: 0 - Corrispondenza esatta (impostazione predefinita) -1 - Corrispondenza esatta o elemento successivo più piccolo 1 - Corrispondenza esatta o elemento successivo più grande 2 - Una corrispondenza jolly in cui *, ? e ~ hanno un significato speciale .' },
+            searchMode: { name: 'modalità_ricerca', detail: 'Specificare il tipo di ricerca: 1 - Ricerca dal primo all\'ultimo (impostazione predefinita) -1 - Ricerca dall\'ultimo al primo (ricerca inversa). 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine crescente . Se non è classificata, vengono restituiti risultati non validi. - 2 - Effettuare una ricerca binaria basata sulla matrice di ricerca classificata in ordine decrescente . Se non è classificata, vengono restituiti risultati non validi.' },
         },
     },
 };

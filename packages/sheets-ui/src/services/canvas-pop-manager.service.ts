@@ -18,6 +18,7 @@ import type {
     DrawingTypeEnum,
     ICommandInfo,
     IDisposable,
+    IGroupBaseBound,
     INeedCheckDisposable,
     Injector,
     IPosition,
@@ -353,8 +354,8 @@ export class SheetCanvasPopManagerService extends Disposable {
         };
     }
 
-    private _getObjectPopupBound(targetObject: BaseObject): IBoundRectNoAngle {
-        const { left, top, width, height } = targetObject;
+    private _getObjectPopupBound(targetObject: BaseObject, bounds: IGroupBaseBound = targetObject): IBoundRectNoAngle {
+        const { left, top, width, height } = bounds;
 
         let offsetX = 0;
         let offsetY = 0;
@@ -379,12 +380,12 @@ export class SheetCanvasPopManagerService extends Disposable {
     /**
      * attach a popup to canvas object
      * @param targetObject target canvas object
-     * @param popup popup item
+     * @param popup Popup item with optional anchor bounds in sheet coordinates.
      * @returns disposable
      */
     attachPopupToObject(
         targetObject: BaseObject,
-        popup: ICanvasPopup,
+        popup: ICanvasPopup & { objectBounds?: IGroupBaseBound },
         renderedPosition$?: IRenderedPositionObservable
     ): INeedCheckDisposable {
         const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
@@ -402,7 +403,7 @@ export class SheetCanvasPopManagerService extends Disposable {
             return createNoopCheckDisposable();
         }
         const gridObserver = skeleton && this._createPositionObserver(
-            this._getObjectPopupBound(targetObject),
+            this._getObjectPopupBound(targetObject, popup.objectBounds),
             currentRender,
             skeleton,
             worksheet

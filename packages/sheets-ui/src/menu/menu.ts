@@ -40,7 +40,6 @@ import { SetTextSelectionsOperation } from '@univerjs/docs';
 import { EditorColorPicker, SetInlineFormatCommand } from '@univerjs/docs-ui';
 import {
     RangeProtectionPermissionEditPoint,
-    RangeProtectionPermissionViewPoint,
     ResetBackgroundColorCommand,
     SetBackgroundColorCommand,
     SetColHiddenMutation,
@@ -63,7 +62,6 @@ import {
     SetWorksheetRowIsAutoHeightCommand,
     SetWorksheetRowIsAutoHeightMutation,
     SheetsSelectionsService,
-    WorkbookCopyPermission,
     WorkbookEditablePermission,
     WorksheetCopyPermission,
     WorksheetEditPermission,
@@ -109,7 +107,12 @@ import { SetWorksheetColAutoWidthCommand } from '../commands/commands/set-worksh
 import { ISheetClipboardService } from '../services/clipboard/clipboard.service';
 import { FormatPainterStatus, IFormatPainterService } from '../services/format-painter/format-painter.service';
 import { MENU_ITEM_INPUT_COMPONENT } from '../views/menu-item-input/interface';
-import { deriveStateFromActiveSheet$, getCurrentRangeDisable$, getObservableWithExclusiveRange$ } from './menu-util';
+import {
+    deriveStateFromActiveSheet$,
+    getCurrentRangeDisable$,
+    getObservableWithExclusiveRange$,
+    getSheetCopyDisabled$,
+} from './menu-util';
 import { getFontStyleAtCursor } from './utils';
 
 export enum SheetMenuPosition {
@@ -1004,11 +1007,7 @@ export function CopyMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Locale
         type: MenuItemType.BUTTON,
         title: 'sheets-ui.rightClick.copy',
         icon: 'CopyDoubleIcon',
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookCopyPermission],
-            worksheetTypes: [WorksheetCopyPermission],
-            rangeTypes: [RangeProtectionPermissionViewPoint],
-        }),
+        disabled$: getSheetCopyDisabled$(accessor),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }
@@ -1020,11 +1019,7 @@ export function CutMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleK
         type: MenuItemType.BUTTON,
         title: 'sheets-ui.rightClick.cut',
         icon: 'CutIcon',
-        disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookCopyPermission, WorkbookEditablePermission],
-            worksheetTypes: [WorksheetCopyPermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionViewPoint, RangeProtectionPermissionEditPoint],
-        }),
+        disabled$: getSheetCopyDisabled$(accessor, CutCommand.id),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }

@@ -14,19 +14,15 @@
  * limitations under the License.
  */
 
-import type { Metadata } from '@grpc/grpc-js';
-import type { Observable } from 'rxjs';
 import type { CommentSolvedStatus } from '../../univer/colla-msg';
 import type { IError } from '../../univer/constants/errors';
 import type { IUser } from '../../univer/permission';
-import type {
-    IReviewCommentFreezeRequest,
-    IReviewCommentFreezeResponse,
-    IReviewCommentOperationRequest,
-    IReviewCommentOperationResponse,
-    IReviewCommentQueryRequest,
-    IReviewCommentQueryResponse,
-} from './comment-review';
+
+export interface ICommentReaction {
+    emoji: string;
+    count: number;
+    mine: boolean;
+}
 
 export interface IReply {
     threadId: string;
@@ -34,6 +30,9 @@ export interface IReply {
     content: string;
     userId: string;
     createTimestamp: number;
+    replyToCommentId?: string | undefined;
+    attachments?: string[];
+    reactions?: ICommentReaction[];
 }
 
 export interface IThread {
@@ -47,6 +46,7 @@ export interface IAddCommentRequest {
     unitId: string;
     content: string;
     mention: string[];
+    attachments?: string[];
 }
 
 export interface IAddCommentResponse {
@@ -63,6 +63,8 @@ export interface IListCommentsResponse {
     error: IError | undefined;
     comments: { [key: string]: IThread };
     users: { [key: string]: IUser };
+    supportsCommentAttachments?: boolean;
+    supportsCommentReactions?: boolean;
 }
 
 export interface IReplyCommentRequest {
@@ -71,6 +73,8 @@ export interface IReplyCommentRequest {
     threadId: string;
     content: string;
     mention: string[];
+    replyToCommentId?: string | undefined;
+    attachments?: string[];
 }
 
 export interface IReplyCommentResponse {
@@ -96,6 +100,8 @@ export interface IEditCommentRequest {
     replyId: string;
     content: string;
     mention: string[];
+    attachments?: string[];
+    replaceAttachments?: boolean;
 }
 
 export interface IEditCommentResponse {
@@ -113,23 +119,16 @@ export interface IDeleteCommentResponse {
     error: IError | undefined;
 }
 
-export interface ICommentService {
-    OperateReviewComment(
-        request: IReviewCommentOperationRequest,
-        metadata?: Metadata,
-    ): Observable<IReviewCommentOperationResponse>;
-    QueryReviewComments(
-        request: IReviewCommentQueryRequest,
-        metadata?: Metadata,
-    ): Observable<IReviewCommentQueryResponse>;
-    FreezeReviewComments(
-        request: IReviewCommentFreezeRequest,
-        metadata?: Metadata,
-    ): Observable<IReviewCommentFreezeResponse>;
-    AddComment(request: IAddCommentRequest, metadata?: Metadata): Observable<IAddCommentResponse>;
-    ListComments(request: IListCommentsRequest, metadata?: Metadata): Observable<IListCommentsResponse>;
-    ReplyComment(request: IReplyCommentRequest, metadata?: Metadata): Observable<IReplyCommentResponse>;
-    SolvedComment(request: ISolvedCommentRequest, metadata?: Metadata): Observable<ISolvedCommentResponse>;
-    EditComment(request: IEditCommentRequest, metadata?: Metadata): Observable<IEditCommentResponse>;
-    DeleteComment(request: IDeleteCommentRequest, metadata?: Metadata): Observable<IDeleteCommentResponse>;
+export interface ISetCommentReactionRequest {
+    memberId: string;
+    unitId: string;
+    threadId: string;
+    replyId: string;
+    emoji: string;
+    active: boolean;
+}
+
+export interface ISetCommentReactionResponse {
+    error: IError | undefined;
+    reactions: ICommentReaction[];
 }

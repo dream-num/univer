@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'Tidak Ada Objek yang Dipilih',
         },
         'image-text-wrap': {
+            title: 'Pembungkus teks',
             square: 'Kotak',
             topAndBottom: 'Atas dan bawah',
             inline: 'Sejajar dengan teks',
             behindText: 'Di belakang teks',
             inFrontText: 'Di depan teks',
+            tight: 'Rapat',
+            through: 'Menembus',
         },
     },
 };

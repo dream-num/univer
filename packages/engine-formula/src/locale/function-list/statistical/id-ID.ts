@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan rata-rata simpangan mutlak titik data dari nilai rata-ratanya. AVEDEV adalah ukuran variabilitas dalam sekumpulan data.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/avedev-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan rata-rata (rata-rata aritmetika) argumen. Misalnya, jika rentang A1:A20 berisi angka, rumus =AVERAGE(A1:A20) mengembalikan rata-rata angka tersebut.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/average-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi AVERAGE.WEIGHTED menghitung rata-rata tertimbang dari sekumpulan nilai menggunakan nilai dan bobotnya masing-masing.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/9084098?hl=id',
             },
         ],
@@ -66,7 +66,7 @@ const locale: typeof enUS = {
         abstract: 'Menghitung rata-rata (rata-rata aritmatika) dari nilai-nilai di daftar argumen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/averagea-function',
             },
         ],
@@ -80,7 +80,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai rata-rata (nilai rata-rata aritmatika) dari semua sel dalam range yang memenuhi kriteria.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/averageif-function',
             },
         ],
@@ -179,7 +179,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai terkecil di mana distribusi binomial kumulatifnya lebih besar dari atau sama dengan nilai kriteria.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/binom-inv-function',
             },
         ],
@@ -194,7 +194,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan distribusi khi-kuadrat.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/chisq-dist-function',
             },
         ],
@@ -209,7 +209,7 @@ const locale: typeof enUS = {
         abstract: 'Distribusi χ2 dikaitkan dengan uji χ2. Gunakan uji χ2 untuk membandingkan nilai yang diamati dan yang diharapkan. Misalnya, eksperimen genetik mungkin membuat hipotesis bahwa generasi tumbuhan berikutnya akan menunjukkan kumpulan warna tertentu. Dengan membandingkan hasil yang diamati dengan hasil yang diharapkan, Anda dapat memutuskan apakah hipotesis awal Anda valid.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/chisq-dist-rt-function',
             },
         ],
@@ -223,7 +223,7 @@ const locale: typeof enUS = {
         abstract: 'Distribusi khi-kuadrat umumnya digunakan untuk mengkaji variasi dalam persentase sesuatu lintas sampel, seperti pecahan hari yang dihabiskan orang untuk menonton televisi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/chisq-inv-function',
             },
         ],
@@ -251,7 +251,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan uji untuk independensi. CHISQ.TEST mengembalikan nilai dari distribusi khi kuadrat (χ2) untuk statistik dan derajat kebebasan yang tepat. Anda dapat menggunakan uji χ2 untuk menentukan apakah hasil yang dihipotesis diverifikasi oleh eksperimen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/chisq-test-function',
             },
         ],
@@ -265,7 +265,7 @@ const locale: typeof enUS = {
         abstract: 'Interval kepercayaan adalah suatu rentang nilai. Rata-rata sampel Anda, x, berada di tengah rentang ini dan rentangnya x ± CONFIDENCE.NORM. Misalnya, jika x adalah rata-rata sampel waktu pengiriman untuk produk yang dipesan melalui email, x ± CONFIDENCE. NORM adalah rentang sarana populasi. Untuk rata-rata populasi, μ0, dalam rentang ini, probabilitas memperoleh rata-rata sampel yang lebih jauh dari μ0 daripada x adalah lebih besar dari alpha; untuk rata-rata populasi, μ0, bukan dalam rentang ini, probabilitas memperoleh rata-rata sampel yang lebih jauh dari μ0 daripada x adalah kurang dari alpha. Dengan kata lain, asumsikan bahwa kita menggunakan x, standard_dev, dan size untuk membuat uji dua arah pada alpha tingkat signifikansi hipotesis bahwa rata-rata populasi adalah μ0. Maka kita tidak akan menolak hipotesis jika μ0 berada dalam interval kepercayaan tersebut dan akan menolak hipotesis itu jika μ0 tidak dalam interval kepercayaan tersebut. Interval kepercayaan membuat kita tidak dapat menyimpulkan bahwa terdapat probabilitas 1 – alpha bahwa paket berikutnya akan memerlukan waktu pengiriman yang berada dalam interval kepercayaan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/confidence-norm-function',
             },
         ],
@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Value1 diperlukan, nilai berikutnya opsional. Sel 1 hingga 255, rentang sel, atau nilai yang ingin Anda ketahui rata-ratanya.' },
-            value2: { name: 'value2', detail: 'Value1 diperlukan, nilai berikutnya opsional. Sel 1 hingga 255, rentang sel, atau nilai yang ingin Anda ketahui rata-ratanya.' },
+            value1: { name: 'value1', detail: 'Diperlukan. Elemen pertama, referensi sel, atau rentang yang ingin Anda hitung jumlah nilai tidak kosongnya.' },
+            value2: { name: 'value2', detail: 'Opsional. Hingga 255 elemen, referensi sel, atau rentang tambahan yang ingin Anda hitung jumlah nilai tidak kosongnya.' },
         },
     },
     COUNTBLANK: {
@@ -337,7 +337,7 @@ const locale: typeof enUS = {
         abstract: 'Gunakan fungsi COUNTBLANK , salah satu fungsi Statistik , untuk menghitung jumlah sel kosong dalam rentang sel.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/countblank-function',
             },
         ],
@@ -350,7 +350,7 @@ const locale: typeof enUS = {
         abstract: 'Gunakan COUNTIF, salah satu fungsi statistik , untuk menghitung jumlah sel yang memenuhi kriteria; misalnya, untuk menghitung berapa kali kota tertentu muncul dalam daftar pelanggan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/use-the-countif-function-in-microsoft-excel',
             },
         ],
@@ -364,7 +364,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi COUNTIFS menerapkan kriteria untuk sel di beberapa rentang dan menghitung berapa kali semua kriteria terpenuhi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/countifs-function',
             },
         ],
@@ -380,7 +380,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kovarians populasi, rata-rata produk deviasi untuk masing-masing pasangan titik data dalam dua set data. Gunakan kovarians untuk menentukan hubungan antara dua set data. Misalnya, Anda dapat memeriksa apakah pendapatan yang lebih besar menyertai tingkat pendidikan yang lebih tinggi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/covariance-p-function',
             },
         ],
@@ -394,7 +394,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kovarians sampel, rata-rata hasil kali simpangan untuk setiap pasangan titik data dalam dua set data.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/covariance-s-function',
             },
         ],
@@ -408,7 +408,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah kuadrat simpangan titik data dari nilai tengah sampelnya.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/devsq-function',
             },
         ],
@@ -422,7 +422,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan distribusi eksponensial. Gunakan EXPON.DIST untuk membuat model waktu antara peristiwa, seperti berapa lama waktu yang diperlukan anjungan tunai mandiri (ATM) untuk mengeluarkan uang tunai. Misalnya, Anda dapat menggunakan EXPON.DIST untuk menetapkan probabilitas bahwa proses itu memerlukan paling lama 1 menit.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/expon-dist-function',
             },
         ],
@@ -437,7 +437,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan distribusi probabilitas F. Anda dapat menggunakan fungsi ini untuk menentukan apakah dua unit data memiliki derajat keragaman berbeda. Misalnya, Anda dapat memeriksa nilai ujian pria dan wanita yang memasuki sekolah menengah, dan menentukan apakah varianabilitas pada wanita berbeda dari yang ditemukan pada laki-laki.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/f-dist-function',
             },
         ],
@@ -525,7 +525,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan inversi dari transformasi Fisher. Gunakan transformasi ini saat menganalisis korelasi antara rentang atau array data. Jika y = FISHER(x), maka FISHERINV(y) = x.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/fisherinv-function',
             },
         ],
@@ -538,19 +538,19 @@ const locale: typeof enUS = {
         abstract: 'Hitung, atau prediksi, nilai masa mendatang dengan menggunakan nilai yang sudah ada. Nilai masa depan adalah nilai y untuk nilai x tertentu. Nilai yang sudah ada adalah nilai x dan nilai y yang diketahui, dan nilai masa depan diprediksi dengan menggunakan regresi linear. Anda dapat menggunakan fungsi ini untuk memprediksi tren penjualan, persediaan, atau tren konsumen di masa mendatang.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'ya Poin data yang ingin Anda prediksikan nilainya.' },
-            knownYs: { name: 'known_y\'s', detail: 'ya Array atau rentang data terikat.' },
-            knownXs: { name: 'known_x\'s', detail: 'ya Array atau rentang data bebas.' },
+            x: { name: 'x', detail: 'Poin data yang ingin Anda prediksikan nilainya.' },
+            knownYs: { name: 'known_y\'s', detail: 'Array atau rentang data terikat.' },
+            knownXs: { name: 'known_x\'s', detail: 'Array atau rentang data bebas.' },
         },
     },
     FORECAST_ETS: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan nilai masa mendatang berdasarkan nilai historis yang ada menggunakan versi AAA dari algoritme Pemulusan Eksponensial (ETS).',
+        abstract: 'Mengembalikan nilai masa mendatang berdasarkan nilai historis yang ada menggunakan versi AAA dari algoritme Pemulusan Eksponensial (ETS).',
         links: [
             {
                 title: 'Petunjuk',
@@ -567,8 +567,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_CONFINT: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan interval keyakinan untuk nilai prakiraan pada tanggal target tertentu.',
+        abstract: 'Mengembalikan interval keyakinan untuk nilai prakiraan pada tanggal target tertentu.',
         links: [
             {
                 title: 'Petunjuk',
@@ -586,8 +586,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_SEASONALITY: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan panjang pola berulang yang terdeteksi untuk rangkaian waktu yang ditentukan.',
+        abstract: 'Mengembalikan panjang pola berulang yang terdeteksi untuk rangkaian waktu yang ditentukan.',
         links: [
             {
                 title: 'Petunjuk',
@@ -602,8 +602,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_STAT: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan nilai statistik sebagai hasil dari prakiraan rangkaian waktu.',
+        abstract: 'Mengembalikan nilai statistik sebagai hasil dari prakiraan rangkaian waktu.',
         links: [
             {
                 title: 'Petunjuk',
@@ -624,14 +624,14 @@ const locale: typeof enUS = {
         abstract: 'Hitung, atau prediksi, nilai masa mendatang dengan menggunakan nilai yang sudah ada. Nilai masa depan adalah nilai y untuk nilai x tertentu. Nilai yang sudah ada adalah nilai x dan nilai y yang diketahui, dan nilai masa depan diprediksi dengan menggunakan regresi linear. Anda dapat menggunakan fungsi ini untuk memprediksi tren penjualan, persediaan, atau tren konsumen di masa mendatang.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'ya Poin data yang ingin Anda prediksikan nilainya.' },
-            knownYs: { name: 'known_y\'s', detail: 'ya Array atau rentang data terikat.' },
-            knownXs: { name: 'known_x\'s', detail: 'ya Array atau rentang data bebas.' },
+            x: { name: 'x', detail: 'Poin data yang ingin Anda prediksikan nilainya.' },
+            knownYs: { name: 'known_y\'s', detail: 'Array atau rentang data terikat.' },
+            knownXs: { name: 'known_x\'s', detail: 'Array atau rentang data bebas.' },
         },
     },
     FREQUENCY: {
@@ -639,7 +639,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi FREQUENCY menghitung frekuensi kemunculan nilai dalam rentang nilai, lalu mengembalikan array vertikal angka. Misalnya, gunakan FREQUENCY untuk menghitung jumlah skor ujian dalam rentang skor. Karena FREQUENCY mengembalikan array, maka harus dimasukkan sebagai rumus array.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/frequency-function',
             },
         ],
@@ -723,7 +723,7 @@ const locale: typeof enUS = {
         abstract: 'Menghitung probabilitas bahwa anggota populasi normal standar akan masuk di antara rata-rata dan z simpangan baku dari rata-rata.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/gauss-function',
             },
         ],
@@ -736,7 +736,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan rata-rata geometrik sebuah array atau rentang data positif. Misalnya, Anda dapat menggunakan GEOMEAN untuk menghitung rata-rata angka pertumbuhan dari campuran bunga dengan angka variabel.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/geomean-function',
             },
         ],
@@ -766,7 +766,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan rata-rata harmonik kumpulan data. Rata-rata harmonik adalah resiprokal dari rata-rata aritmatika resiprokal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/harmean-function',
             },
         ],
@@ -780,7 +780,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan distribusi hipergeometrik. HYPGEOM.DIST mengembalikan probabilitas sejumlah sampel keberhasilan tertentu, ukuran sampel tertentu, keberhasilan populasi, dan ukuran populasi. Gunakan HYPGEOM.DIST untuk masalah-masalah dengan populasi terbatas, di mana setiap observasi bisa berhasil atau gagal, dan di mana setiap subkumpulan dari ukuran tertentu dipilih dengan kemungkinan yang sama.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/hypgeom-dist-function',
             },
         ],
@@ -797,7 +797,7 @@ const locale: typeof enUS = {
         abstract: 'Menghitung titik tempat sebuah garis akan mengiris sumbu y dengan menggunakan nilai x dan nilai y. Titik potong didasarkan pada garis regresi paling pas yang diplot melalui nilai x dan nilai y yang diketahui. Gunakan fungsi INTERCEPT ketika Anda ingin menentukan nilai variabel tidak bebas saat variabel bebasnya 0 (nol). Misalnya, Anda dapat menggunakan fungsi INTERCEPT untuk memprakirakan resistansi listrik logam pada suhu 0°C ketika titik-titik data Anda diambil pada suhu ruangan dan lebih tinggi lagi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/intercept-function',
             },
         ],
@@ -811,7 +811,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kurtosis dari satu unit data. Kurtosis mencirikan keruncingan atau kedataran relatif sebuah distribusi dibandingkan dengan distribusi normal. Kurtosis positif menandakan distribusi yang relatif runcing. Kurtosis negatif menandakan distribusi yang relatif datar.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/kurt-function',
             },
         ],
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'Persamaan untuk kurva adalah:',
-        abstract: 'Persamaan untuk kurva adalah:',
+        description: 'Mengembalikan parameter tren eksponensial.',
+        abstract: 'Mengembalikan parameter tren eksponensial',
         links: [
             {
                 title: 'Petunjuk',
@@ -902,7 +902,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi ini menghitung margin galat dari rentang nilai dan tingkat keyakinan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/12487850?hl=id',
             },
         ],
@@ -916,7 +916,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai terbesar dalam sekumpulan nilai.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/max-function',
             },
         ],
@@ -930,7 +930,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai terbesar dalam daftar argumen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/maxa-function',
             },
         ],
@@ -944,7 +944,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi MAXIFS mengembalikan nilai maksimal di antara sel yang ditentukan oleh kumpulan persyaratan atau kriteria tertentu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/maxifs-function',
             },
         ],
@@ -961,7 +961,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan median dari angka tertentu. Median adalah angka yang berada di tengah serangkaian angka.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/median-function',
             },
         ],
@@ -975,7 +975,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan angka terkecil dalam serangkaian nilai.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/min-function',
             },
         ],
@@ -989,7 +989,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai terkecil dalam daftar argumen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/mina-function',
             },
         ],
@@ -1109,7 +1109,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan inversi dari distribusi kumulatif normal standar. Distribusi memiliki rata-rata nol dan simpangan baku dari satu.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/norm-s-inv-function',
             },
         ],
@@ -1122,7 +1122,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan koefisien korelasi momen-produk Pearson, r, indeks tak berdimensi -1,0 sampai 1,0 inklusif dan mencerminkan jauhnya hubungan linear antara kedua rangkaian data.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/pearson-function',
             },
         ],
@@ -1136,7 +1136,7 @@ const locale: typeof enUS = {
         abstract: 'The PERCENTILE. Fungsi EXC mengembalikan persentil k-th dari nilai dalam rentang, di mana k berada dalam rentang 0..1, tidak termasuk 0..1.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/percentile-exc-function',
             },
         ],
@@ -1150,7 +1150,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan persentil k-th dari nilai dalam rentang, di mana k berada dalam rentang 0 sampai 1, inklusif.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/percentile-inc-function',
             },
         ],
@@ -1164,7 +1164,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan peringkat sebuah nilai dalam sekelompok data sebagai persentase sekelompok data (0..1, tidak termasuk 0 dan 1).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/percentrank-exc-function',
             },
         ],
@@ -1179,7 +1179,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan peringkat persentase suatu nilai dalam set data (termasuk 0 dan 1).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/percentrank-inc-function',
             },
         ],
@@ -1194,7 +1194,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah permutasi untuk sejumlah objek tertentu yang bisa dipilih dari jumlah objek. Permutasi adalah sekelompok atau sub-kelompok objek atau peristiwa di mana urutan internal penting. Permutasi berbeda dari kombinasi, yang urutan internalnya tidak penting. Gunakan fungsi ini untuk perhitungan probabilitas dengan gaya lotre.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/permut-function',
             },
         ],
@@ -1294,7 +1294,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan peringkat angka dalam daftar angka: ukurannya relatif terhadap nilai lain dalam daftar. Jika lebih dari satu nilai memiliki peringkat yang sama, peringkat rata-rata akan dikembalikan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/rank-avg-function',
             },
         ],
@@ -1309,7 +1309,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan peringkat sebuah angka dalam daftar angka.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/rank-eq-function',
             },
         ],
@@ -1324,7 +1324,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kuadrat dari koefisien korelasi momen produk Pearson melalui titik data di known_y\'s dan known_x\'s. Untuk informasi selengkapnya, lihat fungsi PEARSON . Nilai r-kuadrat bisa diinterpretasikan sebagai proporsi dari varians di y yang disebabkan oleh varians di x.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/rsq-function',
             },
         ],
@@ -1338,7 +1338,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai kecondongan distribusi. Kecondongan mencirikan derajat asimetris dari distribusi di sekitar nilai rata-ratanya. Kecondongan positif menunjukkan distribusi dengan arah asimetris yang meluas menuju nilai yang lebih positif. Kecondongan negatif menunjukkan distribusi dengan arah asimetris yang meluas menuju nilai yang lebih negatif.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/skew-function',
             },
         ],
@@ -1352,7 +1352,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kemencengan distribusi berdasarkan populasi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/skew-p-function',
             },
         ],
@@ -1366,7 +1366,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan kemiringan garis regresi linear melalui titik data dalam known_y\'s dan known_x\'s. Kemiringan adalah jarak vertikal dibagi dengan jarak horizontal di antara dua titik pada garis, yang merupakan tingkat perubahan di sepanjang garis regresi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/slope-function',
             },
         ],
@@ -1380,7 +1380,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan nilai k-th yang paling kecil dalam rangkaian data. Gunakan fungsi ini untuk mengembalikan nilai dengan posisi relatif tertentu dalam kumpulan data.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/small-function',
             },
         ],
@@ -1405,8 +1405,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_P: {
-        description: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
-        abstract: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        description: 'Menghitung simpangan baku berdasarkan seluruh populasi. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        abstract: 'Menghitung simpangan baku berdasarkan seluruh populasi.',
         links: [
             {
                 title: 'Petunjuk',
@@ -1419,8 +1419,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_S: {
-        description: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
-        abstract: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        description: 'Memperkirakan simpangan baku berdasarkan satu sampel. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        abstract: 'Memperkirakan simpangan baku berdasarkan satu sampel.',
         links: [
             {
                 title: 'Petunjuk',
@@ -1433,11 +1433,11 @@ const locale: typeof enUS = {
         },
     },
     STDEVA: {
-        description: 'Memperkirakan simpangan baku berdasarkan satu sampel. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
-        abstract: 'Memperkirakan simpangan baku berdasarkan satu sampel. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        description: 'Memperkirakan simpangan baku berdasarkan contoh, termasuk nilai dan teks logis. Teks dan nilai logis SALAH memiliki nilai 0; nilai logis BENAR memiliki nilai 1.',
+        abstract: 'Memperkirakan simpangan baku berdasarkan contoh, termasuk nilai dan teks logis.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/stdeva-function',
             },
         ],
@@ -1451,7 +1451,7 @@ const locale: typeof enUS = {
         abstract: 'Menghitung simpangan baku berdasarkan seluruh populasi yang diberikan sebagai argumen, termasuk teks dan nilai logika. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-ratanya.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/stdevpa-function',
             },
         ],
@@ -1465,7 +1465,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan galat standar nilai y yang diprediksi untuk setiap x dalam regresi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/steyx-function',
             },
         ],
@@ -1479,7 +1479,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan distribusi-t arah kiri Student. Distribusi-t digunakan dalam pengujian hipotesis kumpulan data sampel kecil. Gunakan fungsi ini di tabel nilai kritis untuk distribusi-t.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-dist-function',
             },
         ],
@@ -1494,7 +1494,7 @@ const locale: typeof enUS = {
         abstract: 'Distribusi-t Student digunakan dalam pengujian hipotesis kumpulan data sampel kecil. Gunakan fungsi ini di tabel nilai kritis untuk distribusi-t.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-dist-2t-function',
             },
         ],
@@ -1508,7 +1508,7 @@ const locale: typeof enUS = {
         abstract: 'Distribusi-t digunakan dalam pengujian hipotesis kumpulan data sampel kecil. Gunakan fungsi ini di tabel nilai kritis untuk distribusi-t.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-dist-rt-function',
             },
         ],
@@ -1522,7 +1522,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan inversi arah kiri dari distribusi-t Student.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-inv-function',
             },
         ],
@@ -1536,7 +1536,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan inversi dua arah dari distribusi-t Student.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-inv-2t-function',
             },
         ],
@@ -1550,7 +1550,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan probabilitas terkait Uji-t Siswa. Gunakan T.TEST untuk menentukan apakah dua sampel berasal dari dua populasi yang mendasari yang sama di mana nilai tengahnya sama.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/t-test-function',
             },
         ],
@@ -1634,8 +1634,8 @@ const locale: typeof enUS = {
         },
     },
     VARPA: {
-        description: 'Menghitung varians berdasarkan populasi keseluruhan.',
-        abstract: 'Menghitung varians berdasarkan populasi keseluruhan.',
+        description: 'Menghitung varians berdasarkan pada seluruh populasi, termasuk nilai dan teks logis. Teks dan nilai logis SALAH bernilai 0; nilai logis BENAR bernilai 1.',
+        abstract: 'Menghitung varians berdasarkan pada seluruh populasi, termasuk nilai dan teks logis.',
         links: [
             {
                 title: 'Petunjuk',
@@ -1652,7 +1652,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan distribusi Weilbull. Gunakan distribusi ini dalam analisis keandalan, misalnya menghitung waktu rata-rata perangkat hingga gagal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/weibull-dist-function',
             },
         ],
@@ -1668,7 +1668,7 @@ const locale: typeof enUS = {
         abstract: 'Untuk melihat bagaimana Z.TEST dapat digunakan dalam rumus untuk menghitung nilai probabilitas dua-arah, lihat bagian Keterangan di bawah.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/z-test-function',
             },
         ],

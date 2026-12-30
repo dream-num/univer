@@ -785,7 +785,7 @@ Workspace 是开源应用，其 SDK 依赖遵循各自的许可证。关联应�
 .
 ├── packages/      Core packages, engines, document types, UI plugins, and feature plugins
 ├── examples/      All-in-one Vite workbench used for local browser development
-├── common/        Shared internal tooling, storybook, and utilities
+├── common/        Shared internal tooling and utilities
 ├── tests/         Additional integration test projects
 └── docs/          Architecture notes, images, and repository-local documentation
 ```
@@ -820,7 +820,7 @@ pnpm dev
 <tbody>
 <tr>
 <td><code class="notranslate">pnpm dev</code></td>
-<td>启动 Sheets 和 Docs 开发工作台。</td>
+<td>启动 Sheets、Docs 和 Design 开发工作台。</td>
 </tr>
 <tr>
 <td><code class="notranslate">pnpm build</code></td>
@@ -837,10 +837,6 @@ pnpm dev
 <tr>
 <td><code class="notranslate">pnpm lint</code></td>
 <td>运行 ESLint。</td>
-</tr>
-<tr>
-<td><code class="notranslate">pnpm storybook:dev</code></td>
-<td>启动 Storybook 进行 UI 组件开发。</td>
 </tr>
 </tbody>
 </table>

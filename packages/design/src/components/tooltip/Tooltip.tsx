@@ -17,9 +17,9 @@
 import type { ReactElement, ReactNode } from 'react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
 import { createComponentId } from '../../helper/create-component-id';
+import { Button } from '../button/Button';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 
 export interface ITooltipProps {
@@ -306,9 +306,14 @@ export function Tooltip(props: ITooltipProps) {
             </span>
         )
         : (
-            <button type="button" className={focusClassName} {...commonProps}>
+            <Button
+                type="button"
+                variant="text"
+                className="univer-inline-block univer-h-auto univer-min-h-8 univer-max-w-full univer-truncate"
+                {...commonProps}
+            >
                 {children}
-            </button>
+            </Button>
         );
 
     const activePlacement = position?.placement ?? placement;

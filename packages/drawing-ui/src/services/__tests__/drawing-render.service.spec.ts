@@ -17,7 +17,7 @@
 import type { IDrawingSearch } from '@univerjs/core';
 import type { IGalleryProps } from '@univerjs/design';
 import type { IDocFloatDomData, IImageData } from '@univerjs/drawing';
-import type { BaseObject, Scene } from '@univerjs/engine-render';
+import type { BaseObject, Group } from '@univerjs/engine-render';
 import {
     BooleanNumber,
     DrawingTypeEnum,
@@ -34,7 +34,18 @@ import {
     getDrawingShapeKeyByDrawingSearch,
     IDrawingManagerService,
 } from '@univerjs/drawing';
-import { DRAWING_OBJECT_LAYER_INDEX, Image, Rect } from '@univerjs/engine-render';
+import {
+    DeviceType,
+    DRAWING_OBJECT_LAYER_INDEX,
+    DumbCanvasColorService,
+    Engine,
+    ICanvasColorService,
+    Image,
+    PointerInput,
+    Rect,
+    Scene,
+    Viewport,
+} from '@univerjs/engine-render';
 import { IGalleryService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -310,6 +321,7 @@ describe('DrawingRenderService', () => {
         expect(object).toBeInstanceOf(OleObject);
         expect(readSource).not.toHaveBeenCalled();
         expect(readCache).not.toHaveBeenCalled();
+        expect(object.transformerConfig?.keepRatio).toBeUndefined();
         expect(object.transformerConfig?.rotateEnabled).toBe(false);
         expect(harness.oleUI.bindObject).toHaveBeenCalledWith(object, drawing, true);
     });
@@ -363,6 +375,7 @@ describe('DrawingRenderService', () => {
 
         const result = await service.renderImages(imageParam({
             hidden: true,
+            locks: { noChangeAspect: false },
             prstGeom: 'roundRect',
             adjustValues: { adj: 0.25 },
             srcRect,
@@ -385,6 +398,7 @@ describe('DrawingRenderService', () => {
         expect(image.prstGeom).toBe('roundRect');
         expect(image.prstGeomAdjValues).toEqual({ adj: 0.25 });
         expect(image.srcRect).toEqual(srcRect);
+        expect(image.transformerConfig?.keepRatio).toBe(false);
         expect(scene.addedObjects.map(({ object, layerIndex }) => [object.oKey, layerIndex])).toEqual([[key, DRAWING_OBJECT_LAYER_INDEX]]);
         expect(scene.transformerObjects).toEqual([image]);
         expect(imageIoService.cacheWrites).toEqual([{ source: 'image-source', imageSourceType: ImageSourceType.BASE64, image: image.getNative() }]);
@@ -396,17 +410,27 @@ describe('DrawingRenderService', () => {
         const image = new Image(key, { ...BASE_TRANSFORM, url: 'existing-image' });
         scene.objects.set(key, image);
 
-        await service.renderImages(imageParam({ hidden: true, transform: SECOND_TRANSFORM }), scene as unknown as Scene);
+        await service.renderImages(imageParam({
+            hidden: true,
+            locks: { noChangeAspect: false },
+            transform: SECOND_TRANSFORM,
+        }), scene as unknown as Scene);
 
         expect(image.visible).toBe(false);
         expect(image.left).toBe(50);
         expect(image.top).toBe(60);
         expect(image.width).toBe(70);
         expect(image.height).toBe(80);
+        expect(image.transformerConfig?.keepRatio).toBe(false);
 
-        await service.renderImages(imageParam({ hidden: false, transform: BASE_TRANSFORM }), scene as unknown as Scene);
+        await service.renderImages(imageParam({
+            hidden: false,
+            locks: { noChangeAspect: true },
+            transform: BASE_TRANSFORM,
+        }), scene as unknown as Scene);
 
         expect(image.visible).toBe(true);
+        expect(image.transformerConfig?.keepRatio).toBe(true);
     });
 
     it('applies image opacity and restores the sheet default for legacy models', async () => {
@@ -686,5 +710,77 @@ describe('DrawingRenderService', () => {
         await service.renderImages(imageParam(), scene as unknown as Scene);
 
         expect(scene.addedObjects[0]?.layerIndex).toBe(DRAWING_OBJECT_LAYER_INDEX);
+    });
+
+    it('preserves host scene transformer keepRatio=false for historical images without explicit locks', async () => {
+        const canvasSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+            return new Proxy({
+                canvas: this,
+                getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+                measureText: () => ({ width: 0, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0 }),
+            }, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+        });
+
+        const harness = createHarness();
+        const renderInjector = new Injector([[ICanvasColorService, { useClass: DumbCanvasColorService }]]);
+        const engine = renderInjector.createInstance(Engine, 'historical-image-engine', { elementWidth: 500, elementHeight: 400, dpr: 1 });
+        const scene = renderInjector.createInstance(Scene, 'historical-image-scene', engine, { width: 500, height: 400 });
+        const viewport = renderInjector.createInstance(Viewport, 'main', scene, { left: 0, top: 0, width: 500, height: 400 });
+        scene.initTransformer({ keepRatio: false });
+        const transformer = scene.getTransformerByCreate();
+
+        try {
+            const drawing = imageParam({
+                transform: { left: 20, top: 20, width: 100, height: 50, angle: 0 },
+            });
+            await harness.service.renderImages(drawing, scene);
+
+            const image = scene.getObject(getDrawingShapeKeyByDrawingSearch(drawing)) as Image;
+            expect(image.transformerConfig?.keepRatio).toBeUndefined();
+
+            transformer.setSelectedControl(image);
+            const controlGroup = scene.getObject(`__SpreadsheetTransformer___${image.oKey}`) as Group;
+            const rbAnchor = controlGroup.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))!;
+            const makeEvent = (type: string, offsetX: number, offsetY: number) => {
+                const evt = Object.assign(new PointerEvent(type, {
+                    bubbles: true,
+                    button: 0,
+                    clientX: offsetX,
+                    clientY: offsetY,
+                    pointerId: 1,
+                }), {
+                    currentState: null,
+                    deviceType: DeviceType.Mouse,
+                    inputIndex: PointerInput.LeftClick,
+                    previousState: null,
+                });
+                Object.defineProperties(evt, {
+                    offsetX: { value: offsetX },
+                    offsetY: { value: offsetY },
+                });
+                return evt;
+            };
+
+            rbAnchor.onPointerDown$.emitEvent(makeEvent('pointerdown', 120, 70));
+            scene.onPointerMove$.emitEvent(makeEvent('pointermove', 180, 70));
+            scene.onPointerUp$.emitEvent(makeEvent('pointerup', 180, 70));
+
+            expect(image.width).toBeCloseTo(160, 5);
+            expect(image.height).toBeCloseTo(50, 5);
+
+            // Re-rendering with explicit lock overrides to true; clearing lock restores undefined (inheriting host false).
+            await harness.service.renderImages({ ...drawing, locks: { noChangeAspect: true } }, scene);
+            expect(image.transformerConfig?.keepRatio).toBe(true);
+
+            await harness.service.renderImages(drawing, scene);
+            expect(image.transformerConfig?.keepRatio).toBeUndefined();
+        } finally {
+            transformer.dispose();
+            viewport.dispose();
+            scene.dispose();
+            engine.dispose();
+            renderInjector.dispose();
+            canvasSpy.mockRestore();
+        }
     });
 });

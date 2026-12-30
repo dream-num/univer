@@ -215,7 +215,7 @@ import { DocFloatMenuService } from './services/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
 import {
     BreakLineShortcut,
-    CloseHeaderFooterShortcut,
+    createCloseHeaderFooterShortcut,
     DeleteLeftShortcut,
     DeleteLineEndShortcut,
     DeleteLineStartShortcut,
@@ -454,7 +454,7 @@ export class UniverDocsUIPlugin extends Plugin {
             DeleteLineStartShortcut,
             DeleteLineEndShortcut,
             DeleteRightShortcut,
-            CloseHeaderFooterShortcut,
+            createCloseHeaderFooterShortcut(this._injector),
             BreakLineShortcut,
             SoftBreakLineShortcut,
             ShiftTabShortCut,

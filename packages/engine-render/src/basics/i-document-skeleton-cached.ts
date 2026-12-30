@@ -378,6 +378,8 @@ export interface IDocumentSkeletonGlyph {
     kerningAdjustment?: number;
     tabLeader?: TabStopLeader;
     tabAlignedTextWidth?: number;
+    /** Layout width of the first breakable group after a Word alignment tab. */
+    tabFirstTokenWidth?: number;
     /** Width of the first breakable numeric group after an alignment tab. */
     tabAlignedNumberWidth?: number;
     /** Runtime-only positions for tracked text that shares one shaping glyph. */
@@ -418,7 +420,7 @@ export interface IDocumentSkeletonDrawing {
     columnLeft: number;
     blockAnchorLeft?: number; // Paragraph indent used by floating column anchors.
     normalizeTraditionalColumnAnchor?: boolean; // Preserve the legacy paragraph/column origin when editing positions.
-    pageAnchorLeft?: number; // Page margin removed from traditional floating page/margin coordinates.
+    pageAnchorLeft?: number; // Container margin removed when normalizing floating page/margin coordinates to content origin.
     isPageBreak: boolean;
     lineTop: number;
     lineHeight: number;

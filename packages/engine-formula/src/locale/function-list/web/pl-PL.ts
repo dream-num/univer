@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg, który ma zostać zakodowany w adresie URL' },
+            text: { name: 'tekst', detail: 'Ciąg, który ma zostać zakodowany w adresie URL' },
         },
     },
     FILTERXML: {
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            url: { name: 'url', detail: 'Adres URL usługi sieci Web.' },
+            url: { name: 'adres_url', detail: 'Adres URL usługi sieci Web.' },
         },
     },
 };

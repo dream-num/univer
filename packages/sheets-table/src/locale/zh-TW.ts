@@ -18,10 +18,10 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-table': {
-        columnPrefix: '列',
+        columnPrefix: '欄',
         tablePrefix: '表格',
-        moveTableOverlapError: '目標區域與其他表格重疊。',
-        tableNameError: '表格名稱不能包含空格， 不能以數字開頭，不能和已有表格名稱重複',
+        moveTableOverlapError: '目標範圍與其他表格重疊。',
+        tableNameError: '表格名稱不能包含空格，不能以數字開頭，且不能與現有表格名稱重複',
     },
 };
 

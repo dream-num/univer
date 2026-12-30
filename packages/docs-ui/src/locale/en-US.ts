@@ -244,7 +244,7 @@ const locale = {
             bulletList: 'Bullet list',
             orderList: 'Ordered list',
             checkList: 'Task list',
-            insertBellow: 'Insert below',
+            insertBelow: 'Insert below',
         },
         paragraphMenu: {
             alignAndIndent: 'Align and indent',

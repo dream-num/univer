@@ -28,6 +28,7 @@ import {
     IResourceManagerService,
     IUniverInstanceService,
     Rectangle,
+    sha512,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -54,6 +55,20 @@ interface INoteData {
 function isCoveredByMerge(note: ISheetNote, range: IRange) {
     return (note.row !== range.startRow || note.col !== range.startColumn) &&
         Rectangle.contains(range, cellToRange(note.row, note.col));
+}
+
+const TEXT_ENCODER = new TextEncoder();
+
+function hashNoteId(sheetId: string, row: number, col: number): string {
+    const bytes = sha512(TEXT_ENCODER.encode(`${sheetId}:${row}:${col}`)).subarray(0, 8);
+    return `note_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function ensureNoteId(note: ISheetNote, sheetId: string, row: number, col: number): ISheetNote {
+    if (note.id) {
+        return note;
+    }
+    return { ...note, id: hashNoteId(sheetId, row, col) };
 }
 
 export class SheetsNoteResourceController extends Disposable {
@@ -151,8 +166,10 @@ export class SheetsNoteResourceController extends Disposable {
                         const occupiedMerges = new Set<IRange>();
                         Object.entries(sheetNotes).forEach(([row, colNotes]) => {
                             Object.entries(colNotes).forEach(([col, note]) => {
-                                let noteRow = Number(row);
-                                let noteCol = Number(col);
+                                const rawRow = Number(row);
+                                const rawCol = Number(col);
+                                let noteRow = rawRow;
+                                let noteCol = rawCol;
                                 const merge = worksheet?.getMergedCell(noteRow, noteCol);
                                 // Keep the first saved note visible and preserve every additional note for unmerge.
                                 if (merge && !occupiedMerges.has(merge)) {
@@ -160,7 +177,8 @@ export class SheetsNoteResourceController extends Disposable {
                                     noteRow = merge.startRow;
                                     noteCol = merge.startColumn;
                                 }
-                                this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, note);
+                                const normalizedNote = ensureNoteId(note, sheetId, rawRow, rawCol);
+                                this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, normalizedNote);
                             });
                         });
                     });

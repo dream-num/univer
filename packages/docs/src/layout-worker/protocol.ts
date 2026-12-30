@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import type { DocLayoutExecutorType, IDocLayoutExecutor } from '../services/doc-layout-executor.service';
+import type { DocLayoutExecutorType, IDocLayoutExecutor } from '../common/doc-layout-executor';
 import type { IDocsLayoutFontFace } from './config/config';
 
 export const DOCS_LAYOUT_WORKER_CHANNEL = 'univer.docs-layout-worker';
 export const DOCS_LAYOUT_WORKER_PROTOCOL_VERSION = 5;
+export const DOCS_LAYOUT_WORKER_SLICE_MS = 16;
 
 export interface IDocsLayoutWorkerFontProbe {
     content: string;

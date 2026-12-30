@@ -35,6 +35,7 @@ import {
     WorksheetSetCellStylePermission,
     WorksheetSetCellValuePermission,
     WorksheetSetColumnStylePermission,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
 import {
     CopyCommand,
@@ -158,27 +159,30 @@ export const SheetPasteShortKeyCommand: ICommand = {
     },
 };
 
-function checkSheetClipboardPermission(accessor: IAccessor, commandId: string, params?: ISheetPasteParams): void {
+export function getSheetCopyPermissions(commandId = CopyCommand.id): Required<IPermissionTypes> {
+    const permissions: Required<IPermissionTypes> = {
+        workbookTypes: [WorkbookCopyPermission],
+        worksheetTypes: [WorksheetCopyPermission, WorksheetViewPermission],
+        rangeTypes: [RangeProtectionPermissionViewPoint],
+    };
+    if (commandId === CutCommand.id) {
+        permissions.workbookTypes.push(WorkbookEditablePermission);
+        permissions.worksheetTypes.push(WorksheetEditPermission);
+        permissions.rangeTypes.push(RangeProtectionPermissionEditPoint);
+    }
+    return permissions;
+}
+
+export function checkSheetClipboardPermission(accessor: IAccessor, commandId: string, params?: ISheetPasteParams): void {
     const permissionCheckController = accessor.get(SheetPermissionCheckController);
     let permission = true;
     let errorKey: LocaleKey = 'sheets-ui.permission.dialog.commonErr';
 
     switch (commandId) {
         case CopyCommand.id:
-            permission = permissionCheckController.permissionCheckWithRanges({
-                workbookTypes: [WorkbookCopyPermission],
-                worksheetTypes: [WorksheetCopyPermission],
-                rangeTypes: [RangeProtectionPermissionViewPoint],
-            });
-            errorKey = 'sheets-ui.permission.dialog.copyErr';
-            break;
         case CutCommand.id:
-            permission = permissionCheckController.permissionCheckWithRanges({
-                workbookTypes: [WorkbookCopyPermission, WorkbookEditablePermission],
-                worksheetTypes: [WorksheetCopyPermission, WorksheetEditPermission],
-                rangeTypes: [RangeProtectionPermissionViewPoint, RangeProtectionPermissionEditPoint],
-            });
-            errorKey = 'sheets-ui.permission.dialog.cutErr';
+            permission = permissionCheckController.permissionCheckWithRanges(getSheetCopyPermissions(commandId));
+            errorKey = commandId === CopyCommand.id ? 'sheets-ui.permission.dialog.copyErr' : 'sheets-ui.permission.dialog.cutErr';
             break;
         case PasteCommand.id:
             permission = permissionCheckController.permissionCheckWithRanges(

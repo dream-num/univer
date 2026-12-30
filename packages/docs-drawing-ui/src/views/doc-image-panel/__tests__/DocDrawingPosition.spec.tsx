@@ -99,7 +99,7 @@ class TestDocSkeletonManagerService {
                     skeDrawings: new Map([
                         [DRAWING_ID, {
                             drawingId: DRAWING_ID,
-                            aLeft: 0,
+                            aLeft: -90,
                             aTop: 32,
                             width: 120,
                             height: 60,

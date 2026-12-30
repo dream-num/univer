@@ -268,8 +268,8 @@ export class DocumentLayoutSession extends Disposable {
         this._skeleton = DocumentSkeleton.create(this._viewModel, localeService, {
             isolateIncrementalPublications: false,
             batchContinuousPublications: true,
-            onContinuousLayoutInvalidated: (offset) => {
-                this._continuousInvalidatedOffset = Math.min(this._continuousInvalidatedOffset ?? offset, offset);
+            onContinuousLayoutInvalidated: (offset, didResetAnchor) => {
+                this._handleContinuousLayoutInvalidated(offset, didResetAnchor);
             },
             onPaginatedLayoutInvalidated: (fromPageIndex, didResetAnchor) => {
                 this._handlePaginatedLayoutInvalidated(fromPageIndex, didResetAnchor);
@@ -785,6 +785,28 @@ export class DocumentLayoutSession extends Disposable {
             }
         }
         return publishedPageCount - 1;
+    }
+
+    private _handleContinuousLayoutInvalidated(offset: number, didResetAnchor = false): void {
+        this._continuousInvalidatedOffset = Math.min(this._continuousInvalidatedOffset ?? offset, offset);
+        const task = this._publicationTask;
+        if (task == null || !task.open || task.mode !== 'continuous') {
+            return;
+        }
+        task.hasUncollectedPublish = false;
+        if (didResetAnchor) {
+            task.hasUncollectedAnchor = false;
+            task.didDeliverAnchor = false;
+        }
+        if (task.latestProgress != null) {
+            task.latestProgress = {
+                ...task.latestProgress,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+                anchorReady: didResetAnchor ? false : task.latestProgress.anchorReady,
+            };
+        }
     }
 
     private _handlePaginatedLayoutInvalidated(fromPageIndex: number, didResetAnchor = false): void {

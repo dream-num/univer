@@ -8607,4 +8607,307 @@ describe('worker document layout session', () => {
             }
         });
     });
+
+    describe('continuous rollback cursor synchronization', () => {
+        function createModernFloatRollbackModel(options?: {
+            paragraphCount?: number;
+            floatParagraphIndex?: number;
+            floatTop?: number;
+            floatHeight?: number;
+        }): DocumentDataModel {
+            const paragraphCount = options?.paragraphCount ?? 48;
+            const floatParagraphIndex = options?.floatParagraphIndex ?? 24;
+            const floatTop = options?.floatTop ?? 0;
+            const floatHeight = options?.floatHeight ?? 80;
+            const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+            const body = Array.from({ length: paragraphCount }, (_, index) => {
+                const base = `Modern paragraph ${String(index).padStart(2, '0')} body text for wrap rollback`;
+                return `${base}${index === floatParagraphIndex ? marker : ''}\r`;
+            }).join('');
+            const model = createDocumentModelWithStyle(body, {});
+            model.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
+            model.updateDocumentDataPageSize(600, 480);
+            const snapshot = model.getSnapshot();
+            const drawingId = 'modern-worker-wrap-float';
+            snapshot.body!.customBlocks = [{ startIndex: body.indexOf(marker), blockId: drawingId }];
+            snapshot.drawings = {
+                [drawingId]: {
+                    drawingId,
+                    drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                    unitId: snapshot.id,
+                    subUnitId: snapshot.id,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    docTransform: {
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: floatTop },
+                        size: { width: 140, height: floatHeight },
+                    },
+                },
+            };
+            return model;
+        }
+
+        function createInitializedLocale(): { univer: Univer; localeService: LocaleService } {
+            const univer = new Univer();
+            const localeService = univer.__getInjector().get(LocaleService);
+            localeService.load({ [LocaleType.EN_US]: {} });
+            localeService.setLocale(LocaleType.EN_US);
+            localeService.setDirection('ltr');
+            return { univer, localeService };
+        }
+
+        it.each([
+            { maxWorkUnits: 1, budgetMs: 0, expectRewindMarker: false },
+            { maxWorkUnits: 8, budgetMs: Number.POSITIVE_INFINITY, expectRewindMarker: true },
+        ])('never publishes an empty continuous page on float rollback and re-delivers anchor (maxWorkUnits: $maxWorkUnits)', ({ maxWorkUnits, budgetMs, expectRewindMarker }) => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const model = createModernFloatRollbackModel({ floatTop: 0 });
+            const mainModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const coldModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const worker = new DocumentLayoutSession(model, localeService);
+            const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+            const cold = DocumentSkeleton.create(new DocumentViewModel(coldModel), localeService);
+            try {
+                cold.calculate();
+                main.beginExternalLayout({ reason: 'initial' });
+                const generation = worker.start({
+                    reason: 'initial',
+                    priorityAnchor: 0,
+                    layoutVersion: `modern-rollback-${maxWorkUnits}`,
+                });
+
+                let sawInitialPublish = false;
+                let sawRollbackPause = false;
+                let sawRewind = false;
+                let anchorDeliveries = 0;
+                let completed = false;
+                for (let step = 0; step < 300; step++) {
+                    const { publication, progress } = worker.step(generation, budgetMs, maxWorkUnits);
+                    if (publication?.kind === 'block') {
+                        expect(publication.block.page.ed).toBeGreaterThanOrEqual(0);
+                        if (publication.block.flow.sectionIndex === 0 && publication.block.flow.columnIndex === 0 && publication.block.flow.lineIndex === 0) {
+                            expect(publication.block.flow.lines.length).toBeGreaterThan(0);
+                        }
+                        if (publication.block.rewoundFrom === 0) {
+                            sawRewind = true;
+                        }
+                        if (progress.didPublishAnchor) {
+                            anchorDeliveries++;
+                        }
+                        main.applyLayoutPublication(structuredClone(publication), progress);
+                        sawInitialPublish = true;
+                    } else if (sawInitialPublish && progress.laidOutThrough === -1 && !progress.anchorReady) {
+                        sawRollbackPause = true;
+                    }
+                    if (sawInitialPublish) {
+                        expect(worker.resolvePageByOffset(0)).not.toBeNull();
+                    }
+                    if (progress.complete) {
+                        completed = true;
+                        break;
+                    }
+                }
+
+                expect(completed).toBe(true);
+                expect(sawInitialPublish).toBe(true);
+                if (expectRewindMarker) {
+                    expect(sawRewind).toBe(true);
+                } else {
+                    expect(sawRollbackPause).toBe(true);
+                }
+                expect(anchorDeliveries).toBeGreaterThanOrEqual(2);
+                expect(normalizeSkeleton(main.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(cold.getSkeletonData()?.pages)
+                );
+            } finally {
+                cold.dispose();
+                main.dispose();
+                worker.dispose();
+                coldModel.dispose();
+                mainModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        });
+
+        it.each([false, true])('discards stale uncollected continuous publish on delayed rollback and preserves invalidatedOffset (priorDelivery: %s)', (priorDelivery) => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const floatParagraphIndex = priorDelivery ? 48 : 24;
+            const model = createModernFloatRollbackModel({
+                paragraphCount: priorDelivery ? 64 : 48,
+                floatParagraphIndex,
+                floatTop: 0,
+            });
+            const mainModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const coldModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const worker = new DocumentLayoutSession(model, localeService);
+            const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+            const cold = DocumentSkeleton.create(new DocumentViewModel(coldModel), localeService);
+            try {
+                cold.calculate();
+                main.beginExternalLayout({ reason: 'initial' });
+                const generation = worker.start({
+                    reason: 'initial',
+                    priorityAnchor: 0,
+                    layoutVersion: `modern-delayed-${priorDelivery}`,
+                });
+
+                let anchorDeliveries = 0;
+                // Advance until the first publish becomes ready.
+                let progress = worker.advance(generation, 0, 1);
+                for (let step = 0; step < 40 && worker.getPublicationReadiness(generation) === 'none'; step++) {
+                    progress = worker.advance(generation, 0, 1);
+                }
+                expect(worker.getPublicationReadiness(generation)).toBe('ready');
+
+                if (priorDelivery) {
+                    // Collect the first batch so Worker records _continuousPageSnapshot, then produce
+                    // another uncollected batch before rollback hits to ensure rollback clears it without
+                    // wiping _continuousInvalidatedOffset.
+                    const first = worker.collectPublication(generation);
+                    expect(first.publication?.kind).toBe('block');
+                    if (first.progress.didPublishAnchor) {
+                        anchorDeliveries++;
+                    }
+                    main.applyLayoutPublication(structuredClone(first.publication!), first.progress);
+
+                    for (let step = 0; step < floatParagraphIndex && worker.getPublicationReadiness(generation) === 'none'; step++) {
+                        progress = worker.advance(generation, 0, 1);
+                    }
+                    expect(worker.getPublicationReadiness(generation)).toBe('ready');
+                    expect(progress.processedBlockCount).toBeLessThan(floatParagraphIndex);
+                }
+
+                // Keep advancing without collecting until the float triggers rollback to offset 0.
+                let sawRollback = false;
+                for (let step = 0; step < 120; step++) {
+                    progress = worker.advance(generation, 0, 1);
+                    if (progress.laidOutThrough === -1 && !progress.anchorReady) {
+                        sawRollback = true;
+                        break;
+                    }
+                }
+                expect(sawRollback).toBe(true);
+                expect(worker.getPublicationReadiness(generation)).toBe('none');
+
+                // Collecting right after rollback must not emit the stale pre-rollback snapshot or wipe invalidatedOffset.
+                const afterRollback = worker.collectPublication(generation);
+                expect(afterRollback.publication).toBeNull();
+                expect(afterRollback.progress.didPublish).toBe(false);
+                expect(afterRollback.progress.didPublishAnchor).toBe(false);
+                expect(afterRollback.progress.anchorReady).toBe(false);
+
+                // Finish layout and verify Main converges line-for-line (including early lines 0..15).
+                let completed = false;
+                for (let step = 0; step < 300; step++) {
+                    const next = worker.step(generation, 0, 8);
+                    if (next.publication?.kind === 'block') {
+                        if (next.progress.didPublishAnchor) {
+                            anchorDeliveries++;
+                        }
+                        main.applyLayoutPublication(structuredClone(next.publication), next.progress);
+                    }
+                    if (next.progress.complete) {
+                        completed = true;
+                        break;
+                    }
+                }
+
+                expect(completed).toBe(true);
+                expect(anchorDeliveries).toBe(priorDelivery ? 2 : 1);
+                expect(normalizeSkeleton(main.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(cold.getSkeletonData()?.pages)
+                );
+            } finally {
+                cold.dispose();
+                main.dispose();
+                worker.dispose();
+                coldModel.dispose();
+                mainModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        });
+
+        it('preserves an uncollected continuous anchor when delayed rollback stays strictly after priorityAnchor', () => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const model = createModernFloatRollbackModel({ floatTop: 160, floatHeight: 60 });
+            const mainModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const coldModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const worker = new DocumentLayoutSession(model, localeService);
+            const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+            const cold = DocumentSkeleton.create(new DocumentViewModel(coldModel), localeService);
+            try {
+                cold.calculate();
+                main.beginExternalLayout({ reason: 'initial' });
+                const generation = worker.start({
+                    reason: 'initial',
+                    priorityAnchor: 0,
+                    layoutVersion: 'modern-delayed-surviving-anchor',
+                });
+
+                // Advance until the first publish (carrying the uncollected anchor) becomes ready.
+                let progress = worker.advance(generation, 0, 1);
+                for (let step = 0; step < 40 && worker.getPublicationReadiness(generation) === 'none'; step++) {
+                    progress = worker.advance(generation, 0, 1);
+                }
+                expect(worker.getPublicationReadiness(generation)).toBe('ready');
+
+                // Keep advancing without collecting until the float rolls back to an interior offset (> 0).
+                let maxLaidOut = progress.laidOutThrough;
+                let sawInteriorRollback = false;
+                for (let step = 0; step < 80; step++) {
+                    progress = worker.advance(generation, 0, 1);
+                    if (progress.laidOutThrough < maxLaidOut) {
+                        sawInteriorRollback = true;
+                        expect(progress.laidOutThrough).toBeGreaterThan(0);
+                        expect(progress.anchorReady).toBe(true);
+                        break;
+                    }
+                    maxLaidOut = Math.max(maxLaidOut, progress.laidOutThrough);
+                }
+                expect(sawInteriorRollback).toBe(true);
+                expect(worker.getPublicationReadiness(generation)).toBe('none');
+
+                // Stale pre-rollback output is withheld, while the uncollected anchor stays pending for the next valid publish.
+                const withheld = worker.collectPublication(generation);
+                expect(withheld.publication).toBeNull();
+                expect(withheld.progress.didPublishAnchor).toBe(false);
+
+                let anchorDeliveries = 0;
+                let completed = false;
+                for (let step = 0; step < 300; step++) {
+                    const next = worker.step(generation, 0, 8);
+                    if (next.publication?.kind === 'block') {
+                        if (next.progress.didPublishAnchor) {
+                            anchorDeliveries++;
+                        }
+                        main.applyLayoutPublication(structuredClone(next.publication), next.progress);
+                    }
+                    if (next.progress.complete) {
+                        completed = true;
+                        break;
+                    }
+                }
+
+                expect(completed).toBe(true);
+                expect(anchorDeliveries).toBe(1);
+                expect(normalizeSkeleton(main.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(cold.getSkeletonData()?.pages)
+                );
+            } finally {
+                cold.dispose();
+                main.dispose();
+                worker.dispose();
+                coldModel.dispose();
+                mainModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        });
+    });
 });

@@ -1333,7 +1333,7 @@ export interface IDocumentCustomBlockPresentationRefreshResult {
 interface IDocumentSkeletonOptions {
     isolateIncrementalPublications?: boolean;
     batchContinuousPublications?: boolean;
-    onContinuousLayoutInvalidated?: (offset: number) => void;
+    onContinuousLayoutInvalidated?: (offset: number, didResetAnchor: boolean) => void;
     onPaginatedLayoutInvalidated?: (fromPageIndex: number, didResetAnchor: boolean) => void;
     lineGap?: number;
 }
@@ -2354,7 +2354,7 @@ export class DocumentSkeleton extends Skeleton {
     private readonly _openingStableThrough = new WeakMap<IDocumentSkeletonCached, number>();
     private readonly _layoutBodyText = new WeakMap<IDocumentSkeletonCached, string>();
 
-    private readonly _onContinuousLayoutInvalidated?: (offset: number) => void;
+    private readonly _onContinuousLayoutInvalidated?: (offset: number, didResetAnchor: boolean) => void;
 
     private readonly _onPaginatedLayoutInvalidated?: (fromPageIndex: number, didResetAnchor: boolean) => void;
 
@@ -7019,23 +7019,7 @@ export class DocumentSkeleton extends Skeleton {
             }
             // Page heights are finalized on publication. Measure stable flow directly
             // so a large document can hand off after filling the viewport, not its tail.
-            let height = state.continuousInteraction?.sectionTop ?? 0;
-            for (const page of state.ctx.skeleton.pages) {
-                for (const section of page.sections) {
-                    let sectionHeight = 0;
-                    for (const column of section.columns) {
-                        for (let index = column.lines.length - 1; index >= 0; index--) {
-                            const line = column.lines[index];
-                            if (line.paragraphIndex <= state.stableLaidOutThrough) {
-                                sectionHeight = Math.max(sectionHeight, line.top + line.lineHeight);
-                                break;
-                            }
-                        }
-                    }
-                    height += sectionHeight;
-                }
-            }
-            return height >= state.minimumPublicationHeight;
+            return this._measureContinuousFlowHeight(state, state.stableLaidOutThrough) >= state.minimumPublicationHeight;
         }
 
         // A paginated page is not publishable merely because the edited paragraph
@@ -7065,6 +7049,26 @@ export class DocumentSkeleton extends Skeleton {
         }
         const anchorPageIndex = this._findPublishablePriorityPageIndex(state);
         return anchorPageIndex >= 0 && anchorPageIndex < state.ctx.skeleton.pages.length - 1;
+    }
+
+    private _measureContinuousFlowHeight(state: IIncrementalLayoutState, maxParagraphIndex: number): number {
+        let height = state.continuousInteraction?.sectionTop ?? 0;
+        for (const page of state.ctx.skeleton.pages) {
+            for (const section of page.sections) {
+                let sectionHeight = 0;
+                for (const column of section.columns) {
+                    for (let index = column.lines.length - 1; index >= 0; index--) {
+                        const line = column.lines[index];
+                        if (line.paragraphIndex <= maxParagraphIndex) {
+                            sectionHeight = Math.max(sectionHeight, line.top + line.lineHeight);
+                            break;
+                        }
+                    }
+                }
+                height += sectionHeight;
+            }
+        }
+        return height;
     }
 
     private _tryReuseInteractionPageTail(
@@ -8009,14 +8013,10 @@ export class DocumentSkeleton extends Skeleton {
             0,
             section?.children.findIndex(({ endIndex }) => endIndex === layoutAnchor) ?? 0
         );
+        const restartOffset = section?.children[paragraphIndex]?.startIndex ?? 0;
         const processedBeforeSection = sections
             .slice(0, sectionIndex)
             .reduce((count, item) => count + item.children.length, 0);
-
-        if (state.mode === 'continuous') {
-            this._onContinuousLayoutInvalidated?.(section?.children[paragraphIndex]?.startIndex ?? 0);
-            state.continuousPublicationCache = undefined;
-        }
 
         // A float can invalidate a paragraph on an earlier page, outside the
         // single block passed to dealWithSection in this scheduler slice.
@@ -8030,7 +8030,7 @@ export class DocumentSkeleton extends Skeleton {
         state.sectionInitialized = false;
         state.sectionBreakConfig = null;
         state.layoutAnchor = layoutAnchor;
-        state.laidOutThrough = layoutAnchor - 1;
+        state.laidOutThrough = restartOffset - 1;
         state.stableLaidOutThrough = -1;
         state.processedBlockCount = processedBeforeSection + paragraphIndex;
         state.pendingTableBuild = null;
@@ -8063,17 +8063,28 @@ export class DocumentSkeleton extends Skeleton {
         state.lastPublishedBlockCount = Math.min(state.lastPublishedBlockCount, state.processedBlockCount);
         state.continuousPublicationScheduler?.reset();
         const previousAnchorPublished = state.anchorPublished;
-        const anchorSurvivesInStablePrefix = stablePrefixCount > 0 &&
-            state.priorityAnchor != null &&
-            state.priorityAnchor < layoutAnchor &&
-            this._findBodyPageIndex(ctx.skeleton.pages.slice(0, stablePrefixCount), state.priorityAnchor) >= 0;
-        const didResetAnchor = previousAnchorPublished && !anchorSurvivesInStablePrefix;
-        if (!anchorSurvivesInStablePrefix) {
+        const anchorWithinRetainedFlow = state.priorityAnchor != null &&
+            state.priorityAnchor <= state.laidOutThrough;
+        const anchorSurvives = anchorWithinRetainedFlow && (
+            state.mode === 'continuous'
+                ? state.minimumPublicationHeight <= 0 ||
+                    this._measureContinuousFlowHeight(state, state.laidOutThrough) >= state.minimumPublicationHeight
+                : stablePrefixCount > 0 &&
+                    this._findBodyPageIndex(
+                        ctx.skeleton.pages.slice(0, stablePrefixCount),
+                        state.priorityAnchor!
+                    ) >= 0
+        );
+        const didResetAnchor = previousAnchorPublished && !anchorSurvives;
+        if (didResetAnchor) {
             state.anchorPublished = false;
         }
-        if (
-            state.mode === 'paginated' &&
-            (stablePrefixCount < Math.max(previousPublishedPageCount, previousFinalizedPageCount) || didResetAnchor)
+        if (state.mode === 'continuous') {
+            state.continuousPublicationCache = undefined;
+            this._onContinuousLayoutInvalidated?.(restartOffset, didResetAnchor);
+        } else if (
+            stablePrefixCount < Math.max(previousPublishedPageCount, previousFinalizedPageCount) ||
+            didResetAnchor
         ) {
             this._onPaginatedLayoutInvalidated?.(stablePrefixCount, didResetAnchor);
         }

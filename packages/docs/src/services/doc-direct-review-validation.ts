@@ -98,9 +98,16 @@ export function assertDirectDocumentEdit(doc: DocumentDataModel, actions: JSONXA
             }
             return;
         }
-        const bodyIndex = drawingText ? 3 : story ? 2 : 0;
+        let bodyIndex = 0;
+        let body = snapshot.body;
+        if (drawingText) {
+            bodyIndex = 3;
+            body = drawingBody;
+        } else if (story) {
+            bodyIndex = 2;
+            body = snapshot[root]?.[path[1]]?.body;
+        }
         if (path[bodyIndex] !== 'body') return;
-        const body = drawingText ? drawingBody : story ? snapshot[root]?.[path[1]]?.body : snapshot.body;
         const key = path[bodyIndex + 1];
         if (key === 'revisions' || (key === 'dataStream' && body?.revisions)) {
             throw new Error('Use a text or review operation on this body.');

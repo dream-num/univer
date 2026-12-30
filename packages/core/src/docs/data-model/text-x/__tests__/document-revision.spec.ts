@@ -131,7 +131,8 @@ describe('tracked document text', () => {
                 expect(next.blockSettings?.[0].value).toBe(theirs);
                 for (const last of ['accept', 'reject'] as const) {
                     const decided = TextX.apply(structuredClone(next), buildDocumentRevisionDecision(next, otherId, last));
-                    expect(decided.blockSettings?.[0].value).toBe(last === 'accept' ? theirs : first === 'accept' ? mine : undefined);
+                    const initial = first === 'accept' ? mine : undefined;
+                    expect(decided.blockSettings?.[0].value).toBe(last === 'accept' ? theirs : initial);
                 }
             }
         }
@@ -1276,7 +1277,8 @@ describe('tracked document text', () => {
             let undo = TextX.invert(TextX.makeInvertible(structuredClone(committed[index]), preceding[index]));
             for (const peer of committed.slice(index + 1)) undo = TextX.transform(undo, peer, 'right');
             const rollback = TextX.apply(structuredClone(body), undo);
-            expect(rollback.dataStream).toBe(author === 'A' ? '01乙23🙂4567\r\n' : author === 'B' ? '0🙂67\r\n' : '0乙67\r\n');
+            const otherText = author === 'B' ? '0🙂67\r\n' : '0乙67\r\n';
+            expect(rollback.dataStream).toBe(author === 'A' ? '01乙23🙂4567\r\n' : otherText);
             expect(getDocumentReviewedText(rollback, 'original')).toBe(base.dataStream);
             const redo = TextX.invert(TextX.makeInvertible(undo, body));
             expect(TextX.apply(rollback, redo)).toEqual(body);

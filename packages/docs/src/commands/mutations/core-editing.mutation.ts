@@ -114,9 +114,10 @@ function extractDocumentBodyActions(actions: JSONXActions, segmentId: string): N
     if (bodyIndex === -1) {
         return;
     }
+    const storyId = bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
     const actionSegmentId = bodyIndex === 3 && bodyActions[0] === 'drawings' && typeof bodyActions[1] === 'string' && bodyActions[2] === 'textBox'
         ? getDrawingTextSegmentId(bodyActions[1])
-        : bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
+        : storyId;
     return actionSegmentId === segmentId ? bodyActions.slice(bodyIndex) : undefined;
 }
 

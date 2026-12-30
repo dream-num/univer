@@ -121,7 +121,9 @@ export function getDeletedCellControlEffect(body: IDocumentBody, revision: IDocu
     const placeholder = '     ';
     const shift = placeholder.length - text.length;
     const singleRow = positions.rows.length === 1;
-    const placement = singleRow ? 'row' : row === positions.rows[positions.rows.length - 1] ? 'table' : 'block';
+    const lastRow = row === positions.rows[positions.rows.length - 1];
+    const multiRowPlacement = lastRow ? 'table' : 'block';
+    const placement = singleRow ? 'row' : multiRowPlacement;
     const container = { ...block, startIndex: singleRow ? row.start : table.startIndex, endIndex: (singleRow ? row.end - 1 : table.endIndex) + shift, properties: { ...block.properties, placement } };
     const run = body.textRuns?.find((r) => r.st <= start + 1 && r.ed > start + 1);
     const range = (r: typeof cell, showingPlaceholder: boolean) => ({ ...r, startIndex: start + 1, endIndex: start + placeholder.length, properties: { ...r.properties, placement: 'inline', ...(showingPlaceholder && { showingPlaceholder: true }) } });
@@ -245,7 +247,9 @@ export function projectRemovedTableCell(table: ITable, positions: ITableFormatPo
             if (singleTracks && before !== after) {
                 reservedEdge = true;
                 for (const c of cells) {
-                    const shift = after && c.start >= removed.end ? -1 : before && c.end <= removed.start ? 1 : 0;
+                    let shift = 0;
+                    if (after && c.start >= removed.end) shift = -1;
+                    else if (before && c.end <= removed.start) shift = 1;
                     c.start += shift;
                     c.end += shift;
                 }
@@ -510,9 +514,11 @@ export function getTableFormatRestorations(tables: ITables | undefined, body: ID
             // The preferred width's type, unit and value describe a single measurement.
             let previous: unknown;
             if (revision.target === 'table' && prop.key === 'size') {
-                previous = resizeGrid
-                    ? restoreResizedWidth(current as IWidthInTableSize, tables[revision.tableId].tableColumns, prop, resizeGrid.properties[0])
-                    : Tools.diffValue(current, prop.after) ? prop.before : current;
+                if (resizeGrid) {
+                    previous = restoreResizedWidth(current as IWidthInTableSize, tables[revision.tableId].tableColumns, prop, resizeGrid.properties[0]);
+                } else {
+                    previous = Tools.diffValue(current, prop.after) ? prop.before : current;
+                }
             } else {
                 previous = restoreValue(current, prop.before, prop.after);
             }

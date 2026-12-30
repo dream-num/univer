@@ -787,7 +787,12 @@ function decideSpannedRevision(
     let actions: TextXAction[] = [];
     const remove = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell' ? !reject : reject;
     const control = revision.kind === 'deleteTableCell' && !reject ? getDeletedCellControlEffect(body, revision) : undefined;
-    const removed = control ? [{ start: control.start, end: control.end }] : remove ? getRemovableInsertionSpans(body, revision) : [];
+    let removed: IDocumentRevisionSpan[] = [];
+    if (control) {
+        removed = [{ start: control.start, end: control.end }];
+    } else if (remove) {
+        removed = getRemovableInsertionSpans(body, revision);
+    }
     if (control?.replacement) {
         actions = new TextX().retain(control.start).delete(control.end - control.start).insert(control.replacement.dataStream.length, control.replacement).updateCustomRanges(control.rangeUpdates!).serialize();
     } else if (removed.length) {

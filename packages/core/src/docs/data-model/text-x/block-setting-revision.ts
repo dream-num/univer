@@ -93,8 +93,12 @@ export function decideCompetingBlockSettings(
     }
     if (!competing) return;
     if (current !== property.after || alternatives.some((other) => other.value === current)) return [];
-    alternatives.sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
-    const value = alternatives.length ? alternatives[0].value : reject ? property.before : property.after;
+    alternatives.sort((left, right) => {
+        if (left.id === right.id) return 0;
+        return left.id < right.id ? -1 : 1;
+    });
+    const fallback = reject ? property.before : property.after;
+    const value = alternatives.length ? alternatives[0].value : fallback;
     if (value === current) return [];
     return [
         ...(start ? [{ t: TextXActionType.RETAIN as const, len: start }] : []),

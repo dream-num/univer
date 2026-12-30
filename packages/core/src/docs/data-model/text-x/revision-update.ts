@@ -203,11 +203,12 @@ export function captureDocumentRevisionAnchors(body: IDocumentBody, actions: Tex
     const anchors: IDocumentRevisionAnchor[] = [];
     for (const [id, revision] of Object.entries(body.revisions)) {
         if (touched.has(id)) continue;
-        const anchor = 'at' in revision
-            ? revision.at
-            : revision.kind === 'insert' && revision.moveStart !== undefined
-                ? { offset: revision.moveStart, bias: 'right' as const }
-                : undefined;
+        let anchor;
+        if ('at' in revision) {
+            anchor = revision.at;
+        } else if (revision.kind === 'insert' && revision.moveStart !== undefined) {
+            anchor = { offset: revision.moveStart, bias: 'right' as const };
+        }
         if (!anchor) continue;
         const { offset: before, bias } = anchor;
         if (deletes.some(({ start, end }) => start <= before && before <= end)) {
@@ -328,8 +329,11 @@ function validateUpdate({ revisionId, revision }: IDocumentRevisionUpdate, lengt
 /** Prepare before applying any text so a malformed update cannot partially change the body. */
 export function revisionsAfterActions(doc: IDocumentBody, actions: TextXAction[]): IDocumentBody['revisions'] {
     const updates = getRevisionUpdates(actions);
-    const length = actions.reduce((size, action) =>
-        size + (action.t === TextXActionType.INSERT ? action.len : action.t === TextXActionType.DELETE ? -action.len : 0), doc.dataStream.length);
+    const length = actions.reduce((size, action) => {
+        if (action.t === TextXActionType.INSERT) return size + action.len;
+        if (action.t === TextXActionType.DELETE) return size - action.len;
+        return size;
+    }, doc.dataStream.length);
     for (const update of updates) {
         validateUpdate(update, length);
         if (update.createsSplit && doc.revisions && Object.prototype.hasOwnProperty.call(doc.revisions, update.revisionId)) {

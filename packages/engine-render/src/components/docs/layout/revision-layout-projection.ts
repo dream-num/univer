@@ -199,9 +199,10 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
             if (resizeGrid) changes.push(...getTableFormatRestorations(tables, body, resizeGrid));
             for (const { path, current, previous } of changes) {
                 const target = ['tableSource', ...path];
-                const op: JSONXActions = previous === undefined
-                    ? json.removeOp(target, current)
-                    : current === undefined ? json.insertOp(target, previous) : json.replaceOp(target, current, previous);
+                let op: JSONXActions;
+                if (previous === undefined) op = json.removeOp(target, current);
+                else if (current === undefined) op = json.insertOp(target, previous);
+                else op = json.replaceOp(target, current, previous);
                 tables = (JSONX.apply({ ...document, tableSource: tables }, op) as unknown as IDocumentData).tableSource!;
             }
         }
@@ -712,7 +713,8 @@ export function projectDocumentRevisionBody(source: IDocumentBody, view: Documen
             if (colors) {
                 const rgb = colors.get(revisionAuthorKey(revision.author))!;
                 const removed = deletion || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
-                const line = revision.kind === 'format' ? appearance?.formatting : removed ? appearance?.deletion : appearance?.insertion;
+                const textLine = removed ? appearance?.deletion : appearance?.insertion;
+                const line = revision.kind === 'format' ? appearance?.formatting : textLine;
                 const style: ITextStyle = { cl: { rgb } };
                 if (line !== TextDecoration.NONE) {
                     style[removed ? 'st' : 'ul'] = line === undefined ? { s: BooleanNumber.TRUE } : { s: BooleanNumber.TRUE, t: line };

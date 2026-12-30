@@ -625,8 +625,11 @@ export function captureDeletedFormat(
 
 export function sortDeletedFormats(deletion: IDocumentDeleteRevision) {
     // Replicas can receive concurrent proposals in different dictionary orders.
-    deletion.sourceFormats?.sort((a, b) => a.start - b.start || a.end - b.end ||
-        (a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0));
+    deletion.sourceFormats?.sort((a, b) => {
+        const order = a.start - b.start || a.end - b.end;
+        if (order || a.revisionId === b.revisionId) return order;
+        return a.revisionId < b.revisionId ? -1 : 1;
+    });
 }
 
 // A proposal can own properties in the live text and in several deletions.

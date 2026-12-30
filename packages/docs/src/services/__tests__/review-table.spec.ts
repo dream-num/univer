@@ -611,7 +611,8 @@ describe('tracked table formatting', () => {
             expect(after.tableSource!.t.tableColumns.map((c) => c.size.width.v)).toEqual(remove && !reserved ? [130] : [100, 30]);
             if (reserved) expect(after.tableSource!.t.size).toEqual({ type: TableSizeType.SPECIFIED, width: { v: 130 } });
             expect(after.tableSource!.t.tableRows[0].gridAfter).toBe(reserved ? 1 : undefined);
-            expect(after.tableSource!.t.tableRows[0].tableCells.at(-1)!.sourceCellWidth!.value).toBe(remove ? reserved ? 100 : 130 : 30);
+            const restoredWidth = reserved ? 100 : 130;
+            expect(after.tableSource!.t.tableRows[0].tableCells.at(-1)!.sourceCellWidth!.value).toBe(remove ? restoredWidth : 30);
             expect(after.review!.decisions!.cell.result).toBe(decision === 'accept' ? 'accepted' : 'rejected');
         } finally {
             bed.univer.dispose();

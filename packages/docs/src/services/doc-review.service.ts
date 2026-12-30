@@ -1210,9 +1210,10 @@ function getSuggestedEditParts(document: DocumentDataModel, segmentId: string, a
                 edit = component.e as TextXAction[];
             }
             if (!prefix.every((part, i) => target[i] === part) || !component.i || typeof component.i !== 'object') return;
+            if (target.length > prefix.length + 1) return;
             const entries = target.length === prefix.length
                 ? Object.entries(component.i)
-                : target.length === prefix.length + 1 ? [[target[prefix.length], component.i] as const] : [];
+                : [[target[prefix.length], component.i] as const];
             for (const [id, value] of entries) {
                 const drawing = value as unknown as IDrawingParam;
                 if (typeof id === 'string' && drawing?.drawingId === id) added.set(id, drawing);
@@ -1344,7 +1345,8 @@ export function buildFragmentDeleteEdit(document: DocumentDataModel, segmentId: 
         }
         const length = fragment.dataStream.length;
         // Keep replies and import identity on the first surviving original piece, or on the whole reattributed deletion.
-        const retained = start > 0 ? 0 : end < length ? end : start;
+        const next = end < length ? end : start;
+        const retained = start > 0 ? 0 : next;
         for (const [from, to] of [[0, start], [start, end], [end, length]]) {
             if (from === to) continue;
             const pieceId = from === retained ? revisionId : nextId();
@@ -1468,9 +1470,10 @@ export function checkDirectDocumentReviewEdit(document: DocumentDataModel, segme
     cursor.traverse(null, (component) => {
         const targetPath = cursor.getPath();
         if (targetPath[targetPath.length - 1] !== 'body' || component.et !== TextX.id || !Array.isArray(component.e)) return;
+        const storyId = targetPath.length === 1 ? '' : targetPath[targetPath.length - 2];
         const id = targetPath[0] === 'drawings' && targetPath[2] === 'textBox' && typeof targetPath[1] === 'string'
             ? getDrawingTextSegmentId(targetPath[1])
-            : targetPath.length === 1 ? '' : targetPath[targetPath.length - 2];
+            : storyId;
         const target = typeof id === 'string' && document.getSelfOrHeaderFooterModel(id)?.getBody();
         if (target && target.revisions) {
             const captured = capture(target, component.e as TextXAction[]);
@@ -1514,7 +1517,10 @@ function orderSiblingDeletionUpdates(actions: JSONXActions): JSONXActions {
                 return true;
             });
             if (!independent) continue;
-            const compare = (a: IDocumentRevisionUpdate, b: IDocumentRevisionUpdate) => a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0;
+            const compare = (a: IDocumentRevisionUpdate, b: IDocumentRevisionUpdate) => {
+                if (a.revisionId === b.revisionId) return 0;
+                return a.revisionId < b.revisionId ? -1 : 1;
+            };
             action.revisionUpdates = [decision, ...siblings.sort(compare)];
             decision.decisionDependencies = previous.sort(compare);
         }
@@ -1610,11 +1616,13 @@ export function validateDocumentReviewSubmission(
         const compound = !getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
         const rows = compound && getInsertedTableRows(document, segmentId, actions);
         const table = compound && !rows && getTableFormatEdit(document, segmentId, actions);
-        expected = rows
-            ? trackInsertedRows(rows, submission.author, submission.date, nextId)
-            : table
-                ? trackTableFormatEdit(table, submission.author, submission.date, nextId, table.submittedResizeLink)
-                : trackSuggestedEdit(document, segmentId, getSuggestedEditParts(document, segmentId, actions), submission.author, nextId, submission.date, submission.preparation === 'move');
+        if (rows) {
+            expected = trackInsertedRows(rows, submission.author, submission.date, nextId);
+        } else if (table) {
+            expected = trackTableFormatEdit(table, submission.author, submission.date, nextId, table.submittedResizeLink);
+        } else {
+            expected = trackSuggestedEdit(document, segmentId, getSuggestedEditParts(document, segmentId, actions), submission.author, nextId, submission.date, submission.preparation === 'move');
+        }
         if (index !== submission.revisionIds.length) throw new Error('Invalid suggestion identities.');
     } else {
         if (submission.kind !== 'reply' && submission.kind !== 'decision') throw new Error('Unknown review operation.');

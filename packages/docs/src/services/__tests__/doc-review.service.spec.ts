@@ -1404,7 +1404,8 @@ describe('paired moves', () => {
                     expect(doc.getTrackedChangeById(id)!.accept()).toBe(true);
                 }
             }
-            const expected = pending ? 'ABC\rDEF\rG\r\n' : length === 4 ? 'DEF\rG\r\n' : '\rG\r\n';
+            const settled = length === 4 ? 'DEF\rG\r\n' : '\rG\r\n';
+            const expected = pending ? 'ABC\rDEF\rG\r\n' : settled;
             expect(doc.getReviewedText('original')).toBe(expected);
             const mark = Object.entries(doc.getBody().revisions!)
                 .find(([, r]) => r.kind === 'insertParagraphMark' && r.spans.length);

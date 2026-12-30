@@ -266,7 +266,8 @@ function moveEdits(
 
     // A final mark shared with live destination text must remain there too.
     const shared = pending?.keepLastMark ? parts[parts.length - 1] : undefined;
-    const ranges = reject ? (targetFirst ? [...parts, source] : [source, ...parts]) : [source];
+    let ranges: IDocumentRevisionSpan[] = [source];
+    if (reject) ranges = targetFirst ? [...parts, source] : [source, ...parts];
     const edit = new TextX();
     let position = 0;
     for (const range of ranges) {

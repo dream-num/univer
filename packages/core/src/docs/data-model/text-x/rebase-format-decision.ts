@@ -191,7 +191,7 @@ export function rebaseTextFormatDecision(
 
     const retired = pending?.revision === null && peers[0].decision === 'reject' &&
         original.properties.every((p) => p.previousRevisionId === peers[0].revisionId);
-    const revision = retired ? original : pending ? pending.revision : original;
+    const revision = retired || !pending ? original : pending.revision;
     if (revision?.kind !== 'format') return;
 
     if (decision === 'reject' && peers[0].decision === 'reject') {

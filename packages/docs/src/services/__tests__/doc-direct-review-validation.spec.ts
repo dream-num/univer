@@ -75,7 +75,8 @@ function documentWithStory(story: Story, pending: boolean) {
 }
 
 describe.each(['body', 'headers', 'footers', 'notes', 'drawings'] as const)('direct edits in %s', (story) => {
-    const segment = story === 'drawings' ? 'textBox/part' : story === 'body' ? '' : 'part';
+    const storyId = story === 'body' ? '' : 'part';
+    const segment = story === 'drawings' ? 'textBox/part' : storyId;
 
     it('saves a direct edit beside a pending insertion and preserves the nearby deletion on a peer', () => {
         const source = documentWithStory(story, true);

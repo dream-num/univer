@@ -348,7 +348,10 @@ export function removeRevisedCell(document: DocumentDataModel, segmentId: string
     function change(keys: (string | number)[], from: unknown, to: unknown) {
         if (Tools.diffValue(from, to)) return;
         const target = [...path, ...keys];
-        const op = to === undefined ? json.removeOp(target, from) : from === undefined ? json.insertOp(target, to) : json.replaceOp(target, from, to);
+        let op;
+        if (to === undefined) op = json.removeOp(target, from);
+        else if (from === undefined) op = json.insertOp(target, to);
+        else op = json.replaceOp(target, from, to);
         actions = JSONX.compose(actions, op);
     }
     const removeRow = table.tableRows[row].tableCells.length === count;

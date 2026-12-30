@@ -43,7 +43,8 @@ export function getReviewNoteResources(snapshot: IDocumentData, segmentId: strin
     cursor.traverse(null, (c) => {
         const path = cursor.getPath();
         if (path[0] !== 'notes' || !c.i || typeof c.i !== 'object' || Object.keys(c).length !== 1) return;
-        const entries = path.length === 1 ? Object.entries(c.i) : path.length === 2 ? [[path[1], c.i] as const] : [];
+        if (path.length > 2) return;
+        const entries = path.length === 1 ? Object.entries(c.i) : [[path[1], c.i] as const];
         for (const [id, raw] of entries) {
             const note = raw as unknown as IDocumentNote;
             if (typeof id === 'string' && note?.noteId === id) candidates.set(id, note);
@@ -53,7 +54,9 @@ export function getReviewNoteResources(snapshot: IDocumentData, segmentId: strin
         if (action.t !== TextXActionType.INSERT) continue;
         for (const range of action.body.customRanges ?? []) {
             const id = range.properties?.noteId;
-            const type = range.rangeType === CustomRangeType.FOOTNOTE ? 'footnote' : range.rangeType === CustomRangeType.ENDNOTE ? 'endnote' : undefined;
+            let type;
+            if (range.rangeType === CustomRangeType.FOOTNOTE) type = 'footnote';
+            else if (range.rangeType === CustomRangeType.ENDNOTE) type = 'endnote';
             if (!type || typeof id !== 'string' || !candidates.has(id)) continue;
             const note = candidates.get(id)!;
             if (!id || ['constructor', '__proto__', 'prototype'].includes(id) || snapshot.notes?.[id] || snapshot.headers?.[id] || snapshot.footers?.[id] ||

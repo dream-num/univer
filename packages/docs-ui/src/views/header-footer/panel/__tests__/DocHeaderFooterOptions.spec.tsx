@@ -413,7 +413,9 @@ describe('DocHeaderFooterOptions', () => {
                     segmentId: 'peerId',
                 })).toBe(true);
             }
-            const segmentId = action === 'body' ? '' : action === 'previous' ? 'default-header' : section().defaultHeaderId!;
+            let segmentId = '';
+            if (action === 'previous') segmentId = 'default-header';
+            else if (action !== 'body') segmentId = section().defaultHeaderId!;
             const actions = JSONX.getInstance().editOp([
                 { t: TextXActionType.INSERT, len: 5, body: { dataStream: 'Peer ' } },
             ], getRichTextEditPath(model, segmentId));

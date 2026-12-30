@@ -14,18 +14,39 @@
  * limitations under the License.
  */
 
+import type { IWorkbookData, Workbook } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { CustomRangeType, LocaleService, LocaleType } from '@univerjs/core';
+import {
+    cellToRange,
+    CustomRangeType,
+    delayAnimationFrame,
+    ICommandService,
+    LifecycleService,
+    LifecycleStages,
+    LocaleService,
+    LocaleType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { IDefinedNamesService } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    SelectionMoveType,
+    SetSelectionsOperation,
+    SetWorksheetActiveOperation,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
+import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
+import formulaEnUS from '@univerjs/sheets-formula-ui/locale/en-US';
 import { SheetHyperLinkType } from '@univerjs/sheets-hyper-link';
 import { IMarkSelectionService } from '@univerjs/sheets-ui';
-import { RediContext } from '@univerjs/ui';
+import { RediContext, UniverUIPlugin } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestRenderManagerService } from './hyper-link-popup-test-bed';
+import enUS from '../../locale/en-US';
+import { UniverSheetsHyperLinkUIPlugin } from '../../plugin';
 import { ISheetsHyperLinkPopupService } from '../../services/popup.service';
 import { HyperLinkEditSourceType } from '../../types/enums/edit-source';
 import { CellLinkEdit } from '../CellLinkEdit';
@@ -360,4 +381,79 @@ describe('CellLinkEdit', () => {
         expect(sheetLink?.rangeType).toBe(CustomRangeType.HYPERLINK);
         expect(popupService.currentEditing).toBeNull();
     });
+});
+
+it('saves the picked sheet after the range picker rerenders away from the unscrolled source cell', async () => {
+    // jsdom has no canvas backend. Use the real sheet, range editor and hyperlink commands.
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        return new Proxy({
+            canvas: this,
+            measureText: (text: string) => ({ width: text.length * 7, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 }),
+            getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+        }, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+    });
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: { ...formulaEnUS, ...enUS } } });
+    const injector = univer.__getInjector();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const renderEditor = () => root.render(<RediContext.Provider value={{ injector }}><CellLinkEdit /></RediContext.Provider>);
+    try {
+        let workbook!: Workbook;
+        await act(async () => {
+            univer.registerPlugin(UniverUIPlugin, { container: document.createElement('div') });
+            univer.registerPlugin(UniverSheetsFormulaUIPlugin);
+            univer.registerPlugin(UniverSheetsHyperLinkUIPlugin);
+            workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+                id: UNIT_ID,
+                sheetOrder: ['core', 'drawing'],
+                sheets: { core: { id: 'core', name: 'Core' }, drawing: { id: 'drawing', name: 'Drawing' } },
+            });
+        });
+        await act(async () => injector.get(LifecycleService).onStage(LifecycleStages.Rendered));
+        const commands = injector.get(ICommandService);
+        const popup = injector.get(ISheetsHyperLinkPopupService);
+        const selections = injector.get(SheetsSelectionsService);
+        injector.get(IRenderManagerService).getRenderUnitById(UNIT_ID)!.engine.resizeBySize(1440, 940);
+        await act(async () => {
+            selections.setSelections([{ range: cellToRange(7, 4), primary: null, style: null }]);
+            popup.startAddEditing({ unitId: UNIT_ID, subUnitId: 'core', row: 7, col: 4, type: HyperLinkEditSourceType.VIEWING });
+            renderEditor();
+        });
+        const form = enUS['sheets-hyper-link-ui'].form;
+        await act(async () => selectOption(container.querySelector('[data-u-comp="select"]')!, form.range));
+        await act(async () => {
+            container.querySelector('.univerjs-icon-select-range-icon')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        await act(async () => {
+            commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: UNIT_ID, subUnitId: 'drawing' });
+        });
+        // A render while Drawing is active used to make the picker drop the sheet name.
+        await act(async () => renderEditor());
+        await act(async () => {
+            selections.setSelections([{ range: cellToRange(4, 1), primary: null, style: null }], SelectionMoveType.MOVE_END);
+        });
+        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('footer button'))
+            .find((button) => button.textContent === formulaEnUS['sheets-formula-ui'].rangeSelector.confirm);
+        await act(async () => confirm!.click());
+        await act(async () => delayAnimationFrame());
+        expect(workbook.getActiveSheet().getSheetId()).toBe('core');
+        const submit = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === form.ok);
+        await act(async () => submit!.click());
+        expect(popup.currentEditing).toBeNull();
+
+        const reopened = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...workbook.save(),
+            id: 'reopened',
+        });
+        const cell = reopened.getSheetBySheetId('core')!.getCellRaw(7, 4);
+        expect(cell?.p?.body?.customRanges?.[0].properties?.url).toBe('#gid=drawing&range=B5');
+    } finally {
+        await act(async () => {
+            root.unmount();
+            univer.dispose();
+        });
+        container.remove();
+        canvas.mockRestore();
+    }
 });

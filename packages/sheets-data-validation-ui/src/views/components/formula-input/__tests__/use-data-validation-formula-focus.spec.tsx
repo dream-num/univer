@@ -17,12 +17,20 @@
 // @vitest-environment jsdom
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
-import { cellToRange, DataValidationType, ICommandService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    cellToRange,
+    DataValidationType,
+    ICommandService,
+    LocaleType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { AddDataValidationMutation, DataValidationModel } from '@univerjs/data-validation';
 import { render, unmount } from '@univerjs/design';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SetWorksheetActiveOperation, SetWorksheetHideCommand } from '@univerjs/sheets';
+import { RemoveSheetCommand, SetWorksheetActiveOperation, SetWorksheetHideCommand } from '@univerjs/sheets';
+import { UpdateSheetDataValidationSettingCommand } from '@univerjs/sheets-data-validation';
 import validationEnUS from '@univerjs/sheets-data-validation/locale/en-US';
 import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
 import { ISidebarService, RediProvider, UniverUIPlugin } from '@univerjs/ui';
@@ -36,10 +44,15 @@ import { DataValidationPanel } from '../../DataValidationPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-it.each([
+const rules = [
     { type: DataValidationType.CUSTOM, formula1: '=AND(A1>0)', picking: '=AND(A1', ordinary: '=AND(A1>0)' },
     { type: DataValidationType.LIST, formula1: '=A1:A3', picking: '=A1:A3', ordinary: '=A' },
-])('keeps the $type rule only while picking from a visible source sheet', async ({ type, formula1, picking, ordinary }) => {
+];
+
+it.each(rules.flatMap((rule) => [
+    { ...rule, action: 'hide' },
+    { ...rule, action: 'delete' },
+]))('ends $type reference picking on source sheet $action', async ({ type, formula1, picking, ordinary, action }) => {
     // jsdom lacks a canvas backend. Use the real formula editor and selection services.
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
         return new Proxy({
@@ -102,10 +115,42 @@ it.each([
             commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: id });
         });
 
+        if (action === 'delete') {
+            commands.syncExecuteCommand(AddDataValidationMutation.id, {
+                unitId,
+                subUnitId: 'target',
+                rule: { ...rule, uid: 'other', ranges: [cellToRange(3, 3)] },
+            });
+            // Leave an edit pending so unmounting the deleted sheet must not flush it.
+            const allowBlank = Array.from(sidebar.querySelectorAll('label'))
+                .find((label) => label.textContent === enUS['sheets-data-validation-ui'].panel.allowBlank)!;
+            await act(async () => allowBlank.querySelector('input')!.click());
+        }
         const pickingEditor = await focusAt(picking);
         expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBe(subUnitId);
         await switchSheet('target');
         expect(workbook.getActiveSheet().getSheetId()).toBe('target');
+        if (action === 'delete') {
+            const updates: string[] = [];
+            const listener = commands.beforeCommandExecuted(({ id }) => {
+                if (id === UpdateSheetDataValidationSettingCommand.id) updates.push(id);
+            });
+            try {
+                await act(async () => {
+                    expect(await commands.executeCommand(RemoveSheetCommand.id, { unitId, subUnitId })).toBe(true);
+                });
+            } finally {
+                listener.dispose();
+            }
+            expect(panel.activeRule).toBeNull();
+            expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBeNull();
+            expect(sidebar.contains(pickingEditor)).toBe(false);
+            expect(sidebar.textContent).toContain('D4');
+            const buttons = Array.from(sidebar.querySelectorAll('button'), (button) => button.textContent);
+            expect(buttons).not.toContain(enUS['sheets-data-validation-ui'].panel.removeRule);
+            expect(updates).toEqual([]);
+            return;
+        }
         if (type === DataValidationType.CUSTOM) {
             // Completing the expression on the target sheet ends picking before the sidebar click.
             await focusAt(ordinary);

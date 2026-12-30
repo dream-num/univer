@@ -24,7 +24,7 @@ import type {
     Workbook,
 } from '@univerjs/core';
 import type { IFormulaValue } from '@univerjs/data-validation';
-import type { ISetWorksheetHideMutationParams } from '@univerjs/sheets';
+import type { IRemoveSheetMutationParams, ISetWorksheetHideMutationParams } from '@univerjs/sheets';
 import type { IUpdateSheetDataValidationRangeCommandParams } from '@univerjs/sheets-data-validation';
 import type { IRangeSelectorInstance } from '@univerjs/sheets-formula-ui';
 import {
@@ -49,7 +49,7 @@ import {
 } from '@univerjs/data-validation';
 import { ActionRow, Button, Checkbox, FormLayout, Select } from '@univerjs/design';
 import { deserializeRangeWithSheet, serializeRange } from '@univerjs/engine-formula';
-import { SetWorksheetHideMutation, SheetsSelectionsService } from '@univerjs/sheets';
+import { RemoveSheetMutation, SetWorksheetHideMutation, SheetsSelectionsService } from '@univerjs/sheets';
 import {
     RemoveSheetDataValidationCommand,
     UpdateSheetDataValidationOptionsCommand,
@@ -123,6 +123,15 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const disposable = commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id === RemoveSheetMutation.id) {
+                const params = commandInfo.params as IRemoveSheetMutationParams;
+                if (params.unitId === unitId && params.subUnitId === subUnitId) {
+                    // Unmount normally flushes pending edits, but their sheet no longer exists.
+                    executeUpdate.cancel();
+                    pendingCommandRef.current = undefined;
+                    dataValidationPanelService.setActiveRule(null);
+                }
+            }
             if (commandInfo.id === SetWorksheetHideMutation.id) {
                 const params = commandInfo.params as ISetWorksheetHideMutationParams;
                 if (params.unitId === unitId && params.subUnitId === subUnitId && params.hidden !== WorksheetHiddenState.VISIBLE) {

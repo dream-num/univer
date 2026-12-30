@@ -105,11 +105,10 @@ export const MobileCellLinkEdit = () => {
         isDisplaySyncedWithPayloadRef.current = synced;
     });
 
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+    const workbook = editing && univerInstanceService.getUnit<Workbook>(editing.unitId, UniverInstanceType.UNIVER_SHEET);
     const definedName = useDefinedNameLink(editing?.unitId, type === SheetHyperLinkType.DEFINE_NAME ? payload : '');
     const { setOriginalLink } = definedName;
 
-    const subUnitId = workbook?.getActiveSheet().getSheetId() || '';
     // to polyfill the display value on old version data
     // case split tag is no longer needed
     const setNormalizedDisplay = useCallback((value: string) => {
@@ -329,7 +328,9 @@ export const MobileCellLinkEdit = () => {
     ];
 
     const handleRangeChange = useEvent((rangeText: string) => {
-        const newPayload = resolveRangePayload(rangeText, workbook?.getActiveSheet()?.getName() || '');
+        const sourceSheet = editing && workbook?.getSheetBySheetId(editing.subUnitId);
+        if (!sourceSheet) return;
+        const newPayload = resolveRangePayload(rangeText, sourceSheet.getName());
         if (!newPayload) {
             setPayload('');
             return;
@@ -502,10 +503,11 @@ export const MobileCellLinkEdit = () => {
             {type === SheetHyperLinkType.RANGE && (
                 <FormLayout error={showError && !payload ? localeService.t<LocaleKey>('sheets-hyper-link-ui.form.inputError') : ''}>
                     <MobileRangeSelector
-                        unitId={workbook.getUnitId()}
-                        subUnitId={subUnitId}
+                        unitId={editing.unitId}
+                        subUnitId={editing.subUnitId}
                         maxRangeCount={1}
                         supportAcrossSheet
+                        keepSheetReference
                         initialValue={payload}
                         resetRange={selections as ISelectionWithStyle[]}
                         onChange={(_, text) => handleRangeChange(text)}

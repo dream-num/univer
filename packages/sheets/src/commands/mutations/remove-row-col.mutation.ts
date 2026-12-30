@@ -15,13 +15,14 @@
  */
 
 import type { IAccessor, IColumnData, IMutation, IObjectArrayPrimitiveType, IRowData, Workbook, Worksheet } from '@univerjs/core';
+import { CommandType, concatMatrixArray, IUniverInstanceService, sliceMatrixArray, spliceArray, UniverInstanceType } from '@univerjs/core';
 import type {
     IInsertColMutationParams,
     IInsertRowMutationParams,
     IRemoveColMutationParams,
     IRemoveRowsMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { CommandType, concatMatrixArray, IUniverInstanceService, sliceMatrixArray, spliceArray, UniverInstanceType } from '@univerjs/core';
+import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 
 export const RemoveRowsUndoMutationFactory = (
     params: IRemoveRowsMutationParams,
@@ -45,7 +46,7 @@ export const RemoveRowsUndoMutationFactory = (
 };
 
 export const RemoveRowMutation: IMutation<IRemoveRowsMutationParams> = {
-    id: 'sheet.mutation.remove-rows',
+    id: SheetStructuralMutationId.RemoveRow,
 
     type: CommandType.MUTATION,
 
@@ -120,7 +121,7 @@ export const RemoveColMutationFactory = (
 };
 
 export const RemoveColMutation: IMutation<IRemoveColMutationParams> = {
-    id: 'sheet.mutation.remove-col',
+    id: SheetStructuralMutationId.RemoveCol,
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const univerInstanceService = accessor.get(IUniverInstanceService);

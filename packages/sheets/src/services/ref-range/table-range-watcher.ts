@@ -14,41 +14,41 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo, ICommandService, IDisposable, IExecutionOptions, IMutationInfo, IRange, Nullable } from '@univerjs/core';
+import type {
+    ICommandInfo,
+    ICommandService,
+    IDisposable,
+    IExecutionOptions,
+    IMutationInfo,
+    IRange,
+    Nullable,
+} from '@univerjs/core';
 import { CommandType, Disposable, Rectangle, toDisposable } from '@univerjs/core';
-import type { IMoveRangeMutationParams } from '../../commands/mutations/move-range.mutation';
-import type { ISheetCommandSharedParams } from '../../commands/utils/interface';
+import type { ISheetRangeLocation } from '../../basics/selection';
 import type {
     ITableRangeChange,
     ITableRangeNotification,
     ITableRangeProvider,
     ITableRangeSession,
 } from './ref-range.service';
-import { InsertColMutation, InsertRowMutation } from '../../commands/mutations/insert-row-col.mutation';
-import { MoveRangeMutation } from '../../commands/mutations/move-range.mutation';
-import { MoveColsMutation, MoveRowsMutation } from '../../commands/mutations/move-rows-cols.mutation';
-import { RemoveColMutation, RemoveRowMutation } from '../../commands/mutations/remove-row-col.mutation';
-import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
+import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 import { adjustRangeOnMutation } from './util';
 
 export type TableRangeCallback = (before: Nullable<IRange>, after: Nullable<IRange>, change?: ITableRangeChange) => void;
 
-const structuralMutations = new Set([
-    InsertRowMutation.id,
-    InsertColMutation.id,
-    RemoveRowMutation.id,
-    RemoveColMutation.id,
-    MoveRangeMutation.id,
-    MoveRowsMutation.id,
-    MoveColsMutation.id,
-    RemoveSheetMutation.id,
-]);
+const structuralMutations = new Set<string>(Object.values(SheetStructuralMutationId));
+type SheetTarget = Pick<ISheetRangeLocation, 'unitId' | 'subUnitId'>;
 
-function getMutationSheetTarget(mutation: IMutationInfo<ISheetCommandSharedParams>): { unitId: string; subUnitId: string } | undefined {
+interface IMoveSheetTarget {
+    from: { subUnitId: string };
+    to: { subUnitId: string };
+}
+
+function getMutationSheetTarget(mutation: IMutationInfo<SheetTarget>): SheetTarget | undefined {
     const unitId = mutation.params?.unitId;
     if (!unitId) return undefined;
-    if (mutation.id === MoveRangeMutation.id) {
-        const move = mutation.params as unknown as IMoveRangeMutationParams;
+    if (mutation.id === SheetStructuralMutationId.MoveRange) {
+        const move = mutation.params as unknown as IMoveSheetTarget;
         const subUnitId = move?.from?.subUnitId;
         return subUnitId ? { unitId, subUnitId } : undefined;
     }
@@ -117,10 +117,10 @@ export class TableRangeWatcher extends Disposable {
         }
     }
 
-    onOrdinarySheetMutation(mutation: IMutationInfo<ISheetCommandSharedParams>): void {
+    onOrdinarySheetMutation(mutation: IMutationInfo<SheetTarget>): void {
         if (this._disposed || !this._current) return;
 
-        if (mutation.id === RemoveSheetMutation.id) {
+        if (mutation.id === SheetStructuralMutationId.RemoveSheet) {
             if (mutation.params?.subUnitId !== this._sheetId) return;
             const before = this._current;
             this._current = null;
@@ -128,8 +128,8 @@ export class TableRangeWatcher extends Disposable {
             return;
         }
 
-        if (mutation.id === MoveRangeMutation.id) {
-            const move = mutation.params as unknown as IMoveRangeMutationParams;
+        if (mutation.id === SheetStructuralMutationId.MoveRange) {
+            const move = mutation.params as unknown as IMoveSheetTarget;
             if (move.from.subUnitId !== this._sheetId || move.to.subUnitId !== this._sheetId) {
                 return;
             }
@@ -402,7 +402,7 @@ export class TableRangeCoordinator extends Disposable {
 
     private _dispatchOrdinaryMutation(
         target: { unitId: string; subUnitId: string },
-        mutation: IMutationInfo<ISheetCommandSharedParams>,
+        mutation: IMutationInfo<SheetTarget>,
         deferToBatch: boolean
     ): void {
         const sheetWatchers = this._watchersBySheet.get(target.unitId)?.get(target.subUnitId);
@@ -433,7 +433,7 @@ export class TableRangeCoordinator extends Disposable {
         if (command.type !== CommandType.MUTATION || !structuralMutations.has(command.id)) return;
         this._inStructuralMutation = false;
 
-        const mutation = command as IMutationInfo<ISheetCommandSharedParams>;
+        const mutation = command as IMutationInfo<SheetTarget>;
         const target = getMutationSheetTarget(mutation);
         if (!target || !this._watchersBySheet.has(target.unitId)) return;
 

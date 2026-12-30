@@ -15,11 +15,12 @@
  */
 
 import type { IAccessor, IMutation, Workbook } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 /**
@@ -54,7 +55,7 @@ export const RemoveSheetUndoMutationFactory = (
 };
 
 export const RemoveSheetMutation: IMutation<IRemoveSheetMutationParams, boolean> = {
-    id: 'sheet.mutation.remove-sheet',
+    id: SheetStructuralMutationId.RemoveSheet,
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const univerInstanceService = accessor.get(IUniverInstanceService);

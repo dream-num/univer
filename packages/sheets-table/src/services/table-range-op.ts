@@ -273,11 +273,10 @@ function matchesInsertRemoveAxis(
 ): boolean {
     if (edit.shiftsCells === true) return false;
     const isInsert = edit.type === 'insert';
-    const expectedId = edit.axis === 'row'
-        ? (isInsert ? InsertRowMutation.id : RemoveRowMutation.id)
-        : (isInsert ? InsertColMutation.id : RemoveColMutation.id);
-    if (mutationId !== expectedId) return false;
     const isRow = edit.axis === 'row';
+    const insertId = isRow ? InsertRowMutation.id : InsertColMutation.id;
+    const removeId = isRow ? RemoveRowMutation.id : RemoveColMutation.id;
+    if (mutationId !== (isInsert ? insertId : removeId)) return false;
     const start = isRow ? range.startRow : range.startColumn;
     const end = isRow ? range.endRow : range.endColumn;
     return start <= edit.index && (edit.type === 'remove' || end >= edit.index) && end - start + 1 >= edit.count;

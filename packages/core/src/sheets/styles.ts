@@ -14,25 +14,23 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '../shared';
-import type { IStyleData } from '../types/interfaces';
+import type { Nullable } from '../shared/types';
+import type { IStyleData } from '../types/interfaces/i-style-data';
 import type { ICellDataForSheetInterceptor } from './typedef';
-import { LRUMap, Tools } from '../shared';
 import { generateRandomId } from '../shared/random-id';
+import { Tools } from '../shared/tools';
+import { StyleIndex } from './style-index';
 
 /**
- * Styles in a workbook, cells locate styles based on style IDs
- *
+ * Workbook styles. Registered definitions and values returned by get() and toJSON()
+ * are shared. Treat them as read-only, including nested colors and borders.
+ * Copy changed fields and use setValue() for a variant or addCustomStyle() to replace an ID.
  */
 export class Styles {
-    private _styles: Record<string, Nullable<IStyleData>>;
+    private readonly _index: StyleIndex;
 
-    private _cacheMap = new LRUMap<string, string>(100000);
-
-    constructor(styles: Record<string, Nullable<IStyleData>> = {}) {
-        this._styles = styles;
-
-        this._generateCacheMap();
+    constructor(private readonly _styles: Record<string, Nullable<IStyleData>> = {}) {
+        this._index = new StyleIndex(_styles);
     }
 
     each(
@@ -46,58 +44,47 @@ export class Styles {
         return this;
     }
 
-    search(data: IStyleData, styleObject: string): string {
-        // Take from cache
+    /** Looks up a complete declaration without registering it. A miss returns undefined. */
+    findStyleId(data: IStyleData): string | undefined {
+        return this._index.find(data);
+    }
 
-        if (this._cacheMap.has(styleObject)) {
-            return this._cacheMap.get(styleObject) as string;
-        }
-
-        // Check if the data exists in _styles and not in _cacheMap
-        const existingId = this._getExistingStyleId(data);
-        if (existingId) {
-            return existingId;
-        }
-        return '-1';
+    /** Retains the legacy miss sentinel. The serialized argument is ignored. */
+    search(data: IStyleData, _styleObject: string): string {
+        return this.findStyleId(data) ?? '-1';
     }
 
     get(id: string | Nullable<IStyleData>): Nullable<IStyleData> {
         if (typeof id !== 'string') return id;
-        id = String(id);
-
         return this._styles[id];
     }
 
-    add(data: IStyleData, styleObject: string): string {
-        const id = generateRandomId(6);
-        this._styles[id] = data;
-        // update cache
-        this._cacheMap.set(styleObject, id);
-
+    /** Always registers a separate ID, even if an equivalent definition exists. */
+    add(data: IStyleData, _styleObject?: string): string {
+        let id = generateRandomId(6);
+        while (Object.prototype.hasOwnProperty.call(this._styles, id)) {
+            id = generateRandomId(6);
+        }
+        this.addCustomStyle(id, data);
         return id;
     }
 
+    /** Reuses an equivalent definition or registers the supplied object as a new style. */
     setValue(data: Nullable<IStyleData>): Nullable<string> {
         if (data == null) return;
-        const styleObject = JSON.stringify(data);
-        const result = this.search(data, styleObject);
-        if (result !== '-1') {
-            return result;
-        }
-        return this.add(data, styleObject);
+        return this.findStyleId(data) ?? this.add(data);
     }
 
+    /** Registers or replaces the definition used by all references to this ID. */
     addCustomStyle(id: string, data: Nullable<IStyleData>): void {
         if (data == null) return;
-        this._styles[id] = data;
-        this._cacheMap.set(JSON.stringify(data), id);
+        this._index.set(id, data);
     }
 
     remove(id: string): void {
-        const s = this._styles[id];
-        if (s) {
+        if (this._styles[id] != null) {
             delete this._styles[id];
-            this._cacheMap.delete(JSON.stringify(s));
+            this._index.remove(id);
         }
     }
 
@@ -124,23 +111,5 @@ export class Styles {
         }
 
         return style as IStyleData;
-    }
-
-    private _generateCacheMap(): void {
-        const { _styles, _cacheMap } = this;
-        for (const id in _styles) {
-            const styleObject = JSON.stringify(_styles[id]);
-            _cacheMap.set(styleObject, id);
-        }
-    }
-
-    private _getExistingStyleId(data: IStyleData): Nullable<string> {
-        const { _styles } = this;
-        for (const id in _styles) {
-            if (Tools.diffValue(_styles[id], data)) {
-                return id;
-            }
-        }
-        return null;
     }
 }

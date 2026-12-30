@@ -47,6 +47,11 @@ export interface IRangeDependencies {
     getStyles(): Readonly<Styles>;
 }
 
+// Single-cell reads and grid reads use the same raw style and falsy-value defaults.
+function getStyleValue<K extends keyof typeof DEFAULT_STYLES>(style: Nullable<IStyleData>, key: K) {
+    return (style?.[key] || DEFAULT_STYLES[key]) as Exclude<IStyleData[K], void | null>;
+}
+
 export function isAllFormatInTextRuns(key: keyof IStyleBase, body: IDocumentBody): BooleanNumber {
     const { textRuns = [] } = body;
 
@@ -176,7 +181,18 @@ export class Range {
      * @returns  The value in this cell
      */
     getValue(): Nullable<ICellData> {
-        return this.getValues()[0][0];
+        return this._getFirst((cell) => cell);
+    }
+
+    private _getFirst<T>(read: (cell: Nullable<ICellData>) => T): T {
+        const { startRow, endRow, startColumn, endColumn } = this._range;
+        if (startRow <= endRow && startColumn <= endColumn) {
+            return read(this._worksheet.getCellRaw(startRow, startColumn) || null);
+        }
+
+        // Empty ranges have no top-left cell. Preserve the previous [0][0]
+        // behavior for an empty row (undefined) and a missing row (TypeError).
+        return this.getValues().map((row) => row.map(read))[0][0];
     }
 
     /**
@@ -194,13 +210,14 @@ export class Range {
      */
     getValues(): Array<Array<Nullable<ICellData>>> {
         const { startRow, endRow, startColumn, endColumn } = this._range;
+        const matrix = this._worksheet.getCellMatrix();
         const range: Array<Array<Nullable<ICellData>>> = [];
 
         for (let r = startRow; r <= endRow; r++) {
             const row: Array<Nullable<ICellData>> = [];
 
             for (let c = startColumn; c <= endColumn; c++) {
-                row.push(this.getMatrix().getValue(r, c) || null);
+                row.push(matrix.getValue(r, c) || null);
             }
 
             range.push(row);
@@ -275,7 +292,7 @@ export class Range {
      * @returns — The color code of the background.
      */
     getBackground(): string {
-        return this.getBackgrounds()[0][0];
+        return this._getFirst((cell) => this._deps.getStyles().getStyleByCell(cell)?.bg?.rgb || DEFAULT_STYLES.bg.rgb);
     }
 
     /**
@@ -366,7 +383,7 @@ export class Range {
      * Returns the font color of the cell in the top-left corner of the range, in CSS notation
      */
     getFontColor(): string {
-        return this.getFontColors()[0][0];
+        return this._getFirst((cell) => this._deps.getStyles().getStyleByCell(cell)?.cl?.rgb || DEFAULT_STYLES.cl.rgb);
     }
 
     /**
@@ -386,21 +403,21 @@ export class Range {
      * Returns the font families of the cells in the range.
      */
     getFontFamilies(): string[][] {
-        return this._getStyles('ff') as string[][];
+        return this._getStyles('ff');
     }
 
     /**
      * Returns the font family of the cell in the top-left corner of the range.
      */
     getFontFamily(): string {
-        return this.getFontFamilies()[0][0];
+        return this._getStyle('ff');
     }
 
     /**
      * Returns the underlines of the cells in the range.
      */
     getUnderlines(): ITextDecoration[][] {
-        return this._getStyles('ul') as ITextDecoration[][];
+        return this._getStyles('ul');
     }
 
     /**
@@ -419,21 +436,21 @@ export class Range {
                 };
         }
 
-        return this.getUnderlines()[0][0];
+        return this._getStyle('ul');
     }
 
     /**
      * Returns the overlines of the cells in the range.
      */
     getOverlines(): ITextDecoration[][] {
-        return this._getStyles('ol') as ITextDecoration[][];
+        return this._getStyles('ol');
     }
 
     /**
      * Returns the overline of the cells in the range.
      */
     getOverline(): ITextDecoration {
-        return this.getOverlines()[0][0];
+        return this._getStyle('ol');
     }
 
     /**
@@ -452,38 +469,26 @@ export class Range {
                 };
         }
 
-        return this.getStrikeThroughs()[0][0];
-    }
-
-    /**
-     * Returns the strikeThroughs of the cells in the range.
-     */
-    private getStrikeThroughs(): ITextDecoration[][] {
-        return this._getStyles('st') as ITextDecoration[][];
+        return this._getStyle('st');
     }
 
     /**
      * Returns the font size in point size of the cell in the top-left corner of the range.
      */
     getFontSize(): number {
-        const p = (this.getValue()?.p || {}) as IDocumentData;
-
-        if (p && Array.isArray(p.body?.textRuns) && p.body.textRuns.length > 0) {
-            if (p.body.textRuns.some((textRun) => textRun?.ts?.fs != null)) {
-                return Math.max(...p.body.textRuns.map((textRun) => textRun?.ts?.fs || 0));
-            } else {
-                return this.getFontSizes()[0][0];
-            }
+        const runs = this.getValue()?.p?.body?.textRuns;
+        if (Array.isArray(runs) && runs.some((textRun) => textRun?.ts?.fs != null)) {
+            return Math.max(...runs.map((textRun) => textRun?.ts?.fs || 0));
         }
 
-        return this.getFontSizes()[0][0];
+        return this._getStyle('fs');
     }
 
     /**
      * Returns the font sizes of the cells in the range.
      */
     getFontSizes(): number[][] {
-        return this._getStyles('fs') as number[][];
+        return this._getStyles('fs');
     }
 
     /**
@@ -491,11 +496,11 @@ export class Range {
      */
 
     getBorder(): IBorderData {
-        return this.getBorders()[0][0];
+        return this._getStyle('bd');
     }
 
     getBorders(): IBorderData[][] {
-        return this._getStyles('bd') as IBorderData[][];
+        return this._getStyles('bd');
     }
 
     /**
@@ -510,14 +515,7 @@ export class Range {
                 : FontItalic.NORMAL;
         }
 
-        return this._getFontStyles()[0][0];
-    }
-
-    /**
-     * Returns the font styles of the cells in the range.
-     */
-    private _getFontStyles(): FontItalic[][] {
-        return this._getStyles('it') as FontItalic[][];
+        return this._getStyle('it') as number;
     }
 
     /**
@@ -535,14 +533,7 @@ export class Range {
                 : FontWeight.NORMAL;
         }
 
-        return this._getFontWeights()[0][0];
-    }
-
-    /**
-     * Returns the font weights of the cells in the range.
-     */
-    private _getFontWeights(): FontWeight[][] {
-        return this._getStyles('bl') as FontWeight[][];
+        return this._getStyle('bl') as number;
     }
 
     /**
@@ -570,14 +561,14 @@ export class Range {
      *     Returns the horizontal alignment of the text (left/center/right) of the cell in the top-left corner of the range.
      */
     getHorizontalAlignment(): HorizontalAlign {
-        return this.getHorizontalAlignments()[0][0];
+        return this._getStyle('ht');
     }
 
     /**
      *Returns the horizontal alignments of the cells in the range.
      */
     getHorizontalAlignments(): HorizontalAlign[][] {
-        return this._getStyles('ht') as HorizontalAlign[][];
+        return this._getStyles('ht');
     }
 
     /**
@@ -614,7 +605,7 @@ export class Range {
      * Returns the Rich Text value for the top left cell of the range, or null if the cell value is not text.
      */
     getRichTextValue(): Nullable<IDocumentData | ''> {
-        return this.getRichTextValues()[0][0];
+        return this._getFirst((cell) => cell?.p || '');
     }
 
     /**
@@ -642,14 +633,14 @@ export class Range {
      * Returns the text direction for the top left cell of the range.
      */
     getTextDirection(): number {
-        return this.getTextDirections()[0][0];
+        return this._getStyle('td');
     }
 
     /**
      * Returns the text directions for the cells in the range.
      */
     getTextDirections(): number[][] {
-        return this._getStyles('td') as number[][];
+        return this._getStyles('td');
     }
 
     /**
@@ -657,7 +648,7 @@ export class Range {
      */
     // getTextRotation(): number {
     getTextRotation(): ITextRotation {
-        return this.getTextRotations()[0][0];
+        return this._getStyle('tr');
     }
 
     /**
@@ -665,14 +656,14 @@ export class Range {
      */
     // getTextRotations(): number[][] {
     getTextRotations(): ITextRotation[][] {
-        return this._getStyles('tr') as ITextRotation[][];
+        return this._getStyles('tr');
     }
 
     /**
      *     Returns the text style for the top left cell of the range.
      */
     getTextStyle(): Nullable<IStyleData> {
-        return this.getTextStyles()[0][0];
+        return this._getFirst((cell) => this._deps.getStyles().getStyleByCell(cell));
     }
 
     /**
@@ -687,14 +678,14 @@ export class Range {
      * Returns the vertical alignment (top/middle/bottom) of the cell in the top-left corner of the range.
      */
     getVerticalAlignment(): VerticalAlign {
-        return this.getVerticalAlignments()[0][0];
+        return this._getStyle('vt');
     }
 
     /**
      * Returns the vertical alignments of the cells in the range.
      */
     getVerticalAlignments(): VerticalAlign[][] {
-        return this._getStyles('vt') as VerticalAlign[][];
+        return this._getStyles('vt');
     }
 
     /**
@@ -721,34 +712,29 @@ export class Range {
      * Returns the text wrapping strategies for the cells in the range.
      */
     getWrapStrategies(): WrapStrategy[][] {
-        return this._getStyles('tb') as WrapStrategy[][];
+        return this._getStyles('tb');
     }
 
     /**
      * Returns the text wrapping strategy for the top left cell of the range.
      */
     getWrapStrategy(): WrapStrategy {
-        return this.getWrapStrategies()[0][0];
+        return this._getStyle('tb');
     }
 
     forEach(action: (row: number, column: number) => void): void {
         Range.foreach(this._range, action);
     }
 
-    /**
-     *
-     * @param arg Shorthand for the style that gets
-     * @returns style value
-     */
-    private _getStyles(styleKey: keyof IStyleData): Array<Array<IStyleData[keyof IStyleData]>> {
+    private _getStyle<K extends keyof typeof DEFAULT_STYLES>(styleKey: K) {
+        return this._getFirst((cell) => getStyleValue(this._deps.getStyles().getStyleByCell(cell), styleKey));
+    }
+
+    private _getStyles<K extends keyof typeof DEFAULT_STYLES>(styleKey: K) {
         const styles = this._deps.getStyles();
 
         return this.getValues().map((row) =>
-            row.map((cell: Nullable<ICellData>) => {
-                const style = styles && styles.getStyleByCell(cell);
-
-                return (style && style[styleKey]) || (DEFAULT_STYLES as IStyleData)[styleKey];
-            })
+            row.map((cell) => getStyleValue(styles.getStyleByCell(cell), styleKey))
         );
     }
 }

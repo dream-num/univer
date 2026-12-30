@@ -1086,7 +1086,22 @@ export class FWorkbook extends FBaseInitialable {
     }
 
     /**
-     * Add styles to the workbook styles.
+     * Finds a registered style matching the complete declaration without adding a style.
+     * @param {IStyleData} data The style to look up.
+     * @returns {string | undefined} A reusable workbook style ID, or undefined if none matches.
+     * @example
+     * ```ts
+     * const fWorkbook = univerAPI.getActiveWorkbook();
+     * const styleId = fWorkbook.findStyleId({ fs: 12 });
+     * ```
+     */
+    findStyleId(data: IStyleData): string | undefined {
+        return this._workbook.getStyles().findStyleId(data);
+    }
+
+    /**
+     * Register or replace styles by ID. Treat registered objects as read-only.
+     * To change a definition, copy any changed nested fields and register it again.
      * @param {Record<string, IStyleData>} styles Styles to add
      * @example
      * ```ts

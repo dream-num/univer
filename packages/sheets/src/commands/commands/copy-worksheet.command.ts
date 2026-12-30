@@ -20,6 +20,8 @@ import type {
     ICommand,
     IMutationInfo,
     IObjectMatrixPrimitiveType,
+    IStyleData,
+    IWorksheetData,
     Nullable,
     Workbook,
 } from '@univerjs/core';
@@ -32,6 +34,7 @@ import {
     IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
+    RedoCommandId,
     sequenceExecute,
 } from '@univerjs/core';
 import type {
@@ -50,18 +53,67 @@ import { RemoveSheetMutation } from '../mutations/remove-sheet.mutation';
 import { SetRangeValuesMutation } from '../mutations/set-range-values.mutation';
 import { getSheetCommandTarget } from './utils/target-util';
 
-/**
- * Count the total number of cells in cellData
- */
-function countCells(cellData: IObjectMatrixPrimitiveType<Nullable<ICellData>>): number {
+// A replica can have different IDs for the same computed styles. Carry only the
+// definitions referenced by the copy, including rows sent in later chunks.
+function inspectCopiedSheet(sheet: IWorksheetData) {
+    const referenced = new Set<string>();
+    const collect = (id: Nullable<string | IStyleData>) => {
+        if (typeof id === 'string') referenced.add(id);
+    };
+    collect(sheet.defaultStyle);
+    for (const row of Object.values(sheet.rowData)) collect(row?.s);
+    for (const column of Object.values(sheet.columnData)) collect(column?.s);
+
     let count = 0;
+    const { cellData } = sheet;
     for (const rowKey of Object.keys(cellData)) {
         const rowData = cellData[Number(rowKey)];
         if (rowData) {
-            count += Object.keys(rowData).length;
+            const columns = Object.keys(rowData);
+            count += columns.length;
+            for (const column of columns) collect(rowData[Number(column)]?.s);
         }
     }
-    return count;
+    return { count, referenced };
+}
+
+function resolveCopyStyles(workbook: Workbook, ids: Iterable<string>) {
+    const definitions = workbook.getStyles().toJSON();
+    const styles: Record<string, IStyleData> = Object.create(null);
+    for (const id of ids) {
+        if (!Object.prototype.hasOwnProperty.call(definitions, id)) continue;
+        const style = definitions[id];
+        if (style) styles[id] = style;
+    }
+    return styles;
+}
+
+const copyRedoOwners = new WeakSet<SheetInterceptorService>();
+
+// Refresh only the local redo entry. Collaboration can rebase it into new
+// objects, and received mutations must always use their transmitted definitions.
+function registerCopyRedo(
+    owner: SheetInterceptorService,
+    commands: ICommandService,
+    history: IUndoRedoService,
+    instances: IUniverInstanceService
+) {
+    if (copyRedoOwners.has(owner)) return;
+    copyRedoOwners.add(owner);
+    owner.disposeWithMe(commands.beforeCommandExecuted(({ id }) => {
+        if (id !== RedoCommandId) return;
+        const entry = history.pitchTopRedoElement();
+        if (!entry) return;
+        for (const mutation of entry.redoMutations) {
+            if (mutation.id !== InsertSheetMutation.id) continue;
+            const params = mutation.params as IInsertSheetMutationParams;
+            if (!params.isCopy || !params.styles) continue;
+            const workbook = instances.getUnit<Workbook>(params.unitId);
+            if (workbook) {
+                mutation.params = { ...params, styles: resolveCopyStyles(workbook, Object.keys(params.styles)) };
+            }
+        }
+    }));
 }
 
 /**
@@ -184,7 +236,7 @@ function buildCopySheetMutations(
     const sheetIndex = workbook.getSheetIndex(worksheet!);
 
     const { cellData } = config;
-    const cellCount = countCells(cellData);
+    const { count: cellCount, referenced } = inspectCopiedSheet(config);
 
     // Only split if the cell count exceeds the threshold
     const shouldSplit = cellCount >= largeSheetConfig.largeSheetCellCountThreshold;
@@ -220,6 +272,8 @@ function buildCopySheetMutations(
             isCopy: true,
         };
     }
+
+    if (referenced.size) insertSheetMutationParams.styles = resolveCopyStyles(workbook, referenced);
 
     const removeSheetMutationParams: IRemoveSheetMutationParams = InsertSheetUndoMutationFactory(
         accessor,
@@ -318,6 +372,7 @@ export const CopySheetCommand: ICommand = {
                     sheetLazyExecuteScheduleService.scheduleMutations(unitId, newSheetId, scheduledMutations);
                 }
             } else {
+                registerCopyRedo(sheetInterceptorService, commandService, undoRedoService, univerInstanceService);
                 undoRedoService.pushUndoRedo({
                     unitID: unitId,
                     undoMutations: undos,

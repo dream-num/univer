@@ -17,12 +17,14 @@
 import type {
     IAccessor,
     ICellData,
+    ICellDataForSheetInterceptor,
     IMutation,
     IMutationCommonParams,
     IObjectMatrixPrimitiveType,
     IRange,
     IStyleData,
     Nullable,
+    StyleKey,
     Workbook,
 } from '@univerjs/core';
 import {
@@ -30,11 +32,12 @@ import {
     isFormulaId,
     IUniverInstanceService,
     ObjectMatrix,
+    STYLE_KEYS,
     Styles,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { handleStyle, transformStyle } from '../../basics/cell-style';
+import { handleStyle, MAX_BATCH_STYLE_IDS, transformStyle } from '../../basics/cell-style';
 import { getCellType } from '../../basics/cell-type';
 import { getCellValue, setNull } from '../../basics/cell-value';
 
@@ -174,6 +177,7 @@ export const SetRangeValuesMutation: IMutation<ISetRangeValuesMutationParams, bo
         const cellMatrix = worksheet.getCellMatrix();
         const styles = workbook.getStyles();
         const newValues = new ObjectMatrix(cellValue);
+        const batch: IStyleBatch = {};
 
         newValues.forValue((row, col, newVal) => {
             if (isStaleFormulaResult(cellMatrix.getValue(row, col), sourceFormulaData?.[row]?.[col])) {
@@ -184,7 +188,7 @@ export const SetRangeValuesMutation: IMutation<ISetRangeValuesMutationParams, bo
                 cellMatrix.realDeleteValue(row, col);
             } else {
                 let oldVal = cellMatrix.getValue(row, col) || {};
-                oldVal = mergeCellData(newVal, oldVal, styles, !!isOverrideStyle);
+                oldVal = mergeCellData(newVal, oldVal, styles, !!isOverrideStyle, batch);
 
                 if (Tools.isEmptyObject(oldVal)) {
                     cellMatrix.realDeleteValue(row, col);
@@ -211,13 +215,68 @@ function releaseSpillCache(cell: ICellData, patch: ICellData) {
     }
 }
 
+interface IStyleBatch {
+    patch?: IStyleData;
+    ids?: Map<Nullable<IStyleData>, string>;
+}
+
+function isBatchableStylePatch(patch: IStyleData): boolean {
+    const keys = Object.keys(patch);
+    if (keys.length !== 1) return false;
+
+    // New STYLE_KEYS participate by default. Exclude any field that needs per-cell
+    // work beyond the base style and patch. Keep border edges and number formats
+    // on their existing paths, and accept explicit zero values such as FALSE.
+    const key = keys[0] as StyleKey;
+    return key !== 'bd' && key !== 'n' && STYLE_KEYS.includes(key) && patch[key] != null;
+}
+
+// Only the first eligible patch is cached, for this mutation alone. handleStyle
+// computes each base's result (including decoration colors). Reusing the ID must
+// never skip cell-specific work such as updating rich text runs.
+function applyStyle(styles: Styles, cell: ICellDataForSheetInterceptor, change: ICellData, batch?: IStyleBatch) {
+    const patch = change.s;
+    if (!batch || !patch || typeof patch !== 'object' ||
+        cell.p || cell.interceptorStyle || (cell.s != null && typeof cell.s !== 'string')) {
+        return handleStyle(styles, cell, change);
+    }
+
+    // Local edits usually share a patch object. Replay can supply equal copies.
+    if (!batch.ids) {
+        if (!isBatchableStylePatch(patch)) {
+            return handleStyle(styles, cell, change);
+        }
+        batch.patch = patch;
+        batch.ids = new Map();
+    } else if (patch !== batch.patch && !Tools.diffValue(patch, batch.patch)) {
+        return handleStyle(styles, cell, change);
+    }
+
+    const base = styles.getStyleByCell(cell);
+    const id = batch.ids.get(base);
+    if (id !== undefined) {
+        cell.s = id;
+        return;
+    }
+
+    handleStyle(styles, cell, change);
+    if (batch.ids.size < MAX_BATCH_STYLE_IDS && typeof cell.s === 'string') batch.ids.set(base, cell.s);
+}
+
 const overwriteCellPropertiesSet = new Set(['f', 'p', 'si', 'custom', 'ref', 'xf', 'ft', 'fd']);
-function mergeCellData(newValue: ICellData, oldValue: ICellData, styles: Styles, isOverrideStyle = false) {
+function mergeCellData(
+    newValue: ICellData,
+    oldValue: ICellData,
+    styles: Styles,
+    isOverrideStyle = false,
+    batch?: IStyleBatch
+) {
     releaseSpillCache(oldValue, newValue);
     const canPreserveValue = newValue.v === undefined && newValue.t === undefined && oldValue.t != null;
     const previousStyle = canPreserveValue ? styles.getStyleByCell(oldValue) : undefined;
     const type = canPreserveValue ? oldValue.t : getCellType(styles, newValue, oldValue);
-    Object.keys(newValue).forEach((key) => {
+    const keys = Object.keys(newValue);
+    keys.forEach((key) => {
         const cellPropertyKey = key as keyof ICellData;
         if (overwriteCellPropertiesSet.has(cellPropertyKey)) {
             const propertyValue = newValue[cellPropertyKey];
@@ -230,7 +289,7 @@ function mergeCellData(newValue: ICellData, oldValue: ICellData, styles: Styles,
             if (isOverrideStyle) {
                 overrideStyle(styles, oldValue, newValue);
             } else {
-                handleStyle(styles, oldValue, newValue);
+                applyStyle(styles, oldValue, newValue, keys.length === 1 ? batch : undefined);
             }
         }
     });

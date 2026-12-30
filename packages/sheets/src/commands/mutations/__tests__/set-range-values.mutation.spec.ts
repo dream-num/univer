@@ -14,16 +14,19 @@
  * limitations under the License.
  */
 
-import type { ICellData } from '@univerjs/core';
+import type { ICellData, IStyleData } from '@univerjs/core';
 import {
+    BooleanNumber,
     CellValueType,
     DEFAULT_NUMBER_FORMAT,
     DEFAULT_TEXT_FORMAT_EXCEL,
+    HorizontalAlign,
     ICommandService,
     ObjectMatrix,
     Tools,
+    VerticalAlign,
 } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISetRangeValuesMutationParams } from '../set-range-values.mutation';
 import { prepareSetRangeValuesMutation, SetRangeValuesMutation } from '../set-range-values.mutation';
 import { createCommandTestBed } from './create-command-test-bed';
@@ -35,6 +38,95 @@ describe('SetRangeValuesMutation preparation', () => {
         bed.get(ICommandService).registerCommand(SetRangeValuesMutation);
     });
     afterEach(() => bed.univer.dispose());
+
+    it.each<IStyleData>([
+        { ff: 'Calibri' },
+        { fs: 16 },
+        { ht: HorizontalAlign.CENTER },
+        { vt: VerticalAlign.TOP },
+        { cl: { rgb: '#112233' } },
+        { tr: { a: 45 } },
+        { stf: BooleanNumber.FALSE },
+    ])('registers a repeated style change %j once per base, including replayed copies', (patch) => {
+        const sheet = bed.sheet.getActiveSheet();
+        const styles = bed.sheet.getStyles();
+        const cells = sheet.getCellMatrix();
+        styles.addCustomStyle('base', { it: BooleanNumber.TRUE });
+        cells.setValue(0, 0, { s: 'base' });
+        cells.setValue(0, 2, { s: 'base' });
+        cells.setValue(0, 4, { s: 'base' });
+        const change = { s: patch };
+        const setValue = vi.spyOn(styles, 'setValue');
+        const params: ISetRangeValuesMutationParams = {
+            unitId: bed.sheet.getUnitId(),
+            subUnitId: sheet.getSheetId(),
+            cellValue: { 0: { 0: change, 1: change, 2: change, 3: Tools.deepClone(change), 4: Tools.deepClone(change) } },
+        };
+
+        expect(bed.get(ICommandService).syncExecuteCommand(SetRangeValuesMutation.id, params)).toBe(true);
+        for (let col = 0; col < 5; col++) {
+            const expected = col % 2 === 0 ? { it: BooleanNumber.TRUE, ...patch } : patch;
+            expect(styles.getStyleByCell(sheet.getCellRaw(0, col))).toEqual(expected);
+        }
+        expect(setValue).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps decoration colors in sync when a replay mixes repeated and different font colors', () => {
+        const sheet = bed.sheet.getActiveSheet();
+        const styles = bed.sheet.getStyles();
+        const underline = { s: BooleanNumber.TRUE };
+        styles.addCustomStyle('base', { ul: underline });
+        const colors = ['#112233', '#445566', '#112233'];
+        const row: Record<number, ICellData> = {};
+        colors.forEach((rgb, col) => {
+            sheet.getCellMatrix().setValue(0, col, { s: 'base' });
+            row[col] = { s: { cl: { rgb } } };
+        });
+        const params = { unitId: bed.sheet.getUnitId(), subUnitId: sheet.getSheetId(), cellValue: { 0: row } };
+
+        expect(bed.get(ICommandService).syncExecuteCommand(SetRangeValuesMutation.id, JSON.parse(JSON.stringify(params)))).toBe(true);
+        colors.forEach((rgb, col) => {
+            expect(styles.getStyleByCell(sheet.getCellRaw(0, col))).toEqual({ cl: { rgb }, ul: { ...underline, cl: { rgb } } });
+        });
+        expect(styles.get('base')).toEqual({ ul: { s: BooleanNumber.TRUE } });
+    });
+
+    it('keeps mixed patches, rich text and values independent during a bulk style edit and replay', () => {
+        const sheet = bed.sheet.getActiveSheet();
+        const styles = bed.sheet.getStyles();
+        const cells = sheet.getCellMatrix();
+        const commands = bed.get(ICommandService);
+        styles.addCustomStyle('base', { fs: 12, n: { pattern: '@' } });
+        styles.addCustomStyle('other', { fs: 18 });
+        const bold: ICellData = { s: { bl: 1 } };
+        const params = {
+            unitId: bed.sheet.getUnitId(),
+            subUnitId: sheet.getSheetId(),
+            cellValue: { 0: { 0: bold, 1: bold, 2: bold, 3: { s: { bl: 0 } }, 4: bold, 5: bold, 6: { s: null } } },
+        };
+
+        for (const edit of [params, JSON.parse(JSON.stringify(params))]) {
+            cells.setValue(0, 0, { v: '001', t: CellValueType.FORCE_STRING, s: 'base' });
+            cells.setValue(0, 1, { v: 2, t: CellValueType.NUMBER, f: '=1+1', s: 'other' });
+            cells.setValue(0, 2, { v: '002', s: 'base' });
+            cells.setValue(0, 3, { s: 'base' });
+            cells.setValue(0, 4, { s: 'base', p: { id: 'rich', body: { dataStream: 'A\r\n' }, documentStyle: {} } });
+            cells.setValue(0, 5, { s: { fs: 24 } });
+            cells.setValue(0, 6, { s: 'base', v: 'text' });
+
+            expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, edit)).toBe(true);
+            const styleAt = (col: number) => styles.getStyleByCell(sheet.getCellRaw(0, col));
+            expect(sheet.getCellRaw(0, 0)).toMatchObject({ v: '001', t: CellValueType.FORCE_STRING });
+            expect(sheet.getCellRaw(0, 1)).toMatchObject({ v: 2, t: CellValueType.NUMBER, f: '=1+1' });
+            expect(styleAt(0)).toEqual({ fs: 12, n: { pattern: '@' }, bl: 1 });
+            expect(styleAt(1)).toEqual({ fs: 18, bl: 1 });
+            expect(sheet.getCellRaw(0, 2)).toEqual({ v: '002', t: CellValueType.STRING, s: sheet.getCellRaw(0, 0)?.s });
+            expect(styleAt(3)?.bl).toBe(0);
+            expect(sheet.getCellRaw(0, 4)?.p?.body?.textRuns).toMatchObject([{ st: 0, ed: 1, ts: { bl: 1 } }]);
+            expect(styleAt(5)).toEqual({ fs: 24, bl: 1 });
+            expect(sheet.getCellRaw(0, 6)?.s).toBeUndefined();
+        }
+    });
 
     it('releases only the replaced spill cache before calculation and restores it on undo', () => {
         const sheet = bed.sheet.getSheets()[0];

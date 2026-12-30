@@ -15,11 +15,11 @@
  */
 
 import type { IAccessor, IMutation, Workbook } from '@univerjs/core';
+import { cloneWorksheetData, CommandType, IUniverInstanceService, Tools, UniverInstanceType } from '@univerjs/core';
 import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { cloneWorksheetData, CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 
 /**
  * Generate undo mutation of a `InsertSheetMutation`
@@ -48,8 +48,16 @@ export const InsertSheetMutation: IMutation<IInsertSheetMutationParams, boolean>
             return false;
         }
 
-        // If the mutation contains styles, it means that the mutation is from collaboration and its styles need to be added to the workbook.
-        if (styles) {
+        if (styles && params.isCopy) {
+            // A replica can already have an older definition for the same ID.
+            // Re-registering equal definitions would change alias preference.
+            const current = workbook.getStyles();
+            const definitions = current.toJSON();
+            for (const [id, style] of Object.entries(styles)) {
+                const existing = Object.prototype.hasOwnProperty.call(definitions, id) ? definitions[id] : undefined;
+                if (existing !== style && !Tools.diffValue(existing, style)) current.addCustomStyle(id, style);
+            }
+        } else if (styles) {
             workbook.addStyles(styles);
         }
 

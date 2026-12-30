@@ -616,8 +616,8 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
             wrappingStyle: TextWrappingStyle.IN_FRONT_OF_TEXT,
         })).toBe(true);
 
-        // On a continuation page, COLUMN offsets are measured from the page content origin.
-        expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBeCloseTo(initialLeft, 4);
+        // COLUMN offsets remain measured from the current column left (220) even on a continuation page.
+        expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBeCloseTo(initialLeft - 220, 4);
         const wrappedAnchor = relayoutAndFind();
         expect(wrappedAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
 
@@ -626,5 +626,52 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
 
         expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
         expect(relayoutAndFind()!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+
+        // Switching through WRAP_TOP_AND_BOTTOM and WRAP_SQUARE keeps the right-column x position
+        // without displacing page 2's left column, and round-trips through undo and redo.
+        const readPage2LeftColumnTops = () =>
+            skeletonManager.getSkeleton().getSkeletonData()!.pages[1].sections[0].columns[0].lines.map((line) => line.top);
+        const baselineLeftColumnTops = readPage2LeftColumnTops();
+
+        const styleTransitions = [
+            { style: TextWrappingStyle.WRAP_TOP_AND_BOTTOM, layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM },
+            { style: TextWrappingStyle.WRAP_SQUARE, layoutType: PositionedObjectLayoutType.WRAP_SQUARE },
+            { style: TextWrappingStyle.IN_FRONT_OF_TEXT, layoutType: PositionedObjectLayoutType.WRAP_NONE },
+        ] as const;
+
+        for (const { style, layoutType } of styleTransitions) {
+            expect(commands.syncExecuteCommand(UpdateDocDrawingWrappingStyleCommand.id, {
+                unitId,
+                subUnitId: unitId,
+                drawings: [{ drawingId: 'a' }],
+                wrappingStyle: style,
+            })).toBe(true);
+            const switched = relayoutAndFind()!;
+            expect(model.getDrawings()!.a.layoutType).toBe(layoutType);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBeCloseTo(initialLeft - 220, 4);
+            expect(switched.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+            expect(readPage2LeftColumnTops()).toEqual(baselineLeftColumnTops);
+        }
+
+        const expectedUndoLayoutTypes = [
+            PositionedObjectLayoutType.WRAP_SQUARE,
+            PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+            PositionedObjectLayoutType.WRAP_NONE,
+        ] as const;
+        for (const expectedLayoutType of expectedUndoLayoutTypes) {
+            expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+            const undone = relayoutAndFind()!;
+            expect(model.getDrawings()!.a.layoutType).toBe(expectedLayoutType);
+            expect(undone.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+            expect(readPage2LeftColumnTops()).toEqual(baselineLeftColumnTops);
+        }
+
+        for (const { layoutType } of styleTransitions) {
+            expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
+            const redone = relayoutAndFind()!;
+            expect(model.getDrawings()!.a.layoutType).toBe(layoutType);
+            expect(redone.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+            expect(readPage2LeftColumnTops()).toEqual(baselineLeftColumnTops);
+        }
     });
 });

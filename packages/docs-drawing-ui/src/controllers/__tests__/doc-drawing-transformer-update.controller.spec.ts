@@ -796,6 +796,48 @@ describe('DocDrawingTransformerController business methods', () => {
             posOffset: 50,
         });
 
+        // On a continuation page in column 2 (isPageBreak = true, columnLeft = 220), a purely vertical
+        // drag preserves COLUMN horizontal alignment while still recomputing PARAGRAPH vertical offset.
+        const rightColDrawingData = {
+            ...drawingData,
+            docTransform: {
+                ...drawingData.docTransform,
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, align: AlignTypeH.CENTER },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 10 },
+            },
+        };
+        bodyPage.skeDrawings.set('drawing-1', {
+            ...bodyPage.skeDrawings.get('drawing-1')!,
+            aLeft: 280,
+            columnLeft: 220,
+            isPageBreak: true,
+            drawingOrigin: rightColDrawingData,
+        });
+        column.left = 220;
+        controller._transformerCache.set('drawing-1', {
+            drawing: rightColDrawingData,
+            left: 330,
+            top: 74,
+            width: 80,
+            height: 60,
+            angle: 0,
+        });
+        const contRightColVerticalDrag = controller._getDrawingAnchor(rightColDrawingData, {
+            left: 330,
+            top: 114,
+            width: 80,
+            height: 60,
+            angle: 0,
+        });
+        expect(contRightColVerticalDrag?.docTransform.positionH).toEqual({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+            align: AlignTypeH.CENTER,
+        });
+        expect(contRightColVerticalDrag?.docTransform.positionV).toEqual({
+            relativeFrom: ObjectRelativeFromV.PARAGRAPH,
+            posOffset: 50,
+        });
+
         // Drop onto a layout placeholder page must abort instead of falling back to guessed coordinates.
         (section as unknown as { parent: unknown }).parent = placeholderPage;
         skeleton.getSkeletonData.mockReturnValue({

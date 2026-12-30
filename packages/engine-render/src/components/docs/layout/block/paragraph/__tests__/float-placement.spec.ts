@@ -446,7 +446,7 @@ describe('float-placement', () => {
         // PARAGRAPH anchors retain the indent adjustment relative to column origin and traditional page margin.
         expect(paragraphPlacement?.aLeft).toBe(220 + 130 + (10 - 220) - samePageContext.page.marginLeft);
 
-        // Continuation page (isPageBreak = true) also skips the indent shift for LINE-anchored floats.
+        // Continuation page (isPageBreak = true) keeps the right-column origin (220) and skips indent shift for LINE anchors.
         const contColumn = createColumnFixture({ columnLeft: 220, sectionTop: 0, hasParagraphStart: false });
         const contContext = createAnchorContext({
             ctx,
@@ -466,12 +466,37 @@ describe('float-placement', () => {
                 docTransform: {
                     size: { width: 40, height: 20 },
                     angle: 0,
-                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 350 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 130 },
                     positionV: { relativeFrom: ObjectRelativeFromV.LINE, posOffset: 0 },
                 },
             })
         );
         expect(contLinePlacement?.aLeft).toBe(350);
+
+        const contUnindentedContext = createAnchorContext({
+            ctx,
+            column: contColumn,
+            lineTop: 0,
+            lineHeight: 20,
+            paragraphLeft: 0,
+            blockAnchorTop: 0,
+        })!;
+        const contTopBottomPlacement = evaluateDrawingPlacement(
+            contUnindentedContext,
+            { isParagraphFirstShapedText: true, normalizeTraditionalColumnAnchor: true },
+            'd-cont-tb',
+            createDrawingOrigin({
+                layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                docTransform: {
+                    size: { width: 40, height: 20 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                },
+            })
+        );
+        expect(contTopBottomPlacement?.aLeft).toBe(220);
+        expect(contTopBottomPlacement?.aTop).toBe(0);
     });
 
     it('subtracts host page marginLeft and uses physical page width for PAGE-anchored header and footer drawings', () => {

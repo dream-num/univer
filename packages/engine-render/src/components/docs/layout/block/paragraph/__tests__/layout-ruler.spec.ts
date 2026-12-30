@@ -19,6 +19,7 @@ import {
     AlignTypeV,
     BooleanNumber,
     characterSpacingControlType,
+    ColumnSeparatorType,
     DataStreamTreeTokenType,
     DocumentFlavor,
     DrawingTypeEnum,
@@ -8936,6 +8937,244 @@ describe('layout-ruler', () => {
             expect(listGlyphs[2].ts?.ff).toBe('Wingdings');
             expect(listGlyphs[2].fontStyle?.fontFamily).toContain('Wingdings');
             expect(listGlyphs[2].fontStyle?.fontString).toContain('Wingdings');
+        } finally {
+            bed.injector.dispose();
+        }
+    });
+
+    it('keeps a COLUMN-relative WRAP_TOP_AND_BOTTOM float on a cross-page right column at x=220 and wraps only the right column', () => {
+        const runCase = (
+            positionH: { relativeFrom: ObjectRelativeFromH; posOffset?: number; align?: AlignTypeH },
+            positionV: { relativeFrom: ObjectRelativeFromV; posOffset: number },
+            mode: 'sync' | 'incremental'
+        ) => {
+            const prefix = `${'word '.repeat(78)}end `;
+            const customBlockIndex = prefix.length;
+            const content = `${prefix}${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 420, height: 100 },
+                    marginTop: 0,
+                    marginBottom: 0,
+                    marginLeft: 0,
+                    marginRight: 0,
+                },
+                body: {
+                    paragraphs: [{
+                        startIndex: content.length,
+                        paragraphId: 'p-cross-page-col',
+                        paragraphStyle: {
+                            lineSpacing: 20,
+                            spacingRule: SpacingRule.EXACT,
+                            snapToGrid: BooleanNumber.FALSE,
+                        },
+                    }],
+                    sectionBreaks: [{
+                        startIndex: content.length + 1,
+                        sectionId: 'sec-cross-page-col',
+                        columnProperties: [
+                            { width: 200, paddingEnd: 20 },
+                            { width: 200, paddingEnd: 0 },
+                        ],
+                        columnSeparatorType: ColumnSeparatorType.NONE,
+                    }],
+                    customBlocks: [{ startIndex: customBlockIndex, blockId: 'col-float' }],
+                },
+                drawings: {
+                    'col-float': {
+                        unitId: 'test-doc',
+                        subUnitId: 'test-doc',
+                        drawingId: 'col-float',
+                        title: '',
+                        description: '',
+                        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                        layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                        docTransform: {
+                            size: { width: 80, height: 20 },
+                            angle: 0,
+                            positionH,
+                            positionV,
+                        },
+                        behindDoc: BooleanNumber.FALSE,
+                        distT: 0,
+                        distB: 0,
+                        distL: 0,
+                        distR: 0,
+                    },
+                },
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                if (mode === 'sync') {
+                    skeleton.calculate();
+                } else {
+                    const generation = skeleton.startIncrementalLayout();
+                    let progress = skeleton.stepIncrementalLayout(generation, 0);
+                    for (let step = 0; step < 4_000 && !progress.complete && !progress.cancelled; step++) {
+                        progress = skeleton.stepIncrementalLayout(generation, 0);
+                    }
+                    expect(progress).toMatchObject({ complete: true, cancelled: false });
+                }
+                const pages = skeleton.getSkeletonData()!.pages;
+                const page2 = pages[1];
+                const drawing = page2.skeDrawings.get('col-float')!;
+                const leftColumn = page2.sections[0].columns[0];
+                const rightColumn = page2.sections[0].columns[1];
+                return {
+                    pageCount: pages.length,
+                    drawing: {
+                        aLeft: drawing.aLeft,
+                        aTop: drawing.aTop,
+                        columnLeft: drawing.columnLeft,
+                        isPageBreak: drawing.isPageBreak,
+                    },
+                    leftColumnLineTops: leftColumn.lines.map((line) => line.top),
+                    rightColumnLineTops: rightColumn.lines.map((line) => line.top),
+                    rightColumnText: rightColumn.lines
+                        .flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup))
+                        .filter((glyph) => glyph.streamType !== DataStreamTreeTokenType.CUSTOM_BLOCK && glyph.streamType !== DataStreamTreeTokenType.PARAGRAPH)
+                        .map((glyph) => glyph.content)
+                        .join(''),
+                };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        for (const relativeFromV of [ObjectRelativeFromV.PARAGRAPH, ObjectRelativeFromV.LINE] as const) {
+            const offsetSync = runCase(
+                { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                { relativeFrom: relativeFromV, posOffset: 0 },
+                'sync'
+            );
+            const offsetInc = runCase(
+                { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                { relativeFrom: relativeFromV, posOffset: 0 },
+                'incremental'
+            );
+            const alignControl = runCase(
+                { relativeFrom: ObjectRelativeFromH.COLUMN, align: AlignTypeH.LEFT },
+                { relativeFrom: relativeFromV, posOffset: 0 },
+                'sync'
+            );
+
+            expect(offsetInc).toEqual(offsetSync);
+            expect(offsetSync).toEqual(alignControl);
+            expect(offsetSync.pageCount).toBe(2);
+            expect(offsetSync.drawing).toMatchObject({
+                aLeft: 220,
+                columnLeft: 220,
+                isPageBreak: true,
+            });
+            // Left column keeps all 5 undisturbed lines; right column wraps around the right-column float.
+            expect(offsetSync.leftColumnLineTops).toEqual([0, 20, 40, 60, 80]);
+            if (relativeFromV === ObjectRelativeFromV.PARAGRAPH) {
+                expect(offsetSync.drawing.aTop).toBe(0);
+                expect(offsetSync.rightColumnLineTops).toEqual([20]);
+            } else {
+                expect(offsetSync.drawing.aTop).toBe(20);
+                expect(offsetSync.rightColumnLineTops).toEqual([0]);
+            }
+            expect(offsetSync.rightColumnText.trim()).toContain('end');
+        }
+    });
+
+    it('keeps a COLUMN-relative floating table on a cross-page right column at its column origin', () => {
+        const T = DataStreamTreeTokenType;
+        const prefix = `${'word '.repeat(75)}end`;
+        const cellStream = `T${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${cellStream}${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const content = `${prefix}${T.PARAGRAPH}${tableStream}`;
+        const tableStart = content.indexOf(T.TABLE_START);
+        const tableEnd = content.indexOf(T.TABLE_END) + 1;
+        const cellParagraphIndex = tableStart + 3 + 1;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 420, height: 100 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+            },
+            body: {
+                paragraphs: [
+                    {
+                        startIndex: prefix.length,
+                        paragraphId: 'p-before-table',
+                        paragraphStyle: {
+                            lineSpacing: 20,
+                            spacingRule: SpacingRule.EXACT,
+                            snapToGrid: BooleanNumber.FALSE,
+                        },
+                    },
+                    {
+                        startIndex: cellParagraphIndex,
+                        paragraphId: 'p-cell',
+                        paragraphStyle: {
+                            lineSpacing: 20,
+                            spacingRule: SpacingRule.EXACT,
+                            snapToGrid: BooleanNumber.FALSE,
+                        },
+                    },
+                    {
+                        startIndex: content.length,
+                        paragraphId: 'p-after-table',
+                        paragraphStyle: {
+                            lineSpacing: 20,
+                            spacingRule: SpacingRule.EXACT,
+                            snapToGrid: BooleanNumber.FALSE,
+                        },
+                    },
+                ],
+                sectionBreaks: [{
+                    startIndex: content.length + 1,
+                    sectionId: 'sec-cross-page-table',
+                    columnProperties: [
+                        { width: 200, paddingEnd: 20 },
+                        { width: 200, paddingEnd: 0 },
+                    ],
+                    columnSeparatorType: ColumnSeparatorType.NONE,
+                }],
+                tables: [{ tableId: 'float-tbl-col', startIndex: tableStart, endIndex: tableEnd }],
+            },
+            tableSource: {
+                'float-tbl-col': {
+                    tableId: 'float-tbl-col',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.WRAP,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distB: 0, distL: 0, distR: 0, distT: 0 },
+                    cellMargin: { start: { v: 0 }, end: { v: 0 }, top: { v: 0 }, bottom: { v: 0 } },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 80 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 80 } } }],
+                    tableRows: [{
+                        tableCells: [{
+                            rowSpan: 1,
+                            columnSpan: 1,
+                            margin: { start: { v: 0 }, end: { v: 0 }, top: { v: 0 }, bottom: { v: 0 } },
+                        }],
+                        trHeight: { val: { v: 20 }, hRule: TableRowHeightRule.EXACT },
+                        cantSplit: BooleanNumber.FALSE,
+                        isFirstRow: BooleanNumber.TRUE,
+                        repeatHeaderRow: BooleanNumber.FALSE,
+                    }],
+                },
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const page2 = skeleton.getSkeletonData()!.pages[1];
+            const placedTable = [...page2.skeTables.values()][0];
+            expect(placedTable).toBeDefined();
+            expect(placedTable.left).toBe(220);
         } finally {
             bed.injector.dispose();
         }

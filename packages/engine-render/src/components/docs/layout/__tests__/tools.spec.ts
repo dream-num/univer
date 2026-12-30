@@ -642,11 +642,11 @@ describe('docs layout tools extra', () => {
             posOffset: 0,
         } as any, column as any, page as any, 20)).toBe(10);
 
-        // Continuation pages keep the v1.7.0 persisted COLUMN posOffset origin (0) for cross-version snapshot compatibility.
+        // Continuation pages keep the current column's horizontal origin regardless of page breaks.
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.COLUMN,
             posOffset: 0,
-        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(0);
+        } as any, { ...column, left: 220 } as any, page as any, 20)).toBe(220);
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,
@@ -692,7 +692,7 @@ describe('docs layout tools extra', () => {
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.COLUMN,
-        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(0);
+        } as any, { ...column, left: 220 } as any, page as any, 20)).toBe(220);
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,
@@ -795,12 +795,12 @@ describe('docs layout tools extra', () => {
         const column = { left: 0, width: 516 };
         const story = { pageWidth: 616, marginLeft: 80, marginRight: 20, pageHeight: 620, marginTop: 54, marginBottom: 46, storyOriginTop: 18 };
 
-        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 80 }, column as never, header as never, 100, false, story)).toBe(80);
-        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.LEFT }, column as never, header as never, 100, false, story)).toBe(0);
-        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER }, column as never, header as never, 100, false, story)).toBe(258);
-        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT }, column as never, header as never, 100, false, story)).toBe(516);
-        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, percent: 0.5 }, column as never, header as never, 100, false, story)).toBe(308);
-        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 }, column as never, header as never, 100, false, story)).toBe(90);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 80 }, column as never, header as never, 100, story)).toBe(80);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.LEFT }, column as never, header as never, 100, story)).toBe(0);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER }, column as never, header as never, 100, story)).toBe(258);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT }, column as never, header as never, 100, story)).toBe(516);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, percent: 0.5 }, column as never, header as never, 100, story)).toBe(308);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 }, column as never, header as never, 100, story)).toBe(90);
 
         expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 }, header as never, 0, 0, 90, undefined, false, story)).toBe(36);
         expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.TOP }, header as never, 0, 0, 90, undefined, false, story)).toBe(-18);

@@ -3543,7 +3543,6 @@ function __getWrapTableLeft(
     table: IDocumentSkeletonTable,
     column: IDocumentSkeletonColumn,
     page: IDocumentSkeletonPage,
-    isPageBreak = false,
     storyPage?: IStoryPageGeometry
 ): number {
     const { positionH } = table.tableSource.position;
@@ -3557,7 +3556,7 @@ function __getWrapTableLeft(
         positionH.relativeFrom === ObjectRelativeFromH.MARGIN
         ? (storyPage ? storyPage.marginLeft : page.marginLeft)
         : 0;
-    const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, isPageBreak, storyPage) ?? 0) - horizontalOrigin;
+    const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, storyPage) ?? 0) - horizontalOrigin;
     // Word keeps an oversized, aligned nested table at the cell's content start.
     // Explicit offsets still allow authored positioning outside that cell.
     return page.type === DocumentSkeletonPageType.CELL && positionH.align != null
@@ -3583,7 +3582,7 @@ function __getWrapTablePosition(
     const isPageBreak = isColumnCrossPageParagraph(column);
     const { positionV } = table.tableSource.position;
 
-    const left = __getWrapTableLeft(table, column, page, isPageBreak, storyPage);
+    const left = __getWrapTableLeft(table, column, page, storyPage);
     let computedTop = getPositionVertical(
         positionV,
         page,

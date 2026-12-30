@@ -205,9 +205,9 @@ function _computePlacementHorizontalLeft(
     drawingWidth: number
 ): { aLeft: number; pageAnchorLeft: number } {
     const { positionH, positionV } = drawingOrigin.docTransform;
-    const { page, column, story, isPageBreak, paragraphLeft } = context;
+    const { page, column, story, paragraphLeft } = context;
 
-    let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak, story) ?? 0;
+    let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, story) ?? 0;
     const deductPageMarginLeft = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
         positionH.relativeFrom === ObjectRelativeFromH.MARGIN;
     const horizontalMarginLeft = story ? story.marginLeft : page.marginLeft;
@@ -220,7 +220,7 @@ function _computePlacementHorizontalLeft(
         && paragraphLeft > 0
         && positionV.relativeFrom !== ObjectRelativeFromV.LINE
     ) {
-        const renderedColumnOrigin = isPageBreak ? 0 : (column.left || page.marginLeft);
+        const renderedColumnOrigin = column.left || page.marginLeft;
         aLeft += paragraphLeft - renderedColumnOrigin;
         if (
             options.normalizeTraditionalColumnAnchor &&

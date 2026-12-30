@@ -407,7 +407,9 @@ export function createTableRangeProvider(tables: TableManager): ITableRangeProvi
                 flushUnit(unitId);
                 return;
             }
-            for (const pendingUnitId of [...pendingByUnit.keys()]) flushUnit(pendingUnitId);
+            if (pendingByUnit.size === 0) return;
+            const pendingUnitIds = [...pendingByUnit.keys()];
+            for (const pendingUnitId of pendingUnitIds) flushUnit(pendingUnitId);
         },
     };
 }

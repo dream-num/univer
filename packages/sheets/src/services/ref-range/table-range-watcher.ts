@@ -202,7 +202,7 @@ export class TableRangeCoordinator extends Disposable {
         super();
         this.disposeWithMe(() => {
             this._teardownListeners();
-            for (const watcher of [...this._watchers]) {
+            for (const watcher of this._watchers) {
                 watcher.dispose();
             }
             this._watchers.clear();
@@ -216,7 +216,8 @@ export class TableRangeCoordinator extends Disposable {
 
     registerProvider(provider: ITableRangeProvider): IDisposable {
         this._provider = provider;
-        for (const watcher of [...this._watchers]) {
+        const watchers = [...this._watchers];
+        for (const watcher of watchers) {
             watcher.syncProvider(provider);
         }
         return toDisposable(() => {
@@ -225,7 +226,8 @@ export class TableRangeCoordinator extends Disposable {
             this._dirtyUnits.clear();
             this._provider = undefined;
             if (!this._disposed) {
-                for (const watcher of [...this._watchers]) {
+                const activeWatchers = [...this._watchers];
+                for (const watcher of activeWatchers) {
                     watcher.syncProvider(undefined);
                 }
             }
@@ -407,7 +409,8 @@ export class TableRangeCoordinator extends Disposable {
         if (!sheetWatchers?.size) return;
 
         const revision = this._watcherRevision;
-        for (const watcher of [...sheetWatchers]) {
+        const watchers = [...sheetWatchers];
+        for (const watcher of watchers) {
             if (watcher.disposed || watcher.revision > revision) continue;
             watcher.onOrdinarySheetMutation(mutation);
             if (deferToBatch) {

@@ -23,6 +23,7 @@ function createLogService(): ILogService {
         debug: vi.fn(),
         log: vi.fn(),
         warn: vi.fn(),
+        error: vi.fn(),
         deprecate: vi.fn(),
         setLogLevel: vi.fn(),
     };

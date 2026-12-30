@@ -38,6 +38,7 @@ export interface ILogService {
     debug(...args: ArgsType): void;
     log(...args: ArgsType): void;
     warn(...args: ArgsType): void;
+    error(...args: ArgsType): void;
     deprecate(...args: ArgsType): void;
 
     setLogLevel(enabled: LogLevel): void;
@@ -85,6 +86,12 @@ export class DesktopLogService extends Disposable implements ILogService {
     warn(...args: ArgsType): void {
         if (this._logLevel >= LogLevel.WARN) {
             this._log(console.warn, ...args);
+        }
+    }
+
+    error(...args: ArgsType): void {
+        if (this._logLevel >= LogLevel.ERROR) {
+            this._log(console.error, ...args);
         }
     }
 

@@ -21,12 +21,14 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import type { LocaleKey } from '../locale/types';
 import type {
     ITableAddedEvent,
+    ITableChange,
     ITableColumnJson,
     ITableDeletedEvent,
     ITableFilterChangedEvent,
     ITableFilterItem,
     ITableInfoWithUnitId,
     ITableJson,
+    ITableLayout,
     ITableNameChangedEvent,
     ITableOptions,
     ITableRange,
@@ -35,8 +37,10 @@ import type {
     ITableRangeUpdate,
     ITableRangeWithState,
     ITableResource,
+    ITableRowEdit,
     ITableSetConfig,
     ITableThemeChangedEvent,
+    TableEdit,
     TableMetaType,
 } from '../types/type';
 import {
@@ -47,6 +51,58 @@ import { convertCellDataToString, getColumnName } from '../util';
 import { Table } from './table';
 import { TableColumn } from './table-column';
 import { hasTableDxfStyles } from './table-dxf';
+
+export function captureTableLayout(table: Table): ITableLayout {
+    return {
+        subUnitId: table.getSubunitId(),
+        range: table.getRange(),
+        bodyRange: table.getTableFilterRange(),
+        showHeader: table.isShowHeader(),
+        showFooter: table.isShowFooter(),
+    };
+}
+
+function getValidRowEdit(oldRange: ITableRange, newRange: ITableRange, rowEdit?: ITableRowEdit): ITableRowEdit | undefined {
+    if (!rowEdit) return undefined;
+    const { operationType, index, count } = rowEdit;
+    if (!Number.isInteger(count) || count <= 0 || !Number.isInteger(index)) return undefined;
+    if (newRange.startColumn !== oldRange.startColumn || newRange.endColumn !== oldRange.endColumn) return undefined;
+    const heightDelta = (newRange.endRow - newRange.startRow) - (oldRange.endRow - oldRange.startRow);
+    if (operationType === IRangeOperationTypeEnum.Insert) {
+        if (heightDelta !== count) return undefined;
+        const appendsDown = newRange.startRow === oldRange.startRow
+            && index >= oldRange.startRow
+            && index <= oldRange.endRow + 1;
+        const prependsTop = newRange.endRow === oldRange.endRow
+            && newRange.startRow === oldRange.startRow - count
+            && index === newRange.startRow;
+        return appendsDown || prependsTop ? rowEdit : undefined;
+    }
+    if (operationType === IRangeOperationTypeEnum.Delete) {
+        if (heightDelta !== -count) return undefined;
+        const anchoredEdge = newRange.startRow === oldRange.startRow || newRange.endRow === oldRange.endRow;
+        return anchoredEdge && index >= oldRange.startRow && index + count - 1 <= oldRange.endRow ? rowEdit : undefined;
+    }
+    return undefined;
+}
+
+function classifyTableRangeEdit(
+    fromWorksheet: boolean | undefined,
+    validRowEdit: ITableRowEdit | undefined,
+    visibilityOnly: boolean | undefined
+): TableEdit {
+    if (fromWorksheet) return { type: 'move', fromWorksheet: true };
+    if (validRowEdit) {
+        return {
+            type: validRowEdit.operationType === IRangeOperationTypeEnum.Insert ? 'insert' : 'remove',
+            axis: 'row',
+            index: validRowEdit.index,
+            count: validRowEdit.count,
+            ...(validRowEdit.shiftsCells !== undefined ? { shiftsCells: validRowEdit.shiftsCells } : {}),
+        };
+    }
+    return visibilityOnly ? { type: 'visibility' } : { type: 'resize' };
+}
 
 export class TableManager extends Disposable {
     private _tableMap: Map<string, Map<string, Table>>;
@@ -62,6 +118,9 @@ export class TableManager extends Disposable {
 
     private _tableRangeChanged$ = new Subject<ITableRangeChangedEvent>();
     public tableRangeChanged$ = this._tableRangeChanged$.asObservable();
+
+    private _tableChange$ = new Subject<ITableChange>();
+    public tableChange$ = this._tableChange$.asObservable();
 
     private _tableThemeChanged$ = new Subject<ITableThemeChangedEvent>();
     public tableThemeChanged$ = this._tableThemeChanged$.asObservable();
@@ -132,6 +191,14 @@ export class TableManager extends Disposable {
             tableId: id,
             tableStyleId: options?.tableStyleId,
         });
+        if (this._tableChange$.observed) {
+            this._tableChange$.next({
+                unitId,
+                tableId: id,
+                after: captureTableLayout(table),
+                edit: { type: 'add' },
+            });
+        }
 
         if (options?.filters) {
             const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
@@ -270,6 +337,7 @@ export class TableManager extends Disposable {
         const unitMap = this._tableMap.get(unitId);
         const table = unitMap?.get(tableId);
         if (table) {
+            const before = this._tableChange$.observed ? captureTableLayout(table) : undefined;
             const tableInfo = table.getTableInfo();
             const tableStyleId = table.getTableStyleId();
             unitMap?.delete(tableId);
@@ -282,6 +350,14 @@ export class TableManager extends Disposable {
                 tableName: name,
                 tableStyleId,
             });
+            if (before) {
+                this._tableChange$.next({
+                    unitId,
+                    tableId,
+                    before,
+                    edit: { type: 'delete' },
+                });
+            }
         }
     }
 
@@ -291,9 +367,10 @@ export class TableManager extends Disposable {
             new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + index + 1, prefix)).toJSON());
     }
 
-    operationTableRowCol(unitId: string, tableId: string, config: ITableRangeRowColOperation) {
+    operationTableRowCol(unitId: string, tableId: string, config: ITableRangeRowColOperation, beforeLayout?: ITableLayout) {
         const table = this.getTableById(unitId, tableId);
         if (!table) return;
+        const before = beforeLayout ?? (this._tableChange$.observed ? captureTableLayout(table) : undefined);
         const { operationType, rowColType, index, count, columnsJson } = config;
         const oldRange = table.getRange();
         const newRange = { ...oldRange };
@@ -342,11 +419,34 @@ export class TableManager extends Disposable {
             oldRange,
             ...(rowColType === IRowColTypeEnum.Row ? { rowIndex: index } : { columnIndex: index }),
         });
+        if (before) {
+            this._tableChange$.next({
+                unitId,
+                tableId,
+                before,
+                after: captureTableLayout(table),
+                edit: {
+                    type: operationType === IRangeOperationTypeEnum.Insert ? 'insert' : 'remove',
+                    axis: rowColType === IRowColTypeEnum.Row ? 'row' : 'column',
+                    index,
+                    count,
+                    ...(config.shiftsCells !== undefined ? { shiftsCells: config.shiftsCells } : {}),
+                },
+            });
+        }
     }
 
-    updateTableRange(unitId: string, tableId: string, config: ITableRangeUpdate, options?: Pick<ITableRangeChangedEvent, 'fromWorksheet'>) {
+    updateTableRange(
+        unitId: string,
+        tableId: string,
+        config: ITableRangeUpdate,
+        options?: Pick<ITableRangeChangedEvent, 'fromWorksheet'>,
+        beforeLayout?: ITableLayout,
+        visibilityOnly?: boolean
+    ) {
         const table = this.getTableById(unitId, tableId);
         if (!table) return;
+        const before = beforeLayout ?? (this._tableChange$.observed ? captureTableLayout(table) : undefined);
         const oldRange = table.getRange();
         const newRange = config.newRange;
         if (newRange.startColumn < oldRange.startColumn) {
@@ -378,14 +478,25 @@ export class TableManager extends Disposable {
         }
 
         table.setRange(newRange);
+        const validRowEdit = options?.fromWorksheet ? undefined : getValidRowEdit(oldRange, newRange, config.rowEdit);
         this._tableRangeChanged$.next({
             unitId,
             subUnitId: table.getSubunitId(),
             tableId,
             range: newRange,
             oldRange,
+            ...(validRowEdit ? { rowIndex: validRowEdit.index } : {}),
             ...(options?.fromWorksheet && { fromWorksheet: true }),
         });
+        if (before) {
+            this._tableChange$.next({
+                unitId,
+                tableId,
+                before,
+                after: captureTableLayout(table),
+                edit: classifyTableRangeEdit(options?.fromWorksheet, validRowEdit, visibilityOnly),
+            });
+        }
     }
 
     moveTable(unitId: string, tableId: string, subUnitId: string, range: ITableRange, options?: Pick<ITableRangeChangedEvent, 'fromWorksheet'>) {
@@ -393,6 +504,7 @@ export class TableManager extends Disposable {
         if (!table) {
             return;
         }
+        const before = this._tableChange$.observed ? captureTableLayout(table) : undefined;
         const oldRange = table.getRange();
         const oldSubUnitId = table.getSubunitId();
         table.setSubunitId(subUnitId);
@@ -406,6 +518,18 @@ export class TableManager extends Disposable {
             oldRange,
             ...(options?.fromWorksheet && { fromWorksheet: true }),
         });
+        if (before) {
+            this._tableChange$.next({
+                unitId,
+                tableId,
+                before,
+                after: captureTableLayout(table),
+                edit: {
+                    type: 'move',
+                    ...(options?.fromWorksheet && { fromWorksheet: true }),
+                },
+            });
+        }
         this._tableFilterChanged$.next({ unitId, subUnitId, oldSubUnitId, tableId });
     }
 
@@ -416,6 +540,7 @@ export class TableManager extends Disposable {
             return;
         }
         const subUnitId = table.getSubunitId();
+        const beforeLayout = this._tableChange$.observed ? captureTableLayout(table) : undefined;
         const { name, updateRange, rowColOperation, theme, sortInfo, options, filterButtons } = config;
         const rowVisibilityChanged = options && table.setRowVisibility(options);
         if (config.calculatedColumn) {
@@ -447,14 +572,17 @@ export class TableManager extends Disposable {
                 oldTableName,
             });
         }
+        let pendingBefore = beforeLayout;
         if (rowColOperation) {
-            this.operationTableRowCol(unitId, tableId, rowColOperation);
+            this.operationTableRowCol(unitId, tableId, rowColOperation, pendingBefore);
+            pendingBefore = undefined;
         }
         if (updateRange) {
-            this.updateTableRange(unitId, tableId, updateRange);
+            this.updateTableRange(unitId, tableId, updateRange, undefined, pendingBefore);
+            pendingBefore = undefined;
         } else if (!rowColOperation && rowVisibilityChanged) {
             // Structured references use the data rows even when the outer bounds stay the same.
-            this.updateTableRange(unitId, tableId, { newRange: table.getRange() });
+            this.updateTableRange(unitId, tableId, { newRange: table.getRange() }, undefined, pendingBefore, true);
         }
         if (theme) {
             const oldTheme = table.getTableStyleId() ?? 'default';
@@ -552,6 +680,14 @@ export class TableManager extends Disposable {
                     tableId: table.id,
                     tableStyleId: table.options?.tableStyleId,
                 });
+                if (this._tableChange$.observed) {
+                    this._tableChange$.next({
+                        unitId,
+                        tableId: table.id,
+                        after: captureTableLayout(tableInstance),
+                        edit: { type: 'add' },
+                    });
+                }
             });
         });
         this._tableInitStatus.next(true);
@@ -572,6 +708,7 @@ export class TableManager extends Disposable {
         this._tableDelete$.complete();
         this._tableNameChanged$.complete();
         this._tableRangeChanged$.complete();
+        this._tableChange$.complete();
         this._tableThemeChanged$.complete();
         this._tableFilterChanged$.complete();
         this._tableInitStatus.complete();

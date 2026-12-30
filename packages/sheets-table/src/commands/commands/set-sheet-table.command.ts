@@ -16,8 +16,6 @@
 
 import type { ICommand, IMutationInfo } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import type { LocaleKey } from '../../locale/types';
-import type { ITableSetConfig } from '../../types/type';
 import {
     CommandType,
     ICommandService,
@@ -36,6 +34,8 @@ import {
     SheetInterceptorService,
     WorkbookEditablePermission,
 } from '@univerjs/sheets';
+import type { LocaleKey } from '../../locale/types';
+import type { ITableSetConfig } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
 import { IRangeOperationTypeEnum } from '../../types/type';
 import { getExistingNamesSet } from '../../util';
@@ -164,8 +164,25 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
         }
 
         if (updateRange) {
-            oldTableConfig.updateRange = { newRange: table.getRange() };
-            newTableConfig.updateRange = updateRange;
+            const oldRange = table.getRange();
+            const inverseRowEdit = updateRange.rowEdit
+                ? {
+                    operationType: updateRange.rowEdit.operationType === IRangeOperationTypeEnum.Insert
+                        ? IRangeOperationTypeEnum.Delete
+                        : IRangeOperationTypeEnum.Insert,
+                    index: updateRange.rowEdit.index,
+                    count: updateRange.rowEdit.count,
+                    ...(updateRange.rowEdit.shiftsCells !== undefined ? { shiftsCells: updateRange.rowEdit.shiftsCells } : {}),
+                }
+                : undefined;
+            oldTableConfig.updateRange = {
+                newRange: oldRange,
+                ...(inverseRowEdit ? { rowEdit: inverseRowEdit } : {}),
+            };
+            newTableConfig.updateRange = {
+                newRange: updateRange.newRange,
+                ...(updateRange.rowEdit ? { rowEdit: { ...updateRange.rowEdit } } : {}),
+            };
         }
 
         if (options) {

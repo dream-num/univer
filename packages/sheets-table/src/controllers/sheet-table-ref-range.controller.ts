@@ -111,17 +111,29 @@ export class SheetTableRefRangeController extends Disposable {
         allSubUnitTables.forEach((table) => {
             const tableRange = table.getRange();
             if (range.startRow > tableRange.startRow && range.startRow <= tableRange.endRow) {
-                const operation = { rowColType: IRowColTypeEnum.Row, index: range.startRow, count: range.endRow - range.startRow + 1 };
-                const change = (operationType: IRangeOperationTypeEnum) => ({
+                const insertRowCount = range.endRow - range.startRow + 1;
+                redos.push({
                     id: SetSheetTableMutation.id,
                     params: {
                         unitId,
                         subUnitId,
                         tableId: table.getId(),
-                        config: { rowColOperation: { ...operation, operationType } },
+                        config: {
+                            updateRange: {
+                                newRange: {
+                                    ...tableRange,
+                                    endRow: tableRange.endRow + insertRowCount,
+                                },
+                                rowEdit: {
+                                    operationType: IRangeOperationTypeEnum.Insert,
+                                    index: range.startRow,
+                                    count: insertRowCount,
+                                    shiftsCells: false,
+                                },
+                            },
+                        },
                     },
                 });
-                redos.push(change(IRangeOperationTypeEnum.Insert));
 
                 const formulaMutation = getCalculatedColumnFillMutation(
                     table,
@@ -135,7 +147,25 @@ export class SheetTableRefRangeController extends Disposable {
                     redos.push(formulaMutation);
                 }
 
-                undos.push(change(IRangeOperationTypeEnum.Delete));
+                undos.push({
+                    id: SetSheetTableMutation.id,
+                    params: {
+                        unitId,
+                        subUnitId,
+                        tableId: table.getId(),
+                        config: {
+                            updateRange: {
+                                newRange: { ...tableRange },
+                                rowEdit: {
+                                    operationType: IRangeOperationTypeEnum.Delete,
+                                    index: range.startRow,
+                                    count: insertRowCount,
+                                    shiftsCells: false,
+                                },
+                            },
+                        },
+                    },
+                });
             }
         });
 
@@ -173,6 +203,7 @@ export class SheetTableRefRangeController extends Disposable {
                                 index: range.startColumn,
                                 count: insertColCount,
                                 columnsJson: this._tableManager.createInsertedColumns(table, insertColCount),
+                                shiftsCells: false,
                             },
                         },
                     },
@@ -190,6 +221,7 @@ export class SheetTableRefRangeController extends Disposable {
                                 rowColType: IRowColTypeEnum.Col,
                                 index: range.startColumn,
                                 count: insertColCount,
+                                shiftsCells: false,
                             },
                         },
                     },
@@ -226,10 +258,11 @@ export class SheetTableRefRangeController extends Disposable {
             const shift = overlap.startRow - range.startRow;
             const removed = overlap.endRow - overlap.startRow + 1;
             const removesFooter = table.isShowFooter() && overlap.endRow === tableRange.endRow;
-            // Removing the top edge of a headerless Table also moves its anchor on undo.
-            const interior = overlap.startRow > tableRange.startRow;
-            const operation = { rowColType: IRowColTypeEnum.Row, index: overlap.startRow, count: removed };
-            const newRange = { ...tableRange, startRow: tableRange.startRow - shift, endRow: tableRange.endRow - shift - removed };
+            const newRange = {
+                ...tableRange,
+                startRow: tableRange.startRow - shift,
+                endRow: tableRange.endRow - shift - removed,
+            };
             redos.push({
                 id: SetSheetTableMutation.id,
                 params: {
@@ -237,9 +270,16 @@ export class SheetTableRefRangeController extends Disposable {
                     subUnitId,
                     tableId: table.getId(),
                     config: {
-                        ...(interior
-                            ? { rowColOperation: { ...operation, operationType: IRangeOperationTypeEnum.Delete } }
-                            : { updateRange: { newRange } }),
+                        updateRange: {
+                            newRange,
+                            rowEdit: {
+                                operationType: IRangeOperationTypeEnum.Delete,
+                                // The worksheet mutation has already shifted the table past deleted rows above it.
+                                index: overlap.startRow - shift,
+                                count: removed,
+                                shiftsCells: false,
+                            },
+                        },
                         ...(removesFooter && { options: { showFooter: false } }),
                     },
                 },
@@ -251,9 +291,15 @@ export class SheetTableRefRangeController extends Disposable {
                     subUnitId,
                     tableId: table.getId(),
                     config: {
-                        ...(interior
-                            ? { rowColOperation: { ...operation, operationType: IRangeOperationTypeEnum.Insert } }
-                            : { updateRange: { newRange: tableRange } }),
+                        updateRange: {
+                            newRange: { ...tableRange },
+                            rowEdit: {
+                                operationType: IRangeOperationTypeEnum.Insert,
+                                index: overlap.startRow,
+                                count: removed,
+                                shiftsCells: false,
+                            },
+                        },
                         ...(removesFooter && { options: { showFooter: true } }),
                     },
                 },
@@ -314,6 +360,7 @@ export class SheetTableRefRangeController extends Disposable {
                             // The worksheet mutation has already shifted the table past the deleted columns on its left.
                             index: range.startColumn,
                             count,
+                            shiftsCells: false,
                         },
                     },
                 },

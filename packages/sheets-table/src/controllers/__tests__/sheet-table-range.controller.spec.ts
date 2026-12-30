@@ -14,12 +14,17 @@
  * limitations under the License.
  */
 
-import type { IWorkbookData, Workbook } from '@univerjs/core';
+import type { ICommand, IWorkbookData, Workbook } from '@univerjs/core';
 import {
+    CommandType,
+    DependentOn,
     ICommandService,
+    Inject,
+    Injector,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
+    Plugin,
     RedoCommand,
     UndoCommand,
     Univer,
@@ -30,14 +35,18 @@ import {
     InsertColMutation,
     InsertRowMutation,
     MoveColsMutation,
+    MoveRangeMutation,
     MoveRowsMutation,
     RefRangeService,
     RemoveColCommand,
     RemoveColMutation,
     RemoveRowMutation,
     RemoveSheetMutation,
+    UniverSheetsPlugin,
 } from '@univerjs/sheets';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
+import { SetSheetTableMutation } from '../../commands/mutations/set-sheet-table.mutation';
 import { FEATURE_TABLE_ID } from '../../const';
 import enUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
@@ -193,11 +202,15 @@ describe('SheetTableRangeController', () => {
         for (const startColumn of [0, 1, 2]) {
             const newRange = { ...range, startColumn };
             manager.updateTableRange('u1', 't1', { newRange });
-            expect(subset).toHaveBeenLastCalledWith(selected, selected, expect.objectContaining({ isFullWidth: false }));
             expect(full.mock.lastCall?.[1]).toEqual(newRange);
         }
+        expect(subset).not.toHaveBeenCalled();
         manager.moveTable('u1', 't1', 's1', { ...range, startColumn: 5, endColumn: 6 });
-        expect(subset.mock.lastCall?.[1]).toEqual({ ...selected, startColumn: 5, endColumn: 5 });
+        expect(subset).toHaveBeenCalledExactlyOnceWith(
+            selected,
+            { ...selected, startColumn: 5, endColumn: 5 },
+            expect.objectContaining({ isFullWidth: false })
+        );
     });
 
     it('tracks excluded cells as ordinary references until the Table covers the shifted cells again', () => {
@@ -256,7 +269,7 @@ describe('SheetTableRangeController', () => {
         expect(ordinary.mock.lastCall?.[1]).toEqual(restored);
     });
 
-    it('does not widen subsets or retain a full-width binding after conversion to an ordinary range', async () => {
+    it('does not widen subsets or retain a full-width binding after conversion to an ordinary range', () => {
         const { manager, refs } = setup();
         const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 };
         const subset = { ...range, endColumn: 0 };
@@ -267,13 +280,11 @@ describe('SheetTableRangeController', () => {
         refs.watchTableRange('u1', 's1', range, full);
         refs.watchTableRange('u1', 's1', subset, selected);
         manager.deleteTable('u1', 't1');
+        expect(full).toHaveBeenLastCalledWith(range, range, { before: range, after: range, subUnitId: 's1' });
+        expect(selected).toHaveBeenLastCalledWith(subset, subset, { before: subset, after: subset, subUnitId: 's1' });
         manager.addTable('u1', 's1', 'Orders', wider, ['A', 'B', 'C'], 't1');
-        expect(full.mock.lastCall?.[1]).toEqual(wider);
+        expect(full.mock.lastCall?.[1]).toEqual(range);
         expect(selected.mock.lastCall?.[1]).toEqual(subset);
-        manager.deleteTable('u1', 't1');
-        await Promise.resolve();
-        manager.addTable('u1', 's1', 'Orders', { ...wider, endColumn: 3 }, ['A', 'B', 'C', 'D'], 't1');
-        expect(full.mock.lastCall?.[1]).toEqual(wider);
     });
 
     it('keeps selected columns through insertion, deletion and cross-sheet movement', () => {
@@ -305,5 +316,309 @@ describe('SheetTableRangeController', () => {
         manager.moveTable('u1', 't1', 's1', range);
         expect(changed).toHaveBeenCalledTimes(4);
         expect(ignored).not.toHaveBeenCalled();
+    });
+
+    it('recovers cleanly when a command throws mid-execution without leaking batch state', async () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const changed = vi.fn();
+        const watcher = refs.watchTableRange('u1', 's1', range, changed);
+        onTestFinished(() => watcher.dispose());
+
+        const throwingCommand: ICommand = {
+            id: 'test.command.throws-mid-execution',
+            type: CommandType.COMMAND,
+            handler: () => {
+                throw new Error('simulated command failure');
+            },
+        };
+        const reg = commands.registerCommand(throwingCommand);
+        onTestFinished(() => reg.dispose());
+
+        await expect(commands.executeCommand(throwingCommand.id)).rejects.toThrow('simulated command failure');
+        // Safety cleanup microtask clears the abandoned stack frame so subsequent edits flush synchronously.
+        await Promise.resolve();
+
+        const expanded = { ...range, endRow: 4 };
+        manager.updateTableRange('u1', 't1', { newRange: expanded });
+        expect(changed).toHaveBeenCalledExactlyOnceWith(range, expanded, expect.objectContaining({ hasHeader: true }));
+    });
+
+    it('isolates edits interleaved while an async command is suspended at await', async () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const changed = vi.fn();
+        const watcher = refs.watchTableRange('u1', 's1', range, changed);
+        onTestFinished(() => watcher.dispose());
+
+        let resumeAsync!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            resumeAsync = resolve;
+        });
+        const asyncCommand: ICommand = {
+            id: 'test.command.async-suspended',
+            type: CommandType.COMMAND,
+            handler: async () => {
+                await gate;
+                return commands.syncExecuteCommand(SetSheetTableMutation.id, {
+                    unitId: 'u1',
+                    subUnitId: 's1',
+                    tableId: 't1',
+                    config: { updateRange: { newRange: { ...range, endRow: 6 } } },
+                });
+            },
+        };
+        const reg = commands.registerCommand(asyncCommand);
+        onTestFinished(() => reg.dispose());
+
+        const pending = commands.executeCommand(asyncCommand.id);
+        // Yield once so the async command suspends at `await gate` and safety cleanup pops its suspended frame.
+        await Promise.resolve();
+
+        // Interleave both a sync command and a remote collab mutation while the async command is suspended.
+        const step1 = { ...range, endRow: 4 };
+        expect(commands.syncExecuteCommand(SetSheetTableCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            updateRange: { newRange: step1 },
+        })).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(range, step1, expect.objectContaining({ hasHeader: true }));
+
+        const step2 = { ...range, endRow: 5 };
+        expect(commands.syncExecuteCommand(SetSheetTableMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            config: { updateRange: { newRange: step2 } },
+        }, { fromCollab: true })).toBe(true);
+        await Promise.resolve();
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(step1, step2, expect.objectContaining({ hasHeader: true }));
+
+        resumeAsync();
+        expect(await pending).toBe(true);
+        const step3 = { ...range, endRow: 6 };
+        expect(changed).toHaveBeenCalledTimes(3);
+        expect(changed).toHaveBeenLastCalledWith(step2, step3, expect.objectContaining({ hasHeader: true }));
+    });
+
+    it('reduces multiple queued fromCollab changesets in one tick without merging across changesets or local edits', async () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+        const subset = { startRow: 1, endRow: 3, startColumn: 3, endColumn: 3 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const changed = vi.fn();
+        const watcher = refs.watchTableRange('u1', 's1', subset, changed);
+        onTestFinished(() => watcher.dispose());
+
+        // Changeset 1: insert table column at 2 + companion strip MoveRangeMutation
+        expect(commands.syncExecuteCommand(SetSheetTableMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            config: {
+                rowColOperation: {
+                    operationType: IRangeOperationTypeEnum.Insert,
+                    rowColType: IRowColTypeEnum.Col,
+                    index: 2,
+                    count: 1,
+                },
+            },
+        }, { fromCollab: true })).toBe(true);
+        expect(commands.syncExecuteCommand(MoveRangeMutation.id, {
+            unitId: 'u1',
+            from: { subUnitId: 's1', value: {} },
+            to: { subUnitId: 's1', value: {} },
+            fromRange: { startRow: 1, endRow: 3, startColumn: 2, endColumn: 3 },
+            toRange: { startRow: 1, endRow: 3, startColumn: 3, endColumn: 4 },
+        }, { fromCollab: true })).toBe(true);
+
+        // Changeset 2: worksheet row inserted above table (fromWorksheet translation)
+        expect(commands.syncExecuteCommand(InsertRowMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 9 },
+        }, { fromCollab: true })).toBe(true);
+
+        // Changeset 3: worksheet row inserted inside shifted table (rows 2..4 -> 2..5)
+        expect(commands.syncExecuteCommand(InsertRowMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 3, endRow: 3, startColumn: 0, endColumn: 9 },
+        }, { fromCollab: true })).toBe(true);
+        expect(commands.syncExecuteCommand(SetSheetTableMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            config: {
+                updateRange: {
+                    newRange: { startRow: 2, endRow: 5, startColumn: 1, endColumn: 4 },
+                    rowEdit: { operationType: IRangeOperationTypeEnum.Insert, index: 3, count: 1 },
+                },
+            },
+        }, { fromCollab: true })).toBe(true);
+
+        // Immediately execute a local edit in the same tick to verify collab flushes first and never merges.
+        expect(commands.syncExecuteCommand(SetSheetTableCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            updateRange: { newRange: { startRow: 2, endRow: 6, startColumn: 1, endColumn: 4 } },
+        })).toBe(true);
+
+        const s1 = { startRow: 1, endRow: 3, startColumn: 4, endColumn: 4 };
+        const s2 = { startRow: 2, endRow: 4, startColumn: 4, endColumn: 4 };
+        const s3 = { startRow: 2, endRow: 5, startColumn: 4, endColumn: 4 };
+        const s4 = { startRow: 2, endRow: 6, startColumn: 4, endColumn: 4 };
+        expect(changed.mock.calls).toEqual([
+            [subset, s1, expect.objectContaining({ columnIndex: 2, isFullWidth: false })],
+            [s1, s2],
+            [s2, s3, expect.objectContaining({ rowIndex: 3, isFullWidth: false })],
+            [s3, s4, expect.objectContaining({ isFullWidth: false })],
+        ]);
+    });
+
+    it('flushes synchronously regardless of whether watchTableRange registered before SheetTableRefRangeController', () => {
+        const range = { startRow: 2, endRow: 4, startColumn: 1, endColumn: 3 };
+        const changed = vi.fn();
+        let watcherDisposable: { dispose(): void } | undefined;
+
+        @DependentOn(UniverSheetsPlugin)
+        class EarlyWatchPlugin extends Plugin {
+            static override pluginName = 'TEST_EARLY_WATCH_PLUGIN';
+            static override type = UniverInstanceType.UNIVER_SHEET;
+
+            constructor(
+                _config: unknown = undefined,
+                @Inject(Injector) protected override _injector: Injector
+            ) {
+                super();
+            }
+
+            override onStarting(): void {
+                // Registers TableRangeCoordinator's ICommandService listeners BEFORE UniverSheetsTablePlugin.onReady()
+                // instantiates SheetTableRefRangeController.
+                watcherDisposable = this._injector.get(RefRangeService).watchTableRange('u1', 's1', range, changed);
+            }
+        }
+
+        const univer = new Univer();
+        onTestFinished(() => {
+            watcherDisposable?.dispose();
+            univer.dispose();
+        });
+        univer.registerPlugin(EarlyWatchPlugin);
+        univer.registerPlugin(UniverSheetsTablePlugin);
+        univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'u1',
+            name: 'Test',
+            appVersion: 'test',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['s1'],
+            sheets: { s1: { id: 's1', name: 'Data', rowCount: 10, columnCount: 10, cellData: {} } },
+        });
+        const injector = univer.__getInjector();
+        injector.get(IUniverInstanceService).focusUnit('u1');
+        const locale = injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        const manager = injector.get(TableManager);
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        changed.mockClear();
+
+        const commands = injector.get(ICommandService);
+        expect(commands.syncExecuteCommand(InsertRowMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 9 },
+        })).toBe(true);
+
+        // Must notify synchronously without waiting for any microtask.
+        expect(changed).toHaveBeenCalledExactlyOnceWith(range, { ...range, startRow: 3, endRow: 5 });
+    });
+
+    it('emits header visibility transitions in place for both headered and headerless Tables', async () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const changed = vi.fn();
+        const watcher = refs.watchTableRange('u1', 's1', range, changed);
+        onTestFinished(() => watcher.dispose());
+
+        expect(await commands.executeCommand(SetSheetTableCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            options: { showHeader: false },
+        })).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(
+            range,
+            range,
+            expect.objectContaining({ previousHasHeader: true, hasHeader: false })
+        );
+
+        expect(await commands.executeCommand(SetSheetTableCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            options: { showHeader: true },
+        })).toBe(true);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(
+            range,
+            range,
+            expect.objectContaining({ previousHasHeader: false, hasHeader: true })
+        );
+
+        // A watcher created while the Table is headerless also adopts the header when turned back on.
+        expect(await commands.executeCommand(SetSheetTableCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            options: { showHeader: false },
+        })).toBe(true);
+        const headerlessChanged = vi.fn();
+        const w2 = refs.watchTableRange('u1', 's1', range, headerlessChanged);
+        onTestFinished(() => w2.dispose());
+
+        expect(await commands.executeCommand(SetSheetTableCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            tableId: 't1',
+            options: { showHeader: true },
+        })).toBe(true);
+        expect(headerlessChanged).toHaveBeenCalledExactlyOnceWith(
+            range,
+            range,
+            expect.objectContaining({ previousHasHeader: false, hasHeader: true })
+        );
+    });
+
+    it('emits a single null notification when RemoveColCommand deletes all columns of a Table', async () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+        const subset = { ...range, startColumn: 2, endColumn: 2 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const fullChanged = vi.fn();
+        const subsetChanged = vi.fn();
+        const w1 = refs.watchTableRange('u1', 's1', range, fullChanged);
+        const w2 = refs.watchTableRange('u1', 's1', subset, subsetChanged);
+        onTestFinished(() => {
+            w1.dispose();
+            w2.dispose();
+        });
+
+        expect(await commands.executeCommand(RemoveColCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 9, startColumn: 1, endColumn: 3 },
+        })).toBe(true);
+
+        expect(fullChanged).toHaveBeenCalledExactlyOnceWith(range, null);
+        expect(subsetChanged).toHaveBeenCalledExactlyOnceWith(subset, null);
     });
 });

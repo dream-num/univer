@@ -14,16 +14,24 @@
  * limitations under the License.
  */
 
-import type { ICommandInfo, IDisposable, IRange, Nullable } from '@univerjs/core';
-import { CommandType, Disposable, Rectangle } from '@univerjs/core';
+import type { ICommandInfo, ICommandService, IDisposable, IExecutionOptions, IMutationInfo, IRange, Nullable } from '@univerjs/core';
+import { CommandType, Disposable, Rectangle, toDisposable } from '@univerjs/core';
 import type { IMoveRangeMutationParams } from '../../commands/mutations/move-range.mutation';
 import type { ISheetCommandSharedParams } from '../../commands/utils/interface';
-import type { ITableRangeChange, ITableRangeProvider, RefRangeService } from './ref-range.service';
+import type {
+    ITableRangeChange,
+    ITableRangeNotification,
+    ITableRangeProvider,
+    ITableRangeSession,
+} from './ref-range.service';
 import { InsertColMutation, InsertRowMutation } from '../../commands/mutations/insert-row-col.mutation';
 import { MoveRangeMutation } from '../../commands/mutations/move-range.mutation';
 import { MoveColsMutation, MoveRowsMutation } from '../../commands/mutations/move-rows-cols.mutation';
 import { RemoveColMutation, RemoveRowMutation } from '../../commands/mutations/remove-row-col.mutation';
 import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
+import { adjustRangeOnMutation } from './util';
+
+export type TableRangeCallback = (before: IRange, after: Nullable<IRange>, change?: ITableRangeChange) => void;
 
 const structuralMutations = new Set([
     InsertRowMutation.id,
@@ -36,180 +44,410 @@ const structuralMutations = new Set([
     RemoveSheetMutation.id,
 ]);
 
-export function affectsTableReferences(command: ICommandInfo): boolean {
-    return command.type === CommandType.COMMAND || structuralMutations.has(command.id);
-}
-
-enum TableSheetEffect {
-    Ordinary,
-    Translate,
-    Resize,
-}
-
-function getTableSheetEffect(command: ICommandInfo, unitId: string, sheetId: string, bounds: IRange): TableSheetEffect {
-    const { id, params } = command;
-    if (id === MoveRangeMutation.id) {
-        const move = params as IMoveRangeMutationParams;
-        return move.unitId === unitId && move.from.subUnitId === sheetId && move.fromRange && Rectangle.contains(move.fromRange, bounds)
-            ? TableSheetEffect.Resize
-            : TableSheetEffect.Ordinary;
+function getMutationSheetTarget(mutation: IMutationInfo<ISheetCommandSharedParams>): { unitId: string; subUnitId: string } | undefined {
+    const unitId = mutation.params?.unitId;
+    if (!unitId) return undefined;
+    if (mutation.id === MoveRangeMutation.id) {
+        const move = mutation.params as unknown as IMoveRangeMutationParams;
+        const subUnitId = move?.from?.subUnitId;
+        return subUnitId ? { unitId, subUnitId } : undefined;
     }
-    if (id === MoveRowsMutation.id || id === MoveColsMutation.id || id === RemoveSheetMutation.id) return TableSheetEffect.Ordinary;
-    const edit = params as ISheetCommandSharedParams & { range: IRange };
-    if (edit.unitId !== unitId || edit.subUnitId !== sheetId || !edit.range) return TableSheetEffect.Ordinary;
-    const row = id === InsertRowMutation.id || id === RemoveRowMutation.id;
-    const start = row ? 'startRow' : 'startColumn';
-    const end = row ? 'endRow' : 'endColumn';
-    const insert = id === InsertRowMutation.id || id === InsertColMutation.id;
-    if (insert ? edit.range[start] <= bounds[start] : edit.range[end] < bounds[start]) return TableSheetEffect.Translate;
-    return edit.range[start] <= bounds[end] ? TableSheetEffect.Resize : TableSheetEffect.Ordinary;
+    const subUnitId = mutation.params?.subUnitId;
+    return subUnitId ? { unitId, subUnitId } : undefined;
 }
 
-/** Coordinates one live Table reference with its ordinary worksheet fallback. */
+/** Owns a single watched Table/ordinary reference without parallel WatchRange state. */
 export class TableRangeWatcher extends Disposable {
-    private _sheetWatch: IDisposable;
-    private _tableWatch?: ReturnType<ITableRangeProvider['watch']>;
-    private _editWatch?: IDisposable;
-    private _effect = TableSheetEffect.Ordinary;
-    private _pending = false;
-    private _syncSheet = false;
-    private _rematch = false;
-    private _candidate?: { before: IRange; after: Nullable<IRange> };
+    private _session?: ITableRangeSession;
+    private _pendingOrdinary: ITableRangeNotification[] = [];
 
     constructor(
-        private readonly _refs: RefRangeService,
-        private readonly _unitId: string,
+        readonly revision: number,
+        readonly unitId: string,
         private _sheetId: string,
-        private _current: IRange,
-        private readonly _callback: Parameters<RefRangeService['watchTableRange']>[3],
-        private readonly _getProvider: () => ITableRangeProvider | undefined,
-        private readonly _observe: (prepare: (command: ICommandInfo) => void) => IDisposable
+        private _current: Nullable<IRange>,
+        private readonly _callback: TableRangeCallback,
+        private readonly _coordinator: TableRangeCoordinator
     ) {
         super();
-        this._sheetWatch = this._watchSheet();
         this.disposeWithMe(() => {
-            this._editWatch?.dispose();
-            this._tableWatch?.dispose();
-            this._sheetWatch.dispose();
+            this._session?.dispose();
+            this._session = undefined;
+            this._pendingOrdinary.length = 0;
+            this._coordinator.removeWatcher(this);
         });
     }
 
-    bindTable = () => {
-        this._tableWatch?.dispose();
-        this._tableWatch = this._getProvider()?.watch(this._unitId, this._sheetId, this._current, this._onTableChange, () => this._current);
-        this._observeBoundTable();
-    };
-
-    private _observeBoundTable() {
-        if (this._tableWatch?.getTableRange?.()) {
-            this._editWatch ??= this._observe(this._prepare);
-        } else {
-            this._editWatch?.dispose();
-            this._editWatch = undefined;
-            this._effect = TableSheetEffect.Ordinary;
-        }
+    get sheetId(): string {
+        return this._sheetId;
     }
 
-    private _prepare = (command: ICommandInfo) => {
-        // An indexed edit can move cells inside the Table after updating its bounds.
-        // Ignore that move, but use the new bounds before the next independent edit.
-        if (this._syncSheet && command.id !== MoveRangeMutation.id) this._bindSheet();
-        if (command.type === CommandType.COMMAND) return;
-        const bounds = this._tableWatch?.getTableRange?.();
-        this._effect = bounds ? getTableSheetEffect(command, this._unitId, this._sheetId, bounds) : TableSheetEffect.Ordinary;
-    };
-
-    private _scheduleSync() {
-        if (this._pending) return;
-        this._pending = true;
-        queueMicrotask(() => {
-            this._pending = false;
-            if (this._disposed) return;
-            this._flushCandidate();
-            if (this._disposed) return;
-            if (this._syncSheet) this._bindSheet();
-            if (this._rematch) {
-                this._rematch = false;
-                this.bindTable();
-            }
-        });
+    get disposed(): boolean {
+        return this._disposed;
     }
 
-    private _bindSheet() {
-        this._syncSheet = false;
-        const previous = this._sheetWatch;
-        this._sheetWatch = this._watchSheet();
-        previous.dispose();
-    }
-
-    private _watchSheet() {
-        return this._refs.watchRange(this._unitId, this._sheetId, this._current, (before, after) => {
-            if (this._disposed || this._syncSheet) return;
-            this._flushCandidate();
-            if (this._disposed || !Rectangle.equals(before, this._current)) return;
-            // Keep a worksheet-only edit as fallback until the corresponding Table edit arrives.
-            if (this._effect !== TableSheetEffect.Ordinary || this._isProviderResize(before, after)) {
-                this._candidate = { before, after };
-                this._scheduleSync();
-                return;
-            }
-            this._applySheetChange(before, after);
-        });
-    }
-
-    // Providers without a live bounds getter can still report an indexed resize.
-    private _isProviderResize(before: IRange, after: Nullable<IRange>) {
-        if (!after || !this._tableWatch || this._tableWatch.getTableRange) return false;
-        const resized = after.endRow - after.startRow !== before.endRow - before.startRow
-            || after.endColumn - after.startColumn !== before.endColumn - before.startColumn;
-        return resized && !!this._refs.getTableRange(this._unitId, this._sheetId, before);
-    }
-
-    private _flushCandidate() {
-        if (!this._candidate) return;
-        const { before, after } = this._candidate;
-        this._candidate = undefined;
-        this._applySheetChange(before, after);
-    }
-
-    private _applySheetChange(before: IRange, after: Nullable<IRange>) {
-        if (after) {
-            this._current = after;
-            if (this._tableWatch) {
-                this._rematch = true;
-                this._scheduleSync();
-            }
-        } else {
-            this.dispose();
-        }
-        this._callback(before, after);
-    }
-
-    private _onTableChange = (change: ITableRangeChange) => {
+    syncProvider(provider: ITableRangeProvider | undefined): void {
         if (this._disposed) return;
-        const before = this._current;
-        const { after, subUnitId, rowIndex, columnIndex } = change;
-        // A deletion crossing the left edge first moves the anchor, then removes the
-        // overlapping fields. Only the final event carries the field position.
-        if (change.fromWorksheet && this._effect === TableSheetEffect.Resize) return;
-        this._candidate = undefined;
-        this._rematch = false;
-        const moved = this._sheetId !== subUnitId || !Rectangle.equals(before, after);
-        this._current = after;
-        this._sheetId = subUnitId;
-        if (change.fromWorksheet) {
-            if (moved) this._callback(before, after);
+
+        if (this._session) {
+            this._coordinator.flushUnit(this.unitId);
+            if (this._disposed) return;
+            const snapshot = this._session.getSnapshot();
+            if (snapshot.range) {
+                this._updateSheet(snapshot.subUnitId);
+            }
+            this._current = snapshot.range;
+            this._session.dispose();
+            this._session = undefined;
+        } else if (this._pendingOrdinary.length > 0) {
+            this.flushOrdinary();
+            if (this._disposed) return;
+        }
+
+        if (!provider || !this._current) return;
+
+        this._session = provider.createSession(this.unitId, this._sheetId, this._current, {
+            isInBatch: () => this._coordinator.isInBatch(),
+            onPendingChange: () => this._coordinator.markUnitDirty(this.unitId),
+            onNotify: (notif) => this.handleNotification(notif),
+        });
+        const initial = this._session.getInitialNotification();
+        if (initial) {
+            this.handleNotification(initial);
+        }
+    }
+
+    onOrdinarySheetMutation(mutation: IMutationInfo<ISheetCommandSharedParams>): void {
+        if (this._disposed || !this._current) return;
+
+        if (mutation.id === RemoveSheetMutation.id) {
+            if (mutation.params?.subUnitId !== this._sheetId) return;
+            const before = this._current;
+            this._current = null;
+            this._pendingOrdinary.push({ before, after: null, subUnitId: this._sheetId });
             return;
         }
-        this._observeBoundTable();
-        if (moved) {
-            if (rowIndex !== undefined || columnIndex !== undefined) {
-                this._syncSheet = true;
-                this._scheduleSync();
-            } else {
-                this._bindSheet();
+
+        if (mutation.id === MoveRangeMutation.id) {
+            const move = mutation.params as unknown as IMoveRangeMutationParams;
+            if (move.from.subUnitId !== this._sheetId || move.to.subUnitId !== this._sheetId) {
+                return;
+            }
+        } else if (mutation.params?.subUnitId !== this._sheetId) {
+            return;
+        }
+
+        const after = adjustRangeOnMutation(this._current, mutation);
+        if (after && Rectangle.equals(after, this._current)) {
+            return;
+        }
+
+        const before = this._current;
+        this._current = after;
+        this._pendingOrdinary.push({ before, after, subUnitId: this._sheetId });
+    }
+
+    flushOrdinary(): void {
+        if (this._disposed || this._pendingOrdinary.length === 0) return;
+        const notifications = this._pendingOrdinary.splice(0);
+        for (const notif of notifications) {
+            if (this._disposed) break;
+            this.handleNotification(notif);
+        }
+    }
+
+    handleNotification(notif: ITableRangeNotification): void {
+        if (this._disposed) return;
+        this._updateSheet(notif.subUnitId);
+        this._current = notif.after;
+        if (!notif.after) {
+            this.dispose();
+            this._callback(notif.before, null);
+            return;
+        }
+        if (notif.change) {
+            this._callback(notif.before, notif.after, notif.change);
+        } else {
+            this._callback(notif.before, notif.after);
+        }
+    }
+
+    private _updateSheet(nextSheetId: string): void {
+        if (this._sheetId === nextSheetId) return;
+        const previousSheetId = this._sheetId;
+        this._sheetId = nextSheetId;
+        this._coordinator.moveWatcherSheet(this, previousSheetId, nextSheetId);
+    }
+}
+
+/**
+ * Coordinates TableRangeWatcher instances with lazy command listeners, workbook-level provider routing,
+ * synchronous command-boundary flushing, and a single shared safety-net microtask per turn.
+ */
+export class TableRangeCoordinator extends Disposable {
+    private _provider?: ITableRangeProvider;
+    private readonly _watchers = new Set<TableRangeWatcher>();
+    private readonly _watchersBySheet = new Map<string, Map<string, Set<TableRangeWatcher>>>();
+    private readonly _dirtyUnits = new Set<string>();
+    private readonly _dirtyOrdinaryWatchers = new Set<TableRangeWatcher>();
+    private readonly _syncCommandStack: ICommandInfo[] = [];
+    private _inStructuralMutation = false;
+    private _inReplayBatch = false;
+    private _cleanupScheduled = false;
+    private _watcherRevision = 0;
+    private _beforeListener?: IDisposable;
+    private _afterListener?: IDisposable;
+
+    constructor(private readonly _commandService: ICommandService) {
+        super();
+        this.disposeWithMe(() => {
+            this._teardownListeners();
+            for (const watcher of [...this._watchers]) {
+                watcher.dispose();
+            }
+            this._watchers.clear();
+            this._watchersBySheet.clear();
+            this._dirtyUnits.clear();
+            this._dirtyOrdinaryWatchers.clear();
+            this._syncCommandStack.length = 0;
+            this._provider = undefined;
+        });
+    }
+
+    registerProvider(provider: ITableRangeProvider): IDisposable {
+        this._provider = provider;
+        for (const watcher of [...this._watchers]) {
+            watcher.syncProvider(provider);
+        }
+        return toDisposable(() => {
+            if (this._provider !== provider) return;
+            provider.flush();
+            this._dirtyUnits.clear();
+            this._provider = undefined;
+            if (!this._disposed) {
+                for (const watcher of [...this._watchers]) {
+                    watcher.syncProvider(undefined);
+                }
+            }
+        });
+    }
+
+    getTableRange(unitId: string, subUnitId: string, range: IRange) {
+        return this._provider?.getTableRange(unitId, subUnitId, range);
+    }
+
+    watch(unitId: string, subUnitId: string, range: IRange, callback: TableRangeCallback): TableRangeWatcher {
+        this._ensureListeners();
+        const watcher = new TableRangeWatcher(
+            ++this._watcherRevision,
+            unitId,
+            subUnitId,
+            range,
+            callback,
+            this
+        );
+        this._watchers.add(watcher);
+        this._indexWatcher(watcher, subUnitId);
+        watcher.syncProvider(this._provider);
+        return watcher;
+    }
+
+    removeWatcher(watcher: TableRangeWatcher): void {
+        this._watchers.delete(watcher);
+        this._dirtyOrdinaryWatchers.delete(watcher);
+        this._unindexWatcher(watcher, watcher.sheetId);
+        if (!this._watchersBySheet.has(watcher.unitId)) {
+            this._dirtyUnits.delete(watcher.unitId);
+        }
+        if (this._watchers.size === 0) {
+            this._teardownListeners();
+            this._syncCommandStack.length = 0;
+            this._inStructuralMutation = false;
+            this._inReplayBatch = false;
+        }
+    }
+
+    moveWatcherSheet(watcher: TableRangeWatcher, fromSheetId: string, toSheetId: string): void {
+        if (!this._watchers.has(watcher)) return;
+        this._unindexWatcher(watcher, fromSheetId);
+        this._indexWatcher(watcher, toSheetId);
+    }
+
+    isInBatch(): boolean {
+        return this._syncCommandStack.length > 0 || this._inStructuralMutation || this._inReplayBatch;
+    }
+
+    markUnitDirty(unitId: string): void {
+        if (this._disposed) return;
+        this._dirtyUnits.add(unitId);
+        this._scheduleSafetyCleanup();
+    }
+
+    flushUnit(unitId: string): void {
+        if (this._disposed) return;
+        this._dirtyUnits.delete(unitId);
+        this._provider?.flush(unitId);
+    }
+
+    private _indexWatcher(watcher: TableRangeWatcher, sheetId: string): void {
+        let unitMap = this._watchersBySheet.get(watcher.unitId);
+        if (!unitMap) {
+            unitMap = new Map();
+            this._watchersBySheet.set(watcher.unitId, unitMap);
+        }
+        let sheetSet = unitMap.get(sheetId);
+        if (!sheetSet) {
+            sheetSet = new Set();
+            unitMap.set(sheetId, sheetSet);
+        }
+        sheetSet.add(watcher);
+    }
+
+    private _unindexWatcher(watcher: TableRangeWatcher, sheetId: string): void {
+        const unitMap = this._watchersBySheet.get(watcher.unitId);
+        const sheetSet = unitMap?.get(sheetId);
+        if (!sheetSet) return;
+        sheetSet.delete(watcher);
+        if (sheetSet.size === 0) {
+            unitMap!.delete(sheetId);
+            if (unitMap!.size === 0) {
+                this._watchersBySheet.delete(watcher.unitId);
             }
         }
-        this._callback(before, after, Rectangle.equals(before, change.before) ? change : { ...change, before });
+    }
+
+    private _ensureListeners(): void {
+        if (this._beforeListener) return;
+        this._beforeListener = this._commandService.beforeCommandExecuted(this._onBeforeCommand);
+        this._afterListener = this._commandService.onCommandExecuted(this._onAfterCommand);
+    }
+
+    private _teardownListeners(): void {
+        this._beforeListener?.dispose();
+        this._beforeListener = undefined;
+        this._afterListener?.dispose();
+        this._afterListener = undefined;
+    }
+
+    private _scheduleSafetyCleanup(): void {
+        if (this._cleanupScheduled) return;
+        this._cleanupScheduled = true;
+        queueMicrotask(this._runSafetyCleanup);
+    }
+
+    private readonly _runSafetyCleanup = () => {
+        this._cleanupScheduled = false;
+        if (this._disposed) return;
+        this._syncCommandStack.length = 0;
+        this._inStructuralMutation = false;
+        this._inReplayBatch = false;
+        this._flushAllDirty();
+    };
+
+    private _flushAllDirty(): void {
+        if (this._dirtyUnits.size > 0) {
+            const units = [...this._dirtyUnits];
+            this._dirtyUnits.clear();
+            for (const unitId of units) {
+                this._provider?.flush(unitId);
+            }
+        }
+        if (this._dirtyOrdinaryWatchers.size > 0) {
+            const dirty = [...this._dirtyOrdinaryWatchers];
+            this._dirtyOrdinaryWatchers.clear();
+            for (const watcher of dirty) {
+                watcher.flushOrdinary();
+            }
+        }
+    }
+
+    private readonly _onBeforeCommand = (command: Readonly<ICommandInfo>, options?: IExecutionOptions) => {
+        if (command.type === CommandType.OPERATION) return;
+
+        if (options?.fromCollab || options?.fromChangeset) {
+            this._inReplayBatch = true;
+            this._scheduleSafetyCleanup();
+        }
+
+        if (command.type === CommandType.COMMAND) {
+            if (this._syncCommandStack.length === 0) {
+                this._inReplayBatch = false;
+                this._flushAllDirty();
+            }
+            this._syncCommandStack.push(command);
+            this._scheduleSafetyCleanup();
+            return;
+        }
+
+        if (command.type === CommandType.MUTATION && structuralMutations.has(command.id)) {
+            this._inStructuralMutation = true;
+            this._scheduleSafetyCleanup();
+        }
+    };
+
+    private _popSyncCommand(command: Readonly<ICommandInfo>): void {
+        const top = this._syncCommandStack.length - 1;
+        if (top >= 0 && this._syncCommandStack[top] === command) {
+            this._syncCommandStack.pop();
+        } else {
+            const idx = this._syncCommandStack.lastIndexOf(command);
+            if (idx !== -1) this._syncCommandStack.splice(idx, 1);
+        }
+        if (this._syncCommandStack.length === 0) {
+            this._flushAllDirty();
+        }
+    }
+
+    private _dispatchOrdinaryMutation(
+        target: { unitId: string; subUnitId: string },
+        mutation: IMutationInfo<ISheetCommandSharedParams>,
+        deferToBatch: boolean
+    ): void {
+        const sheetWatchers = this._watchersBySheet.get(target.unitId)?.get(target.subUnitId);
+        if (!sheetWatchers?.size) return;
+
+        const revision = this._watcherRevision;
+        for (const watcher of [...sheetWatchers]) {
+            if (watcher.disposed || watcher.revision > revision) continue;
+            watcher.onOrdinarySheetMutation(mutation);
+            if (deferToBatch) {
+                this._dirtyOrdinaryWatchers.add(watcher);
+                this._scheduleSafetyCleanup();
+            } else {
+                watcher.flushOrdinary();
+            }
+        }
+    }
+
+    private readonly _onAfterCommand = (command: Readonly<ICommandInfo>, options?: IExecutionOptions) => {
+        if (command.type === CommandType.OPERATION) return;
+
+        if (command.type === CommandType.COMMAND) {
+            this._popSyncCommand(command);
+            return;
+        }
+
+        if (command.type !== CommandType.MUTATION || !structuralMutations.has(command.id)) return;
+        this._inStructuralMutation = false;
+
+        const mutation = command as IMutationInfo<ISheetCommandSharedParams>;
+        const target = getMutationSheetTarget(mutation);
+        if (!target || !this._watchersBySheet.has(target.unitId)) return;
+
+        const deferToBatch = this._syncCommandStack.length > 0
+            || Boolean(options?.fromCollab || options?.fromChangeset)
+            || this._inReplayBatch;
+
+        if (this._provider) {
+            const wantsCompanion = this._provider.onSheetMutation(target.unitId, mutation, options);
+            if (deferToBatch || wantsCompanion) {
+                this.markUnitDirty(target.unitId);
+            } else {
+                this.flushUnit(target.unitId);
+            }
+            return;
+        }
+
+        this._dispatchOrdinaryMutation(target, mutation, deferToBatch);
     };
 }

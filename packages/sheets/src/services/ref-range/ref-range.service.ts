@@ -15,8 +15,8 @@
  */
 
 import type {
-    ICommandInfo,
     IDisposable,
+    IExecutionOptions,
     IMutationInfo,
     IRange,
     IUndoRedoCommandInfosByInterceptor,
@@ -46,13 +46,14 @@ import type { IRemoveRowColCommandInterceptParams } from '../../commands/command
 import type { IReorderRangeCommandParams } from '../../commands/commands/reorder-range.command';
 import type { IMoveRangeMutationParams } from '../../commands/mutations/move-range.mutation';
 import type { ISheetCommandSharedParams } from '../../commands/utils/interface';
+import type { TableRangeCallback } from './table-range-watcher';
 import type { EffectRefRangeParams } from './type';
 import { getSheetCommandTarget } from '../../commands/commands/utils/target-util';
 import { MoveRangeMutation } from '../../commands/mutations/move-range.mutation';
 import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
 import { SheetsSelectionsService } from '../selections/selection.service';
 import { SheetInterceptorService } from '../sheet-interceptor/sheet-interceptor.service';
-import { affectsTableReferences, TableRangeWatcher } from './table-range-watcher';
+import { TableRangeCoordinator } from './table-range-watcher';
 import { EffectRefRangId } from './type';
 import { adjustRangeOnMutation, getEffectedRangesOnMutation } from './util';
 
@@ -88,19 +89,35 @@ export interface ITableRangeChange {
     emptyBody?: boolean;
 }
 
+export interface ITableRangeNotification {
+    before: IRange;
+    after: Nullable<IRange>;
+    subUnitId: string;
+    change?: ITableRangeChange;
+}
+
+export interface ITableRangeSessionHooks {
+    isInBatch: () => boolean;
+    onPendingChange: () => void;
+    onNotify: (notification: ITableRangeNotification) => void;
+}
+
+export interface ITableRangeSession extends IDisposable {
+    getSnapshot(): { subUnitId: string; range: Nullable<IRange> };
+    getInitialNotification(): ITableRangeNotification | undefined;
+}
+
 export interface ITableRangeProvider {
-    resolve(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined;
-    watch(
+    getTableRange(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined;
+    createSession(
         unitId: string,
         subUnitId: string,
         range: IRange,
-        callback: (change: ITableRangeChange) => void,
-        /** Read the latest worksheet coordinates when matching an unbound reference. */
-        getCurrentRange?: () => IRange
-    ): IDisposable & { getTableRange?(): IRange | undefined };
+        hooks: ITableRangeSessionHooks
+    ): ITableRangeSession;
+    onSheetMutation(unitId: string, mutation: IMutationInfo<ISheetCommandSharedParams>, options?: IExecutionOptions): boolean;
+    flush(unitId?: string): void;
 }
-
-type TableRangeCallback = (before: IRange, after: Nullable<IRange>, change?: ITableRangeChange) => void;
 
 const MERGE_REDO = createInterceptorKey<IMutationInfo[], null>('MERGE_REDO');
 const MERGE_UNDO = createInterceptorKey<IMutationInfo[], null>('MERGE_UNDO');
@@ -218,58 +235,28 @@ export class RefRangeService extends Disposable {
         });
     }
 
-    private _tableRangeProvider?: ITableRangeProvider;
-    private readonly _tableRangeBindings = new Set<() => void>();
-    private readonly _tableEdits = new Set<(command: ICommandInfo) => void>();
-    private _tableEditListener?: IDisposable;
+    private _tableRangeCoordinator?: TableRangeCoordinator;
 
-    // The Table controller can run either before or after the worksheet observer. Classify
-    // structural edits against the original Table bounds before either observer moves them.
-    private _observeTableEdits(prepare: (command: ICommandInfo) => void) {
-        this._tableEdits.add(prepare);
-        this._tableEditListener ??= this._commandService.beforeCommandExecuted((command) => {
-            if (affectsTableReferences(command)) {
-                this._tableEdits.forEach((prepare) => prepare(command));
-            }
-        });
-        return toDisposable(() => {
-            this._tableEdits.delete(prepare);
-            if (!this._tableEdits.size) {
-                this._tableEditListener?.dispose();
-                this._tableEditListener = undefined;
-            }
-        });
+    private _getTableRangeCoordinator(): TableRangeCoordinator {
+        if (!this._tableRangeCoordinator) {
+            const coordinator = new TableRangeCoordinator(this._commandService);
+            this._tableRangeCoordinator = coordinator;
+            this.disposeWithMe(coordinator);
+        }
+        return this._tableRangeCoordinator;
     }
 
     registerTableRangeProvider(provider: ITableRangeProvider): IDisposable {
-        this._tableRangeProvider = provider;
-        this._tableRangeBindings.forEach((bind) => bind());
-        return toDisposable(() => {
-            if (this._tableRangeProvider !== provider) return;
-            this._tableRangeProvider = undefined;
-            if (!this._disposed) this._tableRangeBindings.forEach((bind) => bind());
-        });
+        return this._getTableRangeCoordinator().registerProvider(provider);
     }
 
     getTableRange(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined {
-        return this._tableRangeProvider?.resolve(unitId, subUnitId, range);
+        return this._tableRangeCoordinator?.getTableRange(unitId, subUnitId, range);
     }
 
     /** The provider owns bound geometry. Worksheet changes remain the fallback for ordinary references. */
     watchTableRange(unitId: string, subUnitId: string, range: IRange, callback: TableRangeCallback): IDisposable {
-        const watcher = new TableRangeWatcher(
-            this,
-            unitId,
-            subUnitId,
-            range,
-            callback,
-            () => this._tableRangeProvider,
-            (prepare) => this._observeTableEdits(prepare)
-        );
-        this._tableRangeBindings.add(watcher.bindTable);
-        watcher.disposeWithMe(() => this._tableRangeBindings.delete(watcher.bindTable));
-        watcher.bindTable();
-        return this.disposeWithMe(watcher);
+        return this._getTableRangeCoordinator().watch(unitId, subUnitId, range, callback);
     }
 
     private _refRangeManagerMap = new Map<string, Map<string, Set<RefRangCallback>>>();

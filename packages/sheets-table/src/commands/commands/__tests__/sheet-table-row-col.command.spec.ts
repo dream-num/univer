@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICellData, IRange, IWorkbookData, Workbook } from '@univerjs/core';
+import type { ICellData, IMutationInfo, IRange, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
 import {
     CanceledError,
     cellToRange,
@@ -37,12 +37,15 @@ import {
     InsertColByRangeCommand,
     InsertRowByRangeCommand,
     InsertRowCommand,
+    InsertRowMutation,
     MoveRangeCommand,
     MoveRangeMutation,
     RangeProtectionPermissionEditPoint,
     RefRangeService,
     RemoveColCommand,
+    RemoveColMutation,
     RemoveRowCommand,
+    RemoveRowMutation,
     SetColHiddenMutation,
     SetRangeValuesMutation,
     SetWorksheetColumnCountMutation,
@@ -53,10 +56,14 @@ import {
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { ISetSheetTableMutationParams } from '../../mutations/set-sheet-table.mutation';
 import enUS from '../../../locale/en-US';
 import { TableManager } from '../../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../../plugin';
+import { IRangeOperationTypeEnum } from '../../../types/type';
 import { AddSheetTableMutation } from '../../mutations/add-sheet-table.mutation';
+import { DeleteSheetTableMutation } from '../../mutations/delete-sheet-table.mutation';
+import { MoveSheetTableMutation } from '../../mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../mutations/set-sheet-table.mutation';
 import { SetSheetTableCommand } from '../set-sheet-table.command';
 import {
@@ -617,4 +624,876 @@ describe('table removal', () => {
             expect(cell(2, 8)?.v).toBe(42);
         }
     );
+});
+
+describe('table reference regression and compatibility contracts', () => {
+    type Env = ReturnType<typeof setup>;
+
+    const colRange = (col: number, startRow = original.startRow, endRow = original.endRow): IRange => ({
+        startRow,
+        endRow,
+        startColumn: col,
+        endColumn: col,
+    });
+    const rowBand = (startRow: number, endRow = startRow): IRange => ({ startRow, endRow, startColumn: 0, endColumn: 9 });
+    const colBand = (startColumn: number, endColumn = startColumn): IRange => ({ startRow: 0, endRow: 9, startColumn, endColumn });
+
+    function watchRangeOn(env: Env, range: IRange, onChange?: (before: IRange, after: Nullable<IRange>) => void) {
+        const changed = onChange ? vi.fn(onChange) : vi.fn();
+        const watcher = env.injector.get(RefRangeService).watchTableRange(sheet.unitId, sheet.subUnitId, range, changed);
+        onTestFinished(() => watcher.dispose());
+        return { changed, dispose: () => watcher.dispose() };
+    }
+
+    function captureMutations(
+        env: Env,
+        ids: readonly string[] = [SetSheetTableMutation.id, MoveRangeMutation.id],
+        transform?: (mutation: IMutationInfo) => IMutationInfo
+    ) {
+        const idSet = new Set(ids);
+        let bucket: IMutationInfo[] = [];
+        env.commands.onMutationExecutedForCollab((mutation) => {
+            if (!idSet.has(mutation.id)) return;
+            const clone = JSON.parse(JSON.stringify(mutation)) as IMutationInfo;
+            bucket.push(transform ? transform(clone) : clone);
+        });
+        return {
+            get list() {
+                return bucket;
+            },
+            switchBucket(next: IMutationInfo[]) {
+                bucket = next;
+            },
+        };
+    }
+
+    async function replayBatch(
+        env: Env,
+        mutations: readonly IMutationInfo[],
+        options: { fromCollab?: boolean; fromChangeset?: boolean } = { fromCollab: true }
+    ) {
+        for (const mutation of mutations) {
+            expect(env.commands.syncExecuteCommand(mutation.id, mutation.params, options)).toBe(true);
+        }
+        await Promise.resolve();
+    }
+
+    const enableFooter = async (env: Env) => {
+        expect(await env.commands.executeCommand(SetSheetTableCommand.id, { ...target, options: { showFooter: true } })).toBe(true);
+    };
+
+    it.each([
+        { label: 'RemoveColCommand', runRemove: async (ctx: Env) => ctx.commands.executeCommand(RemoveColCommand.id, { ...sheet, range: colBand(2) }) },
+        {
+            label: 'SheetTableRemoveColCommand',
+            runRemove: async (ctx: Env) => {
+                ctx.select(colRange(2));
+                return ctx.run(SheetTableRemoveColCommand.id, target);
+            },
+        },
+        { label: 'SheetTableRemoveColumnAtCommand', runRemove: async (ctx: Env) => ctx.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 }) },
+    ])('invalidates a sole referenced column once instead of rebinding adjacent columns ($label)', async ({ runRemove }) => {
+        const ctx = setup();
+        const soleCol = colRange(2);
+        const multiCol = { ...original, startColumn: 1, endColumn: 2 };
+        const { changed: soleChanged } = watchRangeOn(ctx, soleCol);
+        const { changed: multiChanged } = watchRangeOn(ctx, multiCol);
+
+        expect(await runRemove(ctx)).toBe(true);
+        expect(soleChanged).toHaveBeenCalledExactlyOnceWith(soleCol, null);
+        // A multi-column subset covering a surviving column shrinks cleanly rather than invalidating.
+        expect(multiChanged).toHaveBeenCalledExactlyOnceWith(
+            multiCol,
+            colRange(1),
+            expect.objectContaining({ columnIndex: 2, isFullWidth: false })
+        );
+
+        // Disposed watcher must ignore subsequent table edits.
+        expect(ctx.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(soleChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves totals-row inclusion intent across footer deletion and undo/redo', async () => {
+        const env = setup({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 });
+        await enableFooter(env);
+
+        const subsetWithoutTotals = colRange(2, 1, 3);
+        const subsetWithTotals = colRange(2, 1, 4);
+        const { changed: withoutTotalsChanged } = watchRangeOn(env, subsetWithoutTotals);
+        const { changed: withTotalsChanged } = watchRangeOn(env, subsetWithTotals);
+        const { changed: fullChanged } = watchRangeOn(env, original);
+
+        // Delete the totals row (row 4) and undo/redo/undo.
+        expect(await env.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(4) })).toBe(true);
+        expect(withoutTotalsChanged).not.toHaveBeenCalled();
+        expect(fullChanged).not.toHaveBeenCalled();
+        expect(withTotalsChanged).toHaveBeenCalledExactlyOnceWith(
+            subsetWithTotals,
+            subsetWithoutTotals,
+            expect.objectContaining({ rowIndex: 4, isFullWidth: false })
+        );
+
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(withoutTotalsChanged).not.toHaveBeenCalled();
+        expect(fullChanged).not.toHaveBeenCalled();
+        expect(withTotalsChanged).toHaveBeenLastCalledWith(
+            subsetWithoutTotals,
+            subsetWithTotals,
+            expect.objectContaining({ rowIndex: 4, isFullWidth: false })
+        );
+
+        expect(await env.commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(withoutTotalsChanged).not.toHaveBeenCalled();
+        expect(withTotalsChanged).toHaveBeenCalledTimes(4);
+        expect(withTotalsChanged.mock.lastCall?.[1]).toEqual(subsetWithTotals);
+
+        // Delete the last data row + totals row together (rows 3..4) and undo: each restores its own intent.
+        expect(await env.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(3, 4) })).toBe(true);
+        const shrunk = colRange(2, 1, 2);
+        expect(withoutTotalsChanged).toHaveBeenLastCalledWith(subsetWithoutTotals, shrunk, expect.objectContaining({ rowIndex: 3 }));
+        expect(withTotalsChanged).toHaveBeenLastCalledWith(subsetWithTotals, shrunk, expect.objectContaining({ rowIndex: 3 }));
+
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(withoutTotalsChanged).toHaveBeenLastCalledWith(shrunk, subsetWithoutTotals, expect.objectContaining({ rowIndex: 3 }));
+        expect(withTotalsChanged).toHaveBeenLastCalledWith(shrunk, subsetWithTotals, expect.objectContaining({ rowIndex: 3 }));
+    });
+
+    it('emits absolute updateRange with rowEdit for manual row edits and converges under concurrent resize replay', async () => {
+        const replicaA = setup();
+        const replicaB = setup();
+        const capturedA = captureMutations(replicaA, [SetSheetTableMutation.id]);
+        const capturedB = captureMutations(replicaB, [SetSheetTableMutation.id]);
+
+        // Replica A inserts a row inside the table (B2:D4 -> B2:D5); Replica B resizes to the same B2:D5.
+        expect(replicaA.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3, count: 1 })).toBe(true);
+        expect(capturedA.list).toHaveLength(1);
+        const paramsA = capturedA.list[0].params as ISetSheetTableMutationParams;
+        expect(paramsA.config.rowColOperation).toBeUndefined();
+        expect(paramsA.config.updateRange).toEqual({
+            newRange: { ...original, endRow: 4 },
+            rowEdit: { operationType: IRangeOperationTypeEnum.Insert, index: 3, count: 1, shiftsCells: true },
+        });
+
+        const expanded = { ...original, endRow: 4 };
+        expect(await replicaB.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: expanded } })).toBe(true);
+        expect(capturedB.list).toHaveLength(1);
+
+        const { changed: changedA } = watchRangeOn(replicaA, expanded);
+        const { changed: changedB } = watchRangeOn(replicaB, expanded);
+
+        // Replay each peer's serialized SetSheetTableMutation on the opposite replica.
+        await replayBatch(replicaA, capturedB.list);
+        await replayBatch(replicaB, capturedA.list);
+
+        // Both replicas converge to B2:D5 (never B2:D6), and stale rowEdit emits no spurious rowIndex notification.
+        expect(replicaA.table.getRange()).toEqual(expanded);
+        expect(replicaB.table.getRange()).toEqual(expanded);
+        expect(changedA).not.toHaveBeenCalled();
+        expect(changedB).not.toHaveBeenCalled();
+
+        // Worksheet InsertRowCommand also emits absolute updateRange + rowEdit rather than rowColOperation.
+        const wsCaptured = captureMutations(replicaA, [SetSheetTableMutation.id]);
+        expect(await replicaA.commands.executeCommand(InsertRowCommand.id, { ...sheet, direction: Direction.UP, range: rowBand(3) })).toBe(true);
+        expect(wsCaptured.list).toHaveLength(1);
+        const wsParams = wsCaptured.list[0].params as ISetSheetTableMutationParams;
+        expect(wsParams.config.rowColOperation).toBeUndefined();
+        expect(wsParams.config.updateRange?.rowEdit).toEqual({
+            operationType: IRangeOperationTypeEnum.Insert,
+            index: 3,
+            count: 1,
+            shiftsCells: false,
+        });
+    });
+
+    it('inverts rowEdit on SetSheetTableCommand undo when explicit rowEdit is supplied', async () => {
+        const env = setup();
+        const { changed } = watchRangeOn(env, original);
+
+        const expanded = { ...original, endRow: 4 };
+        expect(await env.commands.executeCommand(SetSheetTableCommand.id, {
+            ...target,
+            updateRange: {
+                newRange: expanded,
+                rowEdit: { operationType: IRangeOperationTypeEnum.Insert, index: 3, count: 1 },
+            },
+        })).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(original, expanded, expect.objectContaining({ rowIndex: 3 }));
+
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(env.table.getRange()).toEqual(original);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(expanded, original, expect.objectContaining({ rowIndex: 3 }));
+    });
+
+    it('notifies exactly once per redo and undo when inserting a Table column before a watched subset', () => {
+        const env = setup();
+        const subset = colRange(3);
+        const shifted = colRange(4);
+        const { changed } = watchRangeOn(env, subset);
+
+        expect(env.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(subset, shifted, expect.objectContaining({ columnIndex: 2, isFullWidth: false }));
+
+        expect(env.run(UndoCommand.id)).toBe(true);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(shifted, subset, expect.objectContaining({ columnIndex: 2, isFullWidth: false }));
+
+        expect(env.run(RedoCommand.id)).toBe(true);
+        expect(changed).toHaveBeenCalledTimes(3);
+        expect(changed).toHaveBeenLastCalledWith(subset, shifted, expect.objectContaining({ columnIndex: 2, isFullWidth: false }));
+    });
+
+    it('emits each distinct rowIndex sequentially for multi-span filtered RemoveRowCommand redo and undo', async () => {
+        const tallRange = { startRow: 1, endRow: 5, startColumn: 1, endColumn: 3 };
+        const env = setup(tallRange);
+        // Filter out middle data row 3 so removing rows 2..4 executes two separate spans (row 4, then row 2).
+        env.table.getTableFilters().setFilterOutRows(new Set([3]));
+        const { changed } = watchRangeOn(env, tallRange);
+
+        const afterSecond = { ...tallRange, endRow: 3 };
+        const expectCalls = (expected: number[][]) => {
+            expect(changed.mock.calls.map(([before, after, change]) => [before.endRow, after.endRow, change?.rowIndex])).toEqual(expected);
+        };
+
+        expect(await env.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(2, 4) })).toBe(true);
+        expect(env.table.getRange()).toEqual(afterSecond);
+        expectCalls([[5, 4, 4], [4, 3, 2]]);
+
+        changed.mockClear();
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(env.table.getRange()).toEqual(tallRange);
+        expectCalls([[3, 4, 2], [4, 5, 4]]);
+
+        changed.mockClear();
+        expect(await env.commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(env.table.getRange()).toEqual(afterSecond);
+        expectCalls([[5, 4, 4], [4, 3, 2]]);
+    });
+
+    it('reports zero-offset rowIndex in both directions when a headerless Table crosses a top-edge row removal', async () => {
+        const headerlessRange = { startRow: 2, endRow: 5, startColumn: 1, endColumn: 3 };
+        const env = setup(headerlessRange);
+        expect(await env.commands.executeCommand(SetSheetTableCommand.id, { ...target, options: { showHeader: false } })).toBe(true);
+        const { changed } = watchRangeOn(env, headerlessRange);
+
+        // Rows 0..3 shift the table up by 2 rows and delete its top 2 data rows (rows 2..3).
+        expect(await env.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(0, 3) })).toBe(true);
+        const expectedAfter = { startRow: 0, endRow: 1, startColumn: 1, endColumn: 3 };
+        expect(env.table.getRange()).toEqual(expectedAfter);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(
+            headerlessRange,
+            expectedAfter,
+            expect.objectContaining({ rowIndex: headerlessRange.startRow, hasHeader: false })
+        );
+        expect(changed.mock.calls[0][2].rowIndex - changed.mock.calls[0][0].startRow).toBe(0);
+
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(env.table.getRange()).toEqual(headerlessRange);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(
+            expectedAfter,
+            headerlessRange,
+            expect.objectContaining({ rowIndex: expectedAfter.startRow, hasHeader: false })
+        );
+        expect(changed.mock.calls[1][2].rowIndex - changed.mock.calls[1][0].startRow).toBe(0);
+    });
+
+    it('invalidates a data-only reference instead of emitting an inverted range when all data rows are deleted', () => {
+        const env = setup();
+        const dataOnly = { ...original, startRow: 2 };
+        const { changed } = watchRangeOn(env, dataOnly);
+
+        env.select(dataOnly);
+        expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(dataOnly, null);
+    });
+
+    it('tracks independent MoveRangeCommand drags out of, inside, and overwriting a watched Table column', async () => {
+        const env = setup();
+        const colC = colRange(2);
+        const colD = colRange(3);
+        const outside = colRange(5);
+
+        // 1) Drag C2:C4 outside the Table to F2:F4 -> detaches to ordinary reference.
+        const out = watchRangeOn(env, colC);
+        expect(await env.commands.executeCommand(MoveRangeCommand.id, { fromRange: colC, toRange: outside })).toBe(true);
+        expect(out.changed).toHaveBeenCalledExactlyOnceWith(colC, outside);
+        expect(env.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(out.changed).toHaveBeenCalledTimes(1);
+        expect(env.run(UndoCommand.id)).toBe(true);
+        expect(env.run(UndoCommand.id)).toBe(true);
+        out.dispose();
+
+        // 2) Drag C2:C4 onto D2:D4 inside the same Table -> rebinds subset to D2:D4 and follows future row insert.
+        const inside = watchRangeOn(env, colC);
+        expect(await env.commands.executeCommand(MoveRangeCommand.id, { fromRange: colC, toRange: colD })).toBe(true);
+        expect(inside.changed).toHaveBeenCalledExactlyOnceWith(colC, colD);
+        expect(env.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(inside.changed).toHaveBeenLastCalledWith(colD, { ...colD, endRow: 4 }, expect.objectContaining({ rowIndex: 3, isFullWidth: false }));
+        expect(env.run(UndoCommand.id)).toBe(true);
+        expect(env.run(UndoCommand.id)).toBe(true);
+        inside.dispose();
+
+        // 3) Drag outside cells F2:F4 onto watched subset C2:C4 -> overwrites and invalidates once.
+        const over = watchRangeOn(env, colC);
+        expect(await env.commands.executeCommand(MoveRangeCommand.id, { fromRange: outside, toRange: colC })).toBe(true);
+        expect(over.changed).toHaveBeenCalledExactlyOnceWith(colC, null);
+    });
+
+    it('keeps a newly attached Table A binding alive when another Table B on the same sheet also shrinks', async () => {
+        const env = setup({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 });
+        expect(env.run(AddSheetTableMutation.id, {
+            ...sheet,
+            tableId: 'peer',
+            name: 'Peer',
+            range: { startRow: 1, endRow: 4, startColumn: 5, endColumn: 6 },
+            header: ['X', 'Y'],
+        })).toBe(true);
+
+        const { changed } = watchRangeOn(env, original);
+
+        // Row 5 (index 4) shrinks both Table A (B2:D5 -> B2:D4) and Table B (F2:G5 -> F2:G4).
+        expect(await env.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(4) })).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(original, original, expect.objectContaining({ hasHeader: true }));
+
+        // Subsequent row insertion on Table A must keep notifying cleanly.
+        expect(env.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(original, { ...original, endRow: 4 }, expect.objectContaining({ rowIndex: 3, isFullWidth: true }));
+    });
+
+    it('does not swallow an independent MoveRange replayed in the same tick after an empty-tail Table column append', async () => {
+        // Check both interior drag (C->D) and newly appended right-edge column drag (E->F).
+        for (const [fromCol, toCol, exactOnce] of [[2, 3, true], [4, 5, false]] as const) {
+            const fromRange = colRange(fromCol);
+            const toRange = colRange(toCol);
+            const producer = setup();
+            const captured = captureMutations(producer);
+            // Right-edge empty append emits SetSheetTableMutation(shiftsCells: false) with no MoveRangeMutation.
+            expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 4, count: 1 })).toBe(true);
+            expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange, toRange })).toBe(true);
+            if (exactOnce) expect(captured.list.map((m) => m.id)).toEqual([SetSheetTableMutation.id, MoveRangeMutation.id]);
+
+            const replica = setup();
+            const { changed } = watchRangeOn(replica, fromRange);
+            await replayBatch(replica, captured.list);
+            if (exactOnce) expect(changed).toHaveBeenCalledExactlyOnceWith(fromRange, toRange);
+            else expect(changed.mock.lastCall?.[1]).toEqual(toRange);
+        }
+    });
+
+    it('drops the totals row and tracks future width growth when a subset becomes full-width via resize', async () => {
+        const env = setup({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 });
+        await enableFooter(env);
+
+        const refs = env.injector.get(RefRangeService);
+        const subsetWithTotals = { startRow: 1, endRow: 4, startColumn: 2, endColumn: 3 };
+        const expectedFull = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 3 };
+        const { changed } = watchRangeOn(env, subsetWithTotals);
+
+        // Shrink Table to C2:D5 so C2:D5 now spans the full Table width -> must drop totals to C2:D4.
+        expect(await env.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: subsetWithTotals } })).toBe(true);
+        expect(refs.getTableRange(sheet.unitId, sheet.subUnitId, subsetWithTotals)?.range).toEqual(expectedFull);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(subsetWithTotals, expectedFull, expect.objectContaining({ hasHeader: true }));
+
+        // Growing the Table right to column E must widen the promoted full-width reference to C2:E4.
+        expect(await env.commands.executeCommand(SetSheetTableCommand.id, {
+            ...target,
+            updateRange: { newRange: { startRow: 1, endRow: 4, startColumn: 2, endColumn: 4 } },
+        })).toBe(true);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(
+            expectedFull,
+            { startRow: 1, endRow: 3, startColumn: 2, endColumn: 4 },
+            expect.objectContaining({ isFullWidth: true, hasHeader: true })
+        );
+    });
+
+    it('emits the canonical totals-excluded range and preserves continuity when an ordinary range moves onto a Table with footer', async () => {
+        const tableWithFooter = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+        const env = setup(tableWithFooter);
+        await enableFooter(env);
+
+        const refs = env.injector.get(RefRangeService);
+        const ordinarySource = { startRow: 1, endRow: 4, startColumn: 5, endColumn: 7 };
+        const { changed } = watchRangeOn(env, ordinarySource);
+
+        expect(await env.commands.executeCommand(MoveRangeCommand.id, { fromRange: ordinarySource, toRange: tableWithFooter })).toBe(true);
+        expect(refs.getTableRange(sheet.unitId, sheet.subUnitId, tableWithFooter)?.range).toEqual(original);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(
+            ordinarySource,
+            original,
+            expect.objectContaining({ before: ordinarySource, after: original, hasHeader: true })
+        );
+
+        // Next Table edit must start from exact previous `after` (B2:D4).
+        expect(env.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed).toHaveBeenLastCalledWith(
+            original,
+            tableWithFooter,
+            expect.objectContaining({ before: original, rowIndex: 3, isFullWidth: true })
+        );
+    });
+
+    it('emits once when replaying legacy InsertRowMutation + SetSheetTableMutation(updateRange) without rowEdit', async () => {
+        const env = setup();
+        const { changed } = watchRangeOn(env, original);
+        const expanded = { ...original, endRow: 4 };
+
+        await replayBatch(env, [
+            { id: InsertRowMutation.id, params: { ...sheet, range: rowBand(3) } },
+            { id: SetSheetTableMutation.id, params: { ...target, config: { updateRange: { newRange: expanded } } } },
+        ]);
+
+        expect(changed).toHaveBeenCalledExactlyOnceWith(
+            original,
+            expanded,
+            expect.objectContaining({ before: original, after: expanded, isFullWidth: true, hasHeader: true })
+        );
+    });
+
+    it('shifts subset watchers once when inserting or deleting columns before an empty trailing Table column', async () => {
+        const env = setup();
+        const [colC, colD, colE] = [colRange(2), colRange(3), colRange(4)];
+        const col2Meta = expect.objectContaining({ columnIndex: 2, isFullWidth: false });
+
+        // Append an empty trailing column E so Table is B2:E4 while last non-empty column is D.
+        expect(env.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 4, count: 1 })).toBe(true);
+        const { changed: changedC } = watchRangeOn(env, colC);
+        const { changed: changedD } = watchRangeOn(env, colD);
+
+        // Insert a column before C: MoveRangeMutation only shifts C2:D4 -> D2:E4 (leaving empty E unmoved).
+        expect(env.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(changedC).toHaveBeenCalledExactlyOnceWith(colC, colD, col2Meta);
+        expect(changedD).toHaveBeenCalledExactlyOnceWith(colD, colE, col2Meta);
+
+        // Undo must cleanly restore C and D in one notification each.
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(changedC).toHaveBeenCalledTimes(2);
+        expect(changedC).toHaveBeenLastCalledWith(colD, colC, col2Meta);
+        expect(changedD).toHaveBeenCalledTimes(2);
+        expect(changedD).toHaveBeenLastCalledWith(colE, colD, col2Meta);
+
+        // Removing column C while trailing column E is still empty must also shift D -> C once and undo back to D.
+        changedD.mockClear();
+        expect(env.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(changedD).toHaveBeenCalledExactlyOnceWith(colD, colC, col2Meta);
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(changedD).toHaveBeenCalledTimes(2);
+        expect(changedD).toHaveBeenLastCalledWith(colC, colD, col2Meta);
+    });
+
+    it('matches historical empty-trailing-column strip moves without shiftsCells', async () => {
+        const producer = setup();
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 4, count: 1 })).toBe(true);
+        const captured = captureMutations(producer, undefined, (clone) => {
+            if (clone.id === SetSheetTableMutation.id) {
+                delete (clone.params as ISetSheetTableMutationParams).config.rowColOperation?.shiftsCells;
+            }
+            return clone;
+        });
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+
+        const replica = setup();
+        expect(replica.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 4, count: 1 })).toBe(true);
+        const [colC, colD, colE] = [colRange(2), colRange(3), colRange(4)];
+        const { changed: changedC } = watchRangeOn(replica, colC);
+        const { changed: changedD } = watchRangeOn(replica, colD);
+
+        await replayBatch(replica, captured.list);
+        const col2Meta = expect.objectContaining({ columnIndex: 2, isFullWidth: false });
+        expect(changedC).toHaveBeenCalledExactlyOnceWith(colC, colD, col2Meta);
+        expect(changedD).toHaveBeenCalledExactlyOnceWith(colD, colE, col2Meta);
+    });
+
+    it('matches step-by-step execution when ordinary MoveRange onto Table C and insert before C replay in one batch', async () => {
+        const [colF, colC, colD] = [colRange(5), colRange(2), colRange(3)];
+        const producer = setup();
+        const { changed: stepChanged } = watchRangeOn(producer, colF);
+        const captured = captureMutations(producer);
+        const redoCaptured = captured.list;
+
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colF, toRange: colC })).toBe(true);
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(stepChanged.mock.lastCall?.[1]).toEqual(colD);
+
+        const undoCaptured: IMutationInfo[] = [];
+        captured.switchBucket(undoCaptured);
+        expect(await producer.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(await producer.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(stepChanged.mock.lastCall?.[1]).toEqual(colF);
+
+        // Batch-replay both Redo operations in one tick on a fresh replica, then batch-replay both Undos in one tick.
+        const replica = setup();
+        const { changed: batchChanged } = watchRangeOn(replica, colF);
+
+        await replayBatch(replica, redoCaptured);
+        expect(batchChanged.mock.lastCall?.[1]).toEqual(colD);
+        expect(batchChanged).toHaveBeenCalledTimes(2);
+
+        await replayBatch(replica, undoCaptured);
+        expect(batchChanged.mock.lastCall?.[1]).toEqual(colF);
+        expect(batchChanged).toHaveBeenCalledTimes(4);
+    });
+
+    it('matches step-by-step execution when ordinary MoveRange onto a footer Table and append column E replay in one batch', async () => {
+        const tableWithFooter = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+        const ordinarySource = { startRow: 1, endRow: 4, startColumn: 5, endColumn: 7 };
+        const expectedFinal = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 4 };
+
+        const producer = setup(tableWithFooter);
+        await enableFooter(producer);
+        const { changed: stepChanged } = watchRangeOn(producer, ordinarySource);
+        const captured = captureMutations(producer);
+
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange: ordinarySource, toRange: tableWithFooter })).toBe(true);
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 4, count: 1 })).toBe(true);
+        expect(stepChanged.mock.lastCall?.[1]).toEqual(expectedFinal);
+
+        const replica = setup(tableWithFooter);
+        await enableFooter(replica);
+        const { changed: batchChanged } = watchRangeOn(replica, ordinarySource);
+
+        await replayBatch(replica, captured.list);
+        expect(batchChanged).toHaveBeenCalledTimes(2);
+        expect(batchChanged.mock.calls[0]?.[1]).toEqual(original);
+        expect(batchChanged.mock.calls[1]?.[1]).toEqual(expectedFinal);
+    });
+
+    it('shifts a detached ordinary watcher when Table resize detaches it before a same-batch Table column insert', async () => {
+        const [colD, colE] = [colRange(3), colRange(4)];
+        const producer = setup();
+        const { changed: stepChanged } = watchRangeOn(producer, colD);
+        const captured = captureMutations(producer);
+
+        // Shrink Table B2:D4 -> B2:C4 (detaches D2:D4 to ordinary), then insert before C (shifts C2:D4 -> D2:E4).
+        expect(await producer.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: { ...original, endColumn: 2 } } })).toBe(true);
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(stepChanged.mock.lastCall?.[1]).toEqual(colE);
+
+        const replica = setup();
+        const { changed: batchChanged } = watchRangeOn(replica, colD);
+        await replayBatch(replica, captured.list);
+        expect(batchChanged.mock.lastCall?.[1]).toEqual(colE);
+    });
+
+    it('delivers same-batch DeleteSheetTable after an ordinary MoveRange attaches onto that Table', async () => {
+        const [colF, colC] = [colRange(5), colRange(2)];
+        const producer = setup();
+        const captured = captureMutations(producer, [MoveRangeMutation.id, DeleteSheetTableMutation.id]);
+
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colF, toRange: colC })).toBe(true);
+        expect(producer.run(DeleteSheetTableMutation.id, target)).toBe(true);
+
+        const replica = setup();
+        const { changed } = watchRangeOn(replica, colF);
+        await replayBatch(replica, captured.list);
+
+        // After attach (hasHeader: true) + delete (detach: no hasHeader), watcher must stay ordinary at C2:C4.
+        expect(changed).toHaveBeenCalledTimes(2);
+        expect(changed.mock.calls[0]?.[2]).toEqual(expect.objectContaining({ hasHeader: true }));
+        expect(changed.mock.calls[1]?.[1]).toEqual(colC);
+        expect(changed.mock.calls[1]?.[2]?.hasHeader).toBeUndefined();
+    });
+
+    it('tracks a watcher moved from Table A into Table B followed by Table B column insert in the same batch', async () => {
+        const [colC, colG, colH] = [colRange(2), colRange(6), colRange(7)];
+        const setupWithPeer = () => {
+            const env = setup();
+            expect(env.run(AddSheetTableMutation.id, {
+                ...sheet,
+                tableId: 'peer',
+                name: 'Peer',
+                range: { startRow: 1, endRow: 3, startColumn: 5, endColumn: 7 },
+                header: ['X', 'Y', 'Z'],
+            })).toBe(true);
+            env.seed(2, 6, { v: 'G2' });
+            env.seed(2, 7, { v: 'H2' });
+            return env;
+        };
+
+        const producer = setupWithPeer();
+        const { changed: stepChanged } = watchRangeOn(producer, colC);
+        const captured = captureMutations(producer);
+
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colC, toRange: colG })).toBe(true);
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...sheet, tableId: 'peer', index: 6, count: 1 })).toBe(true);
+        expect(stepChanged.mock.lastCall?.[1]).toEqual(colH);
+
+        const replica = setupWithPeer();
+        const { changed: batchChanged } = watchRangeOn(replica, colC);
+        await replayBatch(replica, captured.list);
+
+        expect(batchChanged).toHaveBeenCalledTimes(2);
+        expect(batchChanged.mock.calls[0]?.[1]).toEqual(colG);
+        expect(batchChanged.mock.calls[1]?.[1]).toEqual(colH);
+        expect(batchChanged.mock.calls[1]?.[2]).toEqual(expect.objectContaining({ columnIndex: 6, isFullWidth: false }));
+    });
+
+    it('tracks a cross-sheet MoveSheetTable followed by InsertRow on the destination sheet in the same batch', async () => {
+        const expandedDest = { ...original, endRow: 4 };
+        const producer = setup();
+        const { changed: stepChanged } = watchRangeOn(producer, original);
+        const captured = captureMutations(producer, [
+            MoveRangeMutation.id,
+            MoveSheetTableMutation.id,
+            InsertRowMutation.id,
+            SetSheetTableMutation.id,
+        ]);
+
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, {
+            fromUnitId: sheet.unitId,
+            toUnitId: sheet.unitId,
+            fromSubUnitId: 'sheet',
+            toSubUnitId: 'other',
+            fromRange: original,
+            toRange: original,
+        })).toBe(true);
+        expect(await producer.commands.executeCommand(InsertRowCommand.id, { unitId: sheet.unitId, subUnitId: 'other', range: rowBand(2) })).toBe(true);
+        expect(stepChanged.mock.lastCall?.[1]).toEqual(expandedDest);
+        expect(stepChanged.mock.lastCall?.[2]).toEqual(expect.objectContaining({ subUnitId: 'other', rowIndex: 2 }));
+
+        const replica = setup();
+        const { changed: batchChanged } = watchRangeOn(replica, original);
+        await replayBatch(replica, captured.list);
+
+        expect(batchChanged).toHaveBeenCalledTimes(2);
+        expect(batchChanged.mock.calls[0]?.[2]).toEqual(expect.objectContaining({ subUnitId: 'other' }));
+        expect(batchChanged.mock.calls[1]?.[1]).toEqual(expandedDest);
+        expect(batchChanged.mock.calls[1]?.[2]).toEqual(expect.objectContaining({ subUnitId: 'other', rowIndex: 2, isFullWidth: true }));
+    });
+
+    it('keeps ordinary references outside a Table accurate when worksheet column or row deletion shrinks the Table', async () => {
+        // 1) RemoveCol C & D (Table interior and right edge): ordinary E2:E4 -> D2:D4 (never null), undo restores E2:E4.
+        // 2) RemoveRow 2: ordinary C2:C5 extending below Table shrinks to C2:C4 (not C2:C3), undo restores C2:C5.
+        const cases = [
+            { cmd: RemoveColCommand.id, range: colBand(2), before: colRange(4), after: colRange(3) },
+            { cmd: RemoveColCommand.id, range: colBand(3), before: colRange(4), after: colRange(3) },
+            { cmd: RemoveRowCommand.id, range: rowBand(2), before: colRange(2, 1, 4), after: colRange(2, 1, 3) },
+        ];
+        for (const { cmd, range, before, after } of cases) {
+            const env = setup();
+            const { changed } = watchRangeOn(env, before);
+            expect(await env.commands.executeCommand(cmd, { ...sheet, range })).toBe(true);
+            expect(changed).toHaveBeenCalledExactlyOnceWith(before, after);
+            expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(changed).toHaveBeenCalledTimes(2);
+            expect(changed).toHaveBeenLastCalledWith(after, before);
+        }
+    });
+
+    it.each([{ fromCollab: true }, { fromChangeset: true }])('does not double-shift when independent drag precedes Table column removal in one batch (%o)', async (replayOptions) => {
+        const [colB, colC, colD, colE] = [colRange(1), colRange(2), colRange(3), colRange(4)];
+        const col1Meta = expect.objectContaining({ columnIndex: 1, isFullWidth: false });
+
+        // Order 1: Independent drag C -> B followed by Table column removal at B.
+        const producer = setup();
+        const { changed: stepChanged } = watchRangeOn(producer, colD);
+        const captured = captureMutations(producer);
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colC, toRange: colB })).toBe(true);
+        expect(producer.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 1, count: 1 })).toBe(true);
+        expect(stepChanged).toHaveBeenCalledExactlyOnceWith(colD, colC, col1Meta);
+
+        const replica = setup();
+        const { changed: batchChanged } = watchRangeOn(replica, colD);
+        await replayBatch(replica, captured.list, replayOptions);
+        expect(batchChanged).toHaveBeenCalledExactlyOnceWith(colD, colC, col1Meta);
+
+        // Order 2 (symmetric): Undo of Table insert column at B followed by independent drag C -> B in one batch.
+        const symProducer = setup();
+        expect(symProducer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 1, count: 1 })).toBe(true);
+        const { changed: symStepChanged } = watchRangeOn(symProducer, colE);
+        const symCaptured = captureMutations(symProducer);
+        expect(await symProducer.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(await symProducer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colC, toRange: colB })).toBe(true);
+        expect(symStepChanged).toHaveBeenCalledExactlyOnceWith(colE, colD, col1Meta);
+
+        const symReplica = setup();
+        expect(symReplica.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 1, count: 1 })).toBe(true);
+        const { changed: symBatchChanged } = watchRangeOn(symReplica, colE);
+        await replayBatch(symReplica, symCaptured.list, replayOptions);
+        expect(symBatchChanged).toHaveBeenCalledExactlyOnceWith(colE, colD, col1Meta);
+    });
+
+    it.each([{ fromCollab: true }, { fromChangeset: true }])('keeps live Table A binding after multi-hop batch Resize A -> Add B -> Delete B -> Undo A (%o)', async (replayOptions) => {
+        const colD = colRange(3);
+        const producer = setup();
+        const captured = captureMutations(producer, [SetSheetTableMutation.id, AddSheetTableMutation.id, DeleteSheetTableMutation.id]);
+
+        expect(await producer.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: { ...original, endColumn: 2 } } })).toBe(true);
+        expect(producer.run(AddSheetTableMutation.id, {
+            ...sheet,
+            tableId: 'temp-b',
+            name: 'TempB',
+            range: { startRow: 1, endRow: 3, startColumn: 3, endColumn: 5 },
+            header: ['X', 'Y', 'Z'],
+        })).toBe(true);
+        expect(producer.run(DeleteSheetTableMutation.id, { ...sheet, tableId: 'temp-b' })).toBe(true);
+        expect(await producer.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: original } })).toBe(true);
+
+        const replica = setup();
+        const { changed } = watchRangeOn(replica, colD);
+        await replayBatch(replica, captured.list, replayOptions);
+
+        // After replay completes, Table A is restored and temp-b is gone -> inserting a row into A must notify D2:D5.
+        changed.mockClear();
+        expect(replica.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(colD, { ...colD, endRow: 4 }, expect.objectContaining({ rowIndex: 3, isFullWidth: false }));
+    });
+
+    it('atomically handles RemoveCol affecting deleted, shifted, shrunken Tables and an ordinary outside range together', async () => {
+        const tableARange = colRange(1);
+        const tableBRange = { startRow: 5, endRow: 7, startColumn: 1, endColumn: 3 };
+        const tableCRange = { startRow: 1, endRow: 3, startColumn: 5, endColumn: 7 };
+        const env = setup(tableARange);
+        expect(env.run(AddSheetTableMutation.id, { ...sheet, tableId: 'table-b', name: 'TableB', range: tableBRange, header: ['B1', 'B2', 'B3'] })).toBe(true);
+        expect(env.run(AddSheetTableMutation.id, { ...sheet, tableId: 'table-c', name: 'TableC', range: tableCRange, header: ['C1', 'C2', 'C3'] })).toBe(true);
+
+        const subB = { startRow: 5, endRow: 7, startColumn: 2, endColumn: 3 };
+        const outsideE = colRange(4, 5, 7);
+        const { changed: watchA } = watchRangeOn(env, tableARange);
+        const { changed: watchB } = watchRangeOn(env, subB);
+        const { changed: watchC } = watchRangeOn(env, tableCRange);
+        const { changed: watchOutside } = watchRangeOn(env, outsideE);
+
+        expect(await env.commands.executeCommand(RemoveColCommand.id, { ...sheet, range: colBand(1) })).toBe(true);
+
+        expect(watchA).toHaveBeenCalledExactlyOnceWith(tableARange, null);
+        expect(watchB).toHaveBeenCalledExactlyOnceWith(subB, { startRow: 5, endRow: 7, startColumn: 1, endColumn: 2 }, expect.objectContaining({ columnIndex: 1 }));
+        expect(watchC).toHaveBeenCalledExactlyOnceWith(tableCRange, { startRow: 1, endRow: 3, startColumn: 4, endColumn: 6 });
+        expect(watchOutside).toHaveBeenCalledExactlyOnceWith(outsideE, colRange(3, 5, 7));
+    });
+
+    it('does not apply remaining batch ops to a watcher newly registered inside an earlier op callback', async () => {
+        const [colF, colC, colD] = [colRange(5), colRange(2), colRange(3)];
+        const producer = setup();
+        const captured = captureMutations(producer);
+        expect(await producer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colF, toRange: colC })).toBe(true);
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+
+        const replica = setup();
+        let lateChanged: ReturnType<typeof vi.fn> | undefined;
+        const { changed: firstChanged } = watchRangeOn(replica, colF, () => {
+            if (!lateChanged) {
+                // Registered during Op 1's callback while TableManager already reflects post-Op 2 state.
+                lateChanged = watchRangeOn(replica, colD).changed;
+            }
+        });
+
+        await replayBatch(replica, captured.list);
+        expect(firstChanged.mock.lastCall?.[1]).toEqual(colD);
+        expect(lateChanged).not.toHaveBeenCalled();
+    });
+
+    it('attaches an existing ordinary watcher when SheetTableRemoveRowCommand shrinks the Table to match its full column height', () => {
+        const env = setup();
+        const c2c3 = colRange(2, 1, 2);
+        const c2c4 = colRange(2, 1, 3);
+        const { changed: existingChanged } = watchRangeOn(env, c2c3);
+
+        // Delete Table row 4 (index 3): Table shrinks B2:D4 -> B2:D3 with a strip MoveRange for trailing rows.
+        env.select({ startRow: 3, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(existingChanged).toHaveBeenCalledExactlyOnceWith(c2c3, c2c3, expect.objectContaining({ hasHeader: true }));
+
+        // Fresh watcher registered after row deletion and existing watcher must both expand to C2:C4 on append.
+        const { changed: freshChanged } = watchRangeOn(env, c2c3);
+        expect(env.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(existingChanged).toHaveBeenCalledTimes(2);
+        expect(existingChanged.mock.lastCall?.[1]).toEqual(c2c4);
+        expect(freshChanged).toHaveBeenCalledExactlyOnceWith(c2c3, c2c4, expect.objectContaining({ rowIndex: 3, isFullWidth: false }));
+    });
+
+    it('does not replay already-enqueued ops onto a watcher registered before flush in both local Command and batch replay', async () => {
+        const [colC, colD, colF] = [colRange(2), colRange(3), colRange(5)];
+        const colDGrown = colRange(3, 1, 4);
+
+        // 1. Local Command path: register new watcher on D2:D4 right after MoveRangeMutation before command flush.
+        const local = setup();
+        const { changed: origLocalChanged } = watchRangeOn(local, colC);
+        let lateLocalChanged: ReturnType<typeof vi.fn> | undefined;
+        const hook = local.commands.onCommandExecuted((cmd) => {
+            if (cmd.id === MoveRangeMutation.id && !lateLocalChanged) {
+                lateLocalChanged = watchRangeOn(local, colD).changed;
+            }
+        });
+        onTestFinished(() => hook.dispose());
+
+        expect(local.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(origLocalChanged).toHaveBeenCalledExactlyOnceWith(colC, colD, expect.objectContaining({ columnIndex: 2 }));
+        expect(lateLocalChanged).not.toHaveBeenCalled();
+
+        expect(local.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(origLocalChanged.mock.lastCall?.[1]).toEqual(colDGrown);
+        expect(lateLocalChanged).toHaveBeenCalledExactlyOnceWith(colD, colDGrown, expect.objectContaining({ rowIndex: 3 }));
+
+        // 2. Batch replay path: register new watcher after mutations are enqueued but before microtask flush.
+        const producer = setup();
+        const captured = captureMutations(producer);
+        expect(producer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+
+        const replica = setup();
+        const { changed: origBatchChanged } = watchRangeOn(replica, colC);
+        for (const m of captured.list) expect(replica.commands.syncExecuteCommand(m.id, m.params, { fromCollab: true })).toBe(true);
+        const { changed: lateBatchChanged } = watchRangeOn(replica, colD);
+        await Promise.resolve();
+
+        expect(origBatchChanged).toHaveBeenCalledExactlyOnceWith(colC, colD, expect.objectContaining({ columnIndex: 2 }));
+        expect(lateBatchChanged).not.toHaveBeenCalled();
+
+        expect(replica.run(SheetTableInsertRowAtCommand.id, { ...target, index: 3 })).toBe(true);
+        expect(origBatchChanged.mock.lastCall?.[1]).toEqual(colDGrown);
+        expect(lateBatchChanged).toHaveBeenCalledExactlyOnceWith(colD, colDGrown, expect.objectContaining({ rowIndex: 3 }));
+
+        // 3. Registered between Op 1 (MoveRange F->C) and Op 2 (insert before C) in the same batch: skips Op 1, receives Op 2.
+        const midProducer = setup();
+        const midCap = captureMutations(midProducer);
+        const op1Mutations = midCap.list;
+        const op2Mutations: IMutationInfo[] = [];
+        expect(await midProducer.commands.executeCommand(MoveRangeCommand.id, { fromRange: colF, toRange: colC })).toBe(true);
+        midCap.switchBucket(op2Mutations);
+        expect(midProducer.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+
+        const midReplica = setup();
+        const { changed: firstMidChanged } = watchRangeOn(midReplica, colF);
+        for (const m of op1Mutations) expect(midReplica.commands.syncExecuteCommand(m.id, m.params, { fromCollab: true })).toBe(true);
+        const { changed: secondMidChanged } = watchRangeOn(midReplica, colC);
+        await replayBatch(midReplica, op2Mutations);
+
+        expect(firstMidChanged.mock.lastCall?.[1]).toEqual(colD);
+        expect(secondMidChanged).toHaveBeenCalledExactlyOnceWith(colC, colD, expect.objectContaining({ columnIndex: 2 }));
+    });
+
+    it.each([{ fromCollab: true }, { fromChangeset: true }])('preserves worksheet translation when followed immediately by Table Resize in one batch (%o)', async (replayOptions) => {
+        const [colC, colB] = [colRange(2), colRange(1)];
+        const [c1c3, c1c2] = [colRange(2, 0, 2), colRange(2, 0, 1)];
+
+        // Column direction: RemoveCol(A) shifts B2:D4 -> A2:C4 (C -> B), then Resize A2:C4 -> A2:B4.
+        const colProducer = setup();
+        const { changed: colStepChanged } = watchRangeOn(colProducer, colC);
+        const colCaptured = captureMutations(colProducer, [RemoveColMutation.id, SetSheetTableMutation.id]);
+        expect(await colProducer.commands.executeCommand(RemoveColCommand.id, { ...sheet, range: colBand(0) })).toBe(true);
+        expect(await colProducer.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 1 } } })).toBe(true);
+        expect(colStepChanged).toHaveBeenCalledExactlyOnceWith(colC, colB);
+
+        const colReplica = setup();
+        const { changed: colBatchChanged } = watchRangeOn(colReplica, colC);
+        await replayBatch(colReplica, colCaptured.list, replayOptions);
+        expect(colBatchChanged).toHaveBeenCalledExactlyOnceWith(colC, colB);
+
+        // Row direction: RemoveRow(0) shifts B2:D4 -> B1:D3 (C2:C4 -> C1:C3), then Resize B1:D3 -> B1:D2 (C1:C3 -> C1:C2).
+        const rowProducer = setup();
+        const { changed: rowStepChanged } = watchRangeOn(rowProducer, colC);
+        const rowCaptured = captureMutations(rowProducer, [RemoveRowMutation.id, SetSheetTableMutation.id]);
+        expect(await rowProducer.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(0) })).toBe(true);
+        expect(await rowProducer.commands.executeCommand(SetSheetTableCommand.id, { ...target, updateRange: { newRange: { startRow: 0, endRow: 1, startColumn: 1, endColumn: 3 } } })).toBe(true);
+        expect(rowStepChanged.mock.calls.map((c) => c[1])).toEqual([c1c3, c1c2]);
+
+        const rowReplica = setup();
+        const { changed: rowBatchChanged } = watchRangeOn(rowReplica, colC);
+        await replayBatch(rowReplica, rowCaptured.list, replayOptions);
+        expect(rowBatchChanged.mock.calls.map((c) => c[1])).toEqual([c1c3, c1c2]);
+    });
 });

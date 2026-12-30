@@ -23,6 +23,7 @@ import { Button, clsx, Dialog, Input, scrollbarClassName, Tooltip } from '@unive
 import { IEditorService, RichTextEditor } from '@univerjs/docs-ui';
 import {
     deserializeRangeWithSheet,
+    getReferenceAreas,
     LexerTreeBuilder,
     matchToken,
     sequenceNodeType,
@@ -251,8 +252,8 @@ export function RangeSelectorDialog(props: IRangeSelectorDialogProps) {
     );
 }
 
-export function parseRanges(rangeString: string) {
-    return rangeString.split(matchToken.COMMA).filter((e) => !!e).map((text) => deserializeRangeWithSheet(text));
+export function parseRanges(rangeString: string): IUnitRangeName[] {
+    return getReferenceAreas(rangeString);
 }
 
 export function stringifyRanges(ranges: IUnitRangeName[]) {

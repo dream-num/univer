@@ -394,7 +394,16 @@ describe('CellLinkEdit', () => {
     });
 });
 
-it('saves the picked sheet after the range picker rerenders away from the unscrolled source cell', async () => {
+const rangeLinks = [
+    { source: 'Core', other: 'Drawing', targetId: 'drawing', label: 'Drawing!B5' },
+    { source: 'Q1,Q2', other: 'Drawing', targetId: 'core', label: "'Q1,Q2'!B5" },
+    { source: 'Core', other: 'Q1,Q2', targetId: 'drawing', label: "'Q1,Q2'!B5" },
+];
+
+it.each(rangeLinks.flatMap((link) => [
+    { ...link, LinkEdit: CellLinkEdit },
+    { ...link, LinkEdit: MobileCellLinkEdit },
+]))('saves $source!E8 → $label in $LinkEdit.name', async ({ source, other, targetId, label, LinkEdit }) => {
     // jsdom has no canvas backend. Use the real sheet, range editor and hyperlink commands.
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
         return new Proxy({
@@ -408,7 +417,7 @@ it('saves the picked sheet after the range picker rerenders away from the unscro
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    const renderEditor = () => root.render(<RediContext.Provider value={{ injector }}><CellLinkEdit /></RediContext.Provider>);
+    const renderEditor = () => root.render(<RediContext.Provider value={{ injector }}><LinkEdit /></RediContext.Provider>);
     try {
         let workbook!: Workbook;
         await act(async () => {
@@ -418,7 +427,7 @@ it('saves the picked sheet after the range picker rerenders away from the unscro
             workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
                 id: UNIT_ID,
                 sheetOrder: ['core', 'drawing'],
-                sheets: { core: { id: 'core', name: 'Core' }, drawing: { id: 'drawing', name: 'Drawing' } },
+                sheets: { core: { id: 'core', name: source }, drawing: { id: 'drawing', name: other } },
             });
         });
         await act(async () => injector.get(LifecycleService).onStage(LifecycleStages.Rendered));
@@ -432,33 +441,43 @@ it('saves the picked sheet after the range picker rerenders away from the unscro
             renderEditor();
         });
         const form = enUS['sheets-hyper-link-ui'].form;
-        await act(async () => selectOption(container.querySelector('[data-u-comp="select"]')!, form.range));
+        const typeSelect = container.querySelector('[data-u-comp="select"], [data-u-comp="mobile-select"]')!;
+        await act(async () => selectOption(typeSelect, form.range));
         await act(async () => {
             container.querySelector('.univerjs-icon-select-range-icon')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
-        await act(async () => {
-            commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: UNIT_ID, subUnitId: 'drawing' });
-        });
-        // A render while Drawing is active used to make the picker drop the sheet name.
-        await act(async () => renderEditor());
+        if (targetId !== 'core') {
+            await act(async () => {
+                commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId: UNIT_ID, subUnitId: targetId });
+            });
+            // A render on the target sheet used to make the picker drop the sheet name.
+            await act(async () => renderEditor());
+        }
         await act(async () => {
             selections.setSelections([{ range: cellToRange(4, 1), primary: null, style: null }], SelectionMoveType.MOVE_END);
         });
-        const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('footer button'))
-            .find((button) => button.textContent === formulaEnUS['sheets-formula-ui'].rangeSelector.confirm);
-        await act(async () => confirm!.click());
+        const { placeHolder, confirm } = formulaEnUS['sheets-formula-ui'].rangeSelector;
+        const picker = document.querySelector<HTMLInputElement>(`input[placeholder="${placeHolder}"]`);
+        expect(picker?.value).toBe(targetId === 'core' ? 'B5' : label);
+        const confirmButton = Array.from(document.querySelectorAll<HTMLButtonElement>('footer button'))
+            .find((button) => button.textContent === confirm);
+        await act(async () => confirmButton!.click());
         await act(async () => delayAnimationFrame());
         expect(workbook.getActiveSheet().getSheetId()).toBe('core');
+        const display = container.querySelector<HTMLInputElement>(`input[placeholder="${form.labelPlaceholder}"]`);
+        expect(display?.value).toBe(label);
         const submit = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === form.ok);
         await act(async () => submit!.click());
         expect(popup.currentEditing).toBeNull();
 
+        const snapshot: IWorkbookData = JSON.parse(JSON.stringify(workbook.save()));
         const reopened = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
-            ...workbook.save(),
+            ...snapshot,
             id: 'reopened',
         });
         const cell = reopened.getSheetBySheetId('core')!.getCellRaw(7, 4);
-        expect(cell?.p?.body?.customRanges?.[0].properties?.url).toBe('#gid=drawing&range=B5');
+        expect(cell?.p?.body?.dataStream).toBe(`${label}\r\n`);
+        expect(cell?.p?.body?.customRanges?.[0].properties?.url).toBe(`#gid=${targetId}&range=B5`);
     } finally {
         await act(async () => {
             root.unmount();

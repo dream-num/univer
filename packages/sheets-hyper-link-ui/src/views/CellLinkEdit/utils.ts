@@ -22,9 +22,9 @@ export function isBlankInput(value: string) {
 }
 
 export function resolveRangePayload(rangeText: string, defaultSheetName: string) {
-    const [range] = rangeText.split(',').map(deserializeRangeWithSheet);
+    const range = deserializeRangeWithSheet(rangeText);
 
-    if (!range || !isValidRange(range.range)) {
+    if (!isValidRange(range.range)) {
         return '';
     }
 

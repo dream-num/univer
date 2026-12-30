@@ -501,7 +501,6 @@ export const MobileCellLinkEdit = () => {
                         subUnitId={editing.subUnitId}
                         maxRangeCount={1}
                         supportAcrossSheet
-                        keepSheetReference
                         initialValue={payload}
                         resetRange={selections as ISelectionWithStyle[]}
                         onChange={(_, text) => handleRangeChange(text)}

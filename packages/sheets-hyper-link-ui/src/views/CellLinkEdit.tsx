@@ -518,7 +518,6 @@ export const CellLinkEdit = () => {
                         subUnitId={editing.subUnitId}
                         maxRangeCount={1}
                         supportAcrossSheet
-                        keepSheetReference
                         initialValue={payload}
                         onChange={(_, text) => handleRangeChange(text)}
                         onRangeSelectorDialogVisibleChange={async (visible) => {

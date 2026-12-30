@@ -38,6 +38,7 @@ import {
     validateDocBodyStructure,
     validateDocumentStructure,
 } from '@univerjs/core';
+import type { HistoryCreatedSdtLock, IHistoryCreatedSdtLock } from '../../services/doc-state-emit.service';
 import { getDocSegmentKind } from '../../utils/segment/segment';
 
 const STRUCTURAL_BODY_FIELDS = [
@@ -305,11 +306,72 @@ function normalizeValidationSegments(segmentIdOrSegments: string | readonly stri
     return result;
 }
 
+export interface IDocSdtMutationValidationOptions {
+    createdLockedSdts?: readonly IHistoryCreatedSdtLock[];
+}
+
+function isHistoryCreatedSdtLock(lock: unknown): lock is HistoryCreatedSdtLock {
+    return lock === 'sdtLocked' || lock === 'sdtContentLocked';
+}
+
+function isCreatedSdtLockCovered(createdLock: HistoryCreatedSdtLock, currentLock: HistoryCreatedSdtLock): boolean {
+    return createdLock === 'sdtContentLocked' || createdLock === currentLock;
+}
+
+export function collectSegmentSdtIds(
+    snapshot: IDocumentData,
+    segmentIdOrSegments: string | readonly string[]
+): Map<string, Set<string>> {
+    const result = new Map<string, Set<string>>();
+    for (const seg of normalizeValidationSegments(segmentIdOrSegments)) {
+        const ranges = getSnapshotBody(snapshot, seg)?.customRanges;
+        if (!ranges?.length) {
+            continue;
+        }
+        const ids = new Set<string>();
+        for (const range of ranges) {
+            if (range.rangeType === CustomRangeType.SDT) {
+                ids.add(range.rangeId);
+            }
+        }
+        if (ids.size > 0) {
+            result.set(seg, ids);
+        }
+    }
+    return result;
+}
+
+export function collectCreatedLockedSdts(
+    beforeSdtIdsBySegment: ReadonlyMap<string, ReadonlySet<string>>,
+    afterSnapshot: IDocumentData,
+    segmentIdOrSegments: string | readonly string[]
+): IHistoryCreatedSdtLock[] | undefined {
+    const created: IHistoryCreatedSdtLock[] = [];
+    for (const seg of normalizeValidationSegments(segmentIdOrSegments)) {
+        const ranges = getSnapshotBody(afterSnapshot, seg)?.customRanges;
+        if (!ranges?.length) {
+            continue;
+        }
+        const beforeIds = beforeSdtIdsBySegment.get(seg);
+        for (const range of ranges) {
+            if (range.rangeType !== CustomRangeType.SDT || beforeIds?.has(range.rangeId)) {
+                continue;
+            }
+            const lock = range.properties?.lock;
+            if (isHistoryCreatedSdtLock(lock)) {
+                created.push({ segmentId: seg, rangeId: range.rangeId, lock });
+            }
+        }
+    }
+    return created.length > 0 ? created : undefined;
+}
+
 // eslint-disable-next-line complexity -- multi-segment SDT and repeating-section lock enforcement
 export function isDocSdtMutationAllowed(
     documentDataModel: DocumentDataModel,
     segmentIdOrSegments: string | readonly string[],
-    actions: JSONXActions
+    actions: JSONXActions,
+    options?: IDocSdtMutationValidationOptions
 ): boolean {
     const segments = normalizeValidationSegments(segmentIdOrSegments);
     if (
@@ -335,6 +397,18 @@ export function isDocSdtMutationAllowed(
     if (lockedEntries.length === 0) {
         return true;
     }
+    let createdLocksBySegment: Map<string, Map<string, HistoryCreatedSdtLock>> | undefined;
+    if (options?.createdLockedSdts?.length) {
+        createdLocksBySegment = new Map();
+        for (const entry of options.createdLockedSdts) {
+            let segmentMap = createdLocksBySegment.get(entry.segmentId);
+            if (!segmentMap) {
+                segmentMap = new Map();
+                createdLocksBySegment.set(entry.segmentId, segmentMap);
+            }
+            segmentMap.set(entry.rangeId, entry.lock);
+        }
+    }
     // Preview before applying: an inverse TextX edit can merge imported runs,
     // so rolling back a rejected keystroke is not an exact no-op.
     const candidate = JSONX.apply(Tools.deepClone(snapshot), actions) as unknown as IDocumentData;
@@ -344,10 +418,12 @@ export function isDocSdtMutationAllowed(
         for (const previous of lockedRanges) {
             const lock = previous.properties?.lock;
             const current = currentBody?.customRanges?.find((range) => range.rangeId === previous.rangeId && range.rangeType === CustomRangeType.SDT);
-            const wrapperLocked = lock === 'sdtLocked' || lock === 'sdtContentLocked';
             const contentLocked = lock === 'contentLocked' || lock === 'sdtContentLocked';
-            if (wrapperLocked && !current) {
-                return false;
+            if (isHistoryCreatedSdtLock(lock) && !current) {
+                const createdLock = createdLocksBySegment?.get(seg)?.get(previous.rangeId);
+                if (!createdLock || !isCreatedSdtLockCovered(createdLock, lock)) {
+                    return false;
+                }
             }
             if (previous.properties?.kind === 'repeatingSection' && previous.properties.repeatingSection?.doNotAllowInsertDelete &&
                 current && currentBody) {

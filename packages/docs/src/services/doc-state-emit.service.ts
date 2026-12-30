@@ -19,8 +19,18 @@ import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import { RxDisposable } from '@univerjs/core';
 import { BehaviorSubject, Subject } from 'rxjs';
 
+export type HistoryCreatedSdtLock = 'sdtLocked' | 'sdtContentLocked';
+
+export interface IHistoryCreatedSdtLock {
+    segmentId: string;
+    rangeId: string;
+    lock: HistoryCreatedSdtLock;
+}
+
 interface IDocChangeState {
     layoutState?: unknown;
+    /** Local undo provenance for wrapper-locked SDTs introduced by this edit; never emitted to collaboration. */
+    createdLockedSdts?: IHistoryCreatedSdtLock[];
     actions: JSONXActions;
     textRanges: Nullable<ITextRangeWithStyle[]>;
     options?: { [key: string]: boolean };

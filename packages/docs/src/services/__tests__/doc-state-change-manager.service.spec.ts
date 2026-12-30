@@ -278,20 +278,77 @@ describe('DocStateChangeManagerService', () => {
 
     it('drops pending edits only for the disposed document before its ID is reused', () => {
         vi.useFakeTimers();
-        const { service, emitter, undoRedoService, univerInstanceService } = createService();
+        const emptyDoc = (id: string) => createDocumentData(id, { dataStream: '\r\n' });
+        const bed = createTestBed(emptyDoc('doc-1'), { render: false });
+        onTestFinished(() => bed.univer.dispose());
+        bed.univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, emptyDoc('doc-2'));
+        const service = bed.get(DocStateChangeManagerService);
+        const instances = bed.get(IUniverInstanceService);
+        const commands = bed.get(ICommandService);
+        const undoRedoService = bed.get(IUndoRedoService);
         const changes = collectChanges(service);
-        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
-        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-2' }));
-        emitter.emitStateChangeInfo(createChange({ unitId: 'doc-2', debounce: true }));
-        emitter.emitStateChangeInfo(createChange({ debounce: true }));
-        expect(univerInstanceService.disposeUnit('doc-1')).toBe(true);
-        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
+        const insertDebounced = (unitId: string, dataStream: string) => {
+            instances.focusUnit(unitId);
+            expect(commands.syncExecuteCommand(InsertTextCommand.id, {
+                unitId,
+                body: { dataStream },
+                range: { startOffset: 0, endOffset: 0, collapsed: true },
+            })).toBe(true);
+        };
 
+        insertDebounced('doc-2', 'B');
+        insertDebounced('doc-1', 'A');
+        expect(instances.disposeUnit('doc-1')).toBe(true);
+        const replacement = bed.univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, emptyDoc('doc-1'));
+
+        expect(replacement.getBody()?.dataStream).toBe('\r\n');
         expect(service.getStateCache('doc-1')).toEqual({ history: [], collaboration: [] });
         vi.advanceTimersByTime(300);
         expect(changes).toMatchObject([{ unitId: 'doc-2' }]);
         expect(undoRedoService.getUndoRedoStatus('doc-1').undos).toBe(0);
         expect(undoRedoService.getUndoRedoStatus('doc-2').undos).toBe(1);
+    });
+
+    it('merges local createdLockedSdts across debounced undo entries without leaking them to collaboration', () => {
+        vi.useFakeTimers();
+        const bed = createTestBed(createDocumentData('doc-1', { dataStream: '\r\n' }), { render: false });
+        onTestFinished(() => bed.univer.dispose());
+        const service = bed.get(DocStateChangeManagerService);
+        const emitter = bed.get(DocStateEmitService);
+        const undoRedoService = bed.get(IUndoRedoService);
+        bed.get(IUniverInstanceService).focusUnit('doc-1');
+        const changes = collectChanges(service);
+
+        emitter.emitStateChangeInfo(createChange({
+            debounce: true,
+            undoState: {
+                actions: null as never,
+                textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true }],
+                createdLockedSdts: [{ segmentId: '', rangeId: 'sdt-1', lock: 'sdtLocked' }],
+            },
+        }));
+        emitter.emitStateChangeInfo(createChange({
+            debounce: true,
+            undoState: {
+                actions: null as never,
+                textRanges: [{ startOffset: 1, endOffset: 1, collapsed: true }],
+                createdLockedSdts: [{ segmentId: '', rangeId: 'sdt-2', lock: 'sdtContentLocked' }],
+            },
+        }));
+
+        vi.advanceTimersByTime(300);
+
+        const topUndo = undoRedoService.pitchTopUndoElement()!;
+        expect(topUndo.undoMutations[0].params).toMatchObject({
+            createdLockedSdts: [
+                { segmentId: '', rangeId: 'sdt-1', lock: 'sdtLocked' },
+                { segmentId: '', rangeId: 'sdt-2', lock: 'sdtContentLocked' },
+            ],
+        });
+        expect(topUndo.redoMutations[0].params).not.toHaveProperty('createdLockedSdts');
+        expect(changes).toHaveLength(1);
+        expect(changes[0].undoState).not.toHaveProperty('createdLockedSdts');
+        expect(changes[0].redoState).not.toHaveProperty('createdLockedSdts');
     });
 
     it('preserves segment and whole-document selection state in undo and redo mutations', () => {

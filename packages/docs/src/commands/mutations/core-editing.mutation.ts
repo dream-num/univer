@@ -42,13 +42,18 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
-import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
+import type { IDocStateChangeInfo, IHistoryCreatedSdtLock } from '../../services/doc-state-emit.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
 import { collectEditedSegments } from '../../utils/segment/segment';
 import { normalizeMutationTextRanges } from '../../utils/selection/range-ownership';
 import { RICH_TEXT_EDITING_MUTATION_ID } from './core-editing.mutation-id';
-import { isDocSdtMutationAllowed, validateDocStructureMutation } from './doc-structure-mutation-validation';
+import {
+    collectCreatedLockedSdts,
+    collectSegmentSdtIds,
+    isDocSdtMutationAllowed,
+    validateDocStructureMutation,
+} from './doc-structure-mutation-validation';
 
 export enum DocHistoryAction {
     DeleteChart = 'delete-chart',
@@ -66,6 +71,8 @@ export interface IRichTextEditingMutationParams extends IMutationCommonParams {
     unitId: string;
     /** Host-owned transient layout state, used only by local editor history. */
     layoutState?: unknown;
+    /** Wrapper-locked SDTs created by this local history entry, used only when replaying its own undo. */
+    createdLockedSdts?: IHistoryCreatedSdtLock[];
     historyAction?: string;
     historyActions?: string[];
     actions: JSONXActions;
@@ -312,7 +319,10 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         }
 
         const isHistoryReplay = trigger === UndoCommandId || trigger === RedoCommandId;
-        if (!options?.fromChangeset && !isDocSdtMutationAllowed(documentDataModel, validationSegments, actions)) {
+        const sdtValidationOptions = trigger === UndoCommandId && params.createdLockedSdts?.length
+            ? { createdLockedSdts: params.createdLockedSdts }
+            : undefined;
+        if (!options?.fromChangeset && !isDocSdtMutationAllowed(documentDataModel, validationSegments, actions, sdtValidationOptions)) {
             if (isHistoryReplay) {
                 // Reject locked undo/redo without clearing params.actions so the history item stays retryable after unlock.
                 throw new CustomCommandExecutionError('Cannot undo or redo an edit inside a locked content control.');
@@ -323,6 +333,9 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
 
         const presentation = getDocumentLayoutPresentation(documentDataModel);
         const previousLayoutState = presentation?.captureState();
+        const beforeSdtIdsBySegment = !isHistoryReplay && !options?.fromChangeset
+            ? collectSegmentSdtIds(documentDataModel.getSnapshot(), validationSegments)
+            : undefined;
 
         const { actions: appliedActions, undoActions, preservesStructure } = applyValidatedDocumentActions(
             documentDataModel,
@@ -330,6 +343,9 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             actions,
             isHistoryReplay
         );
+        const createdLockedSdts = beforeSdtIdsBySegment
+            ? collectCreatedLockedSdts(beforeSdtIdsBySegment, documentDataModel.getSnapshot(), validationSegments)
+            : undefined;
 
         if (presentation) {
             try {
@@ -371,6 +387,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             },
             undoState: {
                 ...(presentation ? { layoutState: previousLayoutState } : {}),
+                ...(createdLockedSdts ? { createdLockedSdts } : {}),
                 actions: undoActions,
                 textRanges: prevTextRanges ?? null,
                 options: stripTransientSelectionOptions(params.prevOptions),
@@ -390,6 +407,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             unitId,
             actions: undoActions,
             ...(presentation ? { layoutState: previousLayoutState } : {}),
+            ...(createdLockedSdts ? { createdLockedSdts } : {}),
             textRanges: docRanges,
         };
     },

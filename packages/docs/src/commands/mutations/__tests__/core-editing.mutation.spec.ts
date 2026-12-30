@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, JSONXActions } from '@univerjs/core';
+import type { IDocumentBody, IDocumentData, JSONXActions } from '@univerjs/core';
 import type { ISuccinctDocRangeParam } from '@univerjs/engine-render';
 import {
     BooleanNumber,
@@ -516,6 +516,114 @@ describe('RichTextEditingMutation selection scheduling', () => {
             clientA.univer.dispose();
             clientB.univer.dispose();
             server.univer.dispose();
+        }
+    });
+
+    it('distinguishes a header SDT lock introduced by the same history entry from a peer-applied or upgraded lock', async () => {
+        const makeHeaderDoc = (id: string): IDocumentData => ({
+            ...createDocumentData(id, {
+                dataStream: 'Body\r\n',
+                paragraphs: [{ startIndex: 4, paragraphId: 'p-body' }],
+                sectionBreaks: [{ startIndex: 5, sectionId: 's-body' }],
+            }),
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: 'H\r\n',
+                        paragraphs: [{ startIndex: 1, paragraphId: 'p-header' }],
+                        sectionBreaks: [{ startIndex: 2, sectionId: 's-header' }],
+                        customRanges: [],
+                    },
+                },
+            },
+        });
+
+        const bed = createTestBed(makeHeaderDoc('header-sdt-provenance'));
+        const commands = bed.get(ICommandService);
+        const stateManager = bed.get(DocStateChangeManagerService);
+        const jsonX = JSONX.getInstance();
+        const setPeerHeaderSdtLock = (rangeId: string, lock: 'unlocked' | 'sdtLocked' | 'sdtContentLocked') => {
+            const body = bed.doc.getSelfOrHeaderFooterModel('header')!.getBody()!;
+            const range = body.customRanges!.find((item) => item.rangeId === rangeId)!;
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: 'header-sdt-provenance',
+                actions: jsonX.editOp(
+                    new TextX().updateCustomRangeProperties(range, { ...range.properties, lock }).serialize(),
+                    ['headers', 'header', 'body']
+                ),
+                textRanges: null,
+            }, { fromCollab: true });
+        };
+
+        try {
+            // 1. Insert a newly locked SDT in the header -> Undo, Redo, and second Undo all succeed.
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: 'header-sdt-provenance',
+                segmentId: 'header',
+                actions: jsonX.editOp(
+                    new TextX().insert(3, {
+                        dataStream: 'ABC',
+                        customRanges: [{
+                            startIndex: 0,
+                            endIndex: 2,
+                            rangeId: 'self-locked',
+                            rangeType: CustomRangeType.SDT,
+                            properties: { kind: 'richText', placement: 'inline', lock: 'sdtLocked' },
+                        }],
+                    }).serialize(),
+                    ['headers', 'header', 'body']
+                ),
+                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: 'header' }],
+                trigger: 'test.insert-locked-header-sdt',
+            });
+            stateManager.flushPendingChanges('header-sdt-provenance');
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('ABCH\r\n');
+
+            // Peer upgrading sdtLocked -> sdtContentLocked must block undo until relaxed/unlocked.
+            setPeerHeaderSdtLock('self-locked', 'sdtContentLocked');
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(false);
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('ABCH\r\n');
+
+            setPeerHeaderSdtLock('self-locked', 'sdtLocked');
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('H\r\n');
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('ABCH\r\n');
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('H\r\n');
+
+            // 2. Insert an initially unlocked SDT, then peer locks it -> Undo must be rejected and retryable after unlock.
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: 'header-sdt-provenance',
+                segmentId: 'header',
+                actions: jsonX.editOp(
+                    new TextX().insert(3, {
+                        dataStream: 'XYZ',
+                        customRanges: [{
+                            startIndex: 0,
+                            endIndex: 2,
+                            rangeId: 'peer-locked',
+                            rangeType: CustomRangeType.SDT,
+                            properties: { kind: 'richText', placement: 'inline', lock: 'unlocked' },
+                        }],
+                    }).serialize(),
+                    ['headers', 'header', 'body']
+                ),
+                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: 'header' }],
+                trigger: 'test.insert-unlocked-header-sdt',
+            });
+            stateManager.flushPendingChanges('header-sdt-provenance');
+            setPeerHeaderSdtLock('peer-locked', 'sdtLocked');
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(false);
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('XYZH\r\n');
+
+            setPeerHeaderSdtLock('peer-locked', 'unlocked');
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('H\r\n');
+        } finally {
+            bed.univer.dispose();
         }
     });
     it.each(['before', 'after'])('keeps an inactive comment draft without restoring its caret when updated %s switching editors', async (timing) => {

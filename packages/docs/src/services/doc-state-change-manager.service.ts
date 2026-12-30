@@ -30,9 +30,21 @@ import {
 } from '@univerjs/core';
 import { BehaviorSubject, takeUntil } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
-import type { IDocStateChangeInfo, IDocStateChangeParams } from './doc-state-emit.service';
+import type { IDocStateChangeInfo, IDocStateChangeParams, IHistoryCreatedSdtLock } from './doc-state-emit.service';
 import { DocSelectionManagerService } from './doc-selection-manager.service';
 import { DocStateEmitService } from './doc-state-emit.service';
+
+function mergeHistoryCreatedSdtLocks(
+    cacheStates: readonly IDocStateChangeParams[]
+): IHistoryCreatedSdtLock[] | undefined {
+    const merged = new Map<string, IHistoryCreatedSdtLock>();
+    for (const state of cacheStates) {
+        for (const entry of state.undoState.createdLockedSdts ?? []) {
+            merged.set(`${entry.segmentId}\0${entry.rangeId}`, entry);
+        }
+    }
+    return merged.size > 0 ? Array.from(merged.values()) : undefined;
+}
 
 type ChangeStateCacheType = 'history' | 'collaboration';
 
@@ -246,6 +258,7 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         const firstState = cacheStates[0];
         const lastState = cacheStates[len - 1];
+        const createdLockedSdts = mergeHistoryCreatedSdtLocks(cacheStates);
 
         const redoParams: IRichTextEditingMutationParams = {
             unitId,
@@ -263,6 +276,7 @@ export class DocStateChangeManagerService extends RxDisposable {
             unitId,
             trigger: UndoCommandId,
             ...(firstState.undoState.layoutState === undefined ? {} : { layoutState: firstState.undoState.layoutState }),
+            ...(createdLockedSdts ? { createdLockedSdts } : {}),
             // Always need to put undoParams after redoParams, because `reverse` will change the `cacheStates` order.
             actions: cacheStates.reverse().reduce((acc, cur) => JSONX.compose(acc, cur.undoState.actions), null as JSONXActions),
             textRanges: firstState.undoState.textRanges,

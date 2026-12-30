@@ -164,17 +164,56 @@ describe('table-range-state', () => {
         expect(undoIncl.notifications.map((n) => [n.before, n.after])).toEqual([[r(0, 2, 1, 1), r(0, 3, 1, 1)]]);
     });
 
-    it('invalidates a data-only reference when all data rows are removed instead of emitting an inverted range', () => {
+    it('keeps a data-only reference alive with emptyBody when all data rows are removed and restores on undo', () => {
         const before = layout(r(0, 2, 0, 2));
         const empty = layout(r(0, 0, 0, 2));
-        const dataOnly = bindTableReference(before, 't1', r(1, 2, 0, 2))!;
+        const dataSubset = bindTableReference(before, 't1', r(1, 2, 1, 1))!;
+        const dataFull = bindTableReference(before, 't1', r(1, 2, 0, 2))!;
         const withHeader = bindTableReference(before, 't1', r(0, 2, 0, 2))!;
         const removeAll = tableEv({ type: 'remove', axis: 'row', index: 1, count: 2 }, before, empty);
+        const restoreAll = tableEv({ type: 'insert', axis: 'row', index: 1, count: 2 }, empty, before);
 
-        const dataRes = reduceBatch(dataOnly.state, before, [removeAll]);
-        expect(dataRes.nextState).toEqual({ kind: 'invalid' });
-        expect(dataRes.notifications).toEqual([{ before: r(1, 2, 0, 2), after: null, subUnitId: 's1' }]);
+        // Subset data-only stays alive with range: null + emptyBody: true (no inverted range) and recovers to exact data rows.
+        const subsetEmpty = reduceBatch(dataSubset.state, before, [removeAll]);
+        expect(subsetEmpty.nextState).toEqual(dataSubset.state);
+        expect(subsetEmpty.notifications).toEqual([
+            expect.objectContaining({
+                before: r(1, 2, 1, 1),
+                after: null,
+                change: expect.objectContaining({ before: r(1, 2, 1, 1), after: null, emptyBody: true, hasHeader: false, rowIndex: 1 }),
+            }),
+        ]);
+        const subsetRestored = reduceBatch(subsetEmpty.nextState, subsetEmpty.nextLayout, [restoreAll]);
+        expect(subsetRestored.nextState).toEqual(dataSubset.state);
+        expect(subsetRestored.notifications).toEqual([
+            expect.objectContaining({
+                before: null,
+                after: r(1, 2, 1, 1),
+                change: expect.objectContaining({ before: null, after: r(1, 2, 1, 1), hasHeader: false, rowIndex: 1 }),
+            }),
+        ]);
+        expect(subsetRestored.notifications[0].change?.emptyBody).toBeUndefined();
 
+        // Full-width data-only stays alive on empty body and adopts header on subsequent growth.
+        const fullEmpty = reduceBatch(dataFull.state, before, [removeAll]);
+        expect(fullEmpty.nextState.kind).toBe('table');
+        expect(fullEmpty.notifications).toEqual([
+            expect.objectContaining({
+                before: r(1, 2, 0, 2),
+                after: null,
+                change: expect.objectContaining({ emptyBody: true, hasHeader: false, isFullWidth: true }),
+            }),
+        ]);
+        const fullRestored = reduceBatch(fullEmpty.nextState, fullEmpty.nextLayout, [restoreAll]);
+        expect(fullRestored.notifications).toEqual([
+            expect.objectContaining({
+                before: null,
+                after: r(0, 2, 0, 2),
+                change: expect.objectContaining({ previousHasHeader: false, hasHeader: true, isFullWidth: true }),
+            }),
+        ]);
+
+        // Header-inclusive reference keeps projecting to the header row with emptyBody: true.
         const headerRes = reduceBatch(withHeader.state, before, [removeAll]);
         expect(headerRes.nextState.kind).toBe('table');
         expect(headerRes.notifications).toEqual([
@@ -184,6 +223,63 @@ describe('table-range-state', () => {
                 change: expect.objectContaining({ emptyBody: true, hasHeader: true }),
             }),
         ]);
+    });
+
+    it('tracks column edits while a data-only binding is empty and invalidates on sole-column removal, table delete, or out-of-bounds rebuild', () => {
+        const before = layout(r(0, 2, 0, 2));
+        const empty = layout(r(0, 0, 0, 2));
+        const emptyWider = layout(r(0, 0, 0, 3));
+        const restoredWider = layout(r(0, 1, 0, 3));
+        const subset = bindTableReference(before, 't1', r(1, 2, 1, 1))!;
+
+        // 1) Empty body + insert column before subset (silent offset shift) + add data row -> recovers at shifted column.
+        const emptyRes = reduceBatch(subset.state, before, [
+            tableEv({ type: 'remove', axis: 'row', index: 1, count: 2 }, before, empty),
+            tableEv({ type: 'insert', axis: 'column', index: 0, count: 1 }, empty, emptyWider),
+            tableEv({ type: 'insert', axis: 'row', index: 1, count: 1 }, emptyWider, restoredWider),
+        ]);
+        expect(emptyRes.notifications).toHaveLength(2);
+        expect(emptyRes.notifications[0]).toMatchObject({ before: r(1, 2, 1, 1), after: null, change: expect.objectContaining({ emptyBody: true }) });
+        expect(emptyRes.notifications[1]).toMatchObject({ before: null, after: r(1, 1, 2, 2), change: expect.objectContaining({ hasHeader: false }) });
+
+        // 2) Sole referenced column deleted while empty -> terminal invalidation without `change`.
+        const delColRes = reduceBatch(subset.state, empty, [
+            tableEv({ type: 'remove', axis: 'column', index: 1, count: 1 }, empty, layout(r(0, 0, 0, 1))),
+        ]);
+        expect(delColRes.nextState).toEqual({ kind: 'invalid' });
+        expect(delColRes.notifications).toEqual([{ before: null, after: null, subUnitId: 's1' }]);
+
+        // 3) Deleting Table (convert to range) while empty-body data-only -> terminal invalidation without `change`.
+        const delTableRes = reduceBatch(subset.state, empty, [tableEv({ type: 'delete' }, empty)]);
+        expect(delTableRes.nextState).toEqual({ kind: 'invalid' });
+        expect(delTableRes.notifications).toEqual([{ before: null, after: null, subUnitId: 's1' }]);
+
+        // 4) Cross-sheet worksheet move while empty-body still carries `change.emptyBody: true` so watcher is never disposed.
+        const movedSheet = reduceBatch(subset.state, empty, [
+            tableEv({ type: 'move', fromWorksheet: true }, empty, layout(r(0, 0, 0, 2), { subUnitId: 's2' })),
+        ]);
+        expect(movedSheet.nextState).toMatchObject({ kind: 'table', sheetId: 's2' });
+        expect(movedSheet.notifications).toEqual([
+            expect.objectContaining({ before: null, after: null, subUnitId: 's2', change: expect.objectContaining({ emptyBody: true }) }),
+        ]);
+
+        // 5) Out-of-bounds subset offsets on an empty Table are truly invalid (not emptyBody).
+        expect(getReferenceRange(subset.state, layout(r(0, 0, 0, 0)))).toBeNull();
+
+        // 6) Delete + InsertCol + Add rebuild while empty shifts subset cleanly and invalidates if shifted out of bounds.
+        const rebuiltOk = reduceBatch(subset.state, empty, [
+            tableEv({ type: 'delete' }, empty),
+            sheetEv(InsertColMutation.id, r(0, 9, 0, 0)),
+            tableEv({ type: 'add' }, undefined, emptyWider),
+        ]);
+        expect(rebuiltOk.nextState).toMatchObject({ kind: 'table', scope: 'subset', startOffset: 2, endOffset: 2 });
+        const rebuiltOob = reduceBatch(subset.state, empty, [
+            tableEv({ type: 'delete' }, empty),
+            sheetEv(InsertColMutation.id, r(0, 9, 0, 0)),
+            tableEv({ type: 'add' }, undefined, layout(r(0, 0, 0, 1))),
+        ]);
+        expect(rebuiltOob.nextState).toEqual({ kind: 'invalid' });
+        expect(rebuiltOob.notifications).toEqual([{ before: null, after: null, subUnitId: 's1' }]);
     });
 
     it('emits once when MoveRangeMutation precedes SetSheetTableMutation on table column insert undo', () => {
@@ -217,7 +313,7 @@ describe('table-range-state', () => {
             tableEv({ type: 'insert', axis: 'row', index: 4, count: 1 }, l1, l2),
         ]);
 
-        expect(res.notifications.map((n) => [n.before.endRow, n.after?.endRow, n.change?.rowIndex])).toEqual([
+        expect(res.notifications.map((n) => [n.before?.endRow, n.after?.endRow, n.change?.rowIndex])).toEqual([
             [2, 4, 1],
             [4, 5, 4],
         ]);

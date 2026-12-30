@@ -348,6 +348,49 @@ describe('test "RefRangeService"', () => {
             provider.dispose();
         });
 
+        it('keeps TableRangeWatcher alive on emptyBody null notifications and disposes only on terminal invalidation', () => {
+            const before = { startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 };
+            const restored = { startRow: 2, endRow: 4, startColumn: 1, endColumn: 1 };
+            const changed = vi.fn();
+            const sessionDispose = vi.fn();
+            let notify: Parameters<ITableRangeProvider['createSession']>[3]['onNotify'] | undefined;
+
+            const provider = refRangeService.registerTableRangeProvider({
+                getTableRange: () => undefined,
+                createSession: (_unitId, sheetId, initialRange, hooks) => {
+                    notify = hooks.onNotify;
+                    return {
+                        getSnapshot: () => ({ subUnitId: sheetId, range: initialRange }),
+                        getInitialNotification: () => undefined,
+                        dispose: sessionDispose,
+                    };
+                },
+                onSheetMutation: () => false,
+                flush: () => {},
+            });
+
+            const watcher = refRangeService.watchTableRange('test', 'sheet1', before, changed);
+            const emptyChange: ITableRangeChange = { before, after: null, subUnitId: 'sheet1', hasHeader: false, previousHasHeader: false, emptyBody: true };
+            notify!({ before, after: null, subUnitId: 'sheet1', change: emptyChange });
+            expect(sessionDispose).not.toHaveBeenCalled();
+            expect(changed).toHaveBeenCalledExactlyOnceWith(before, null, emptyChange);
+
+            const recoverChange: ITableRangeChange = { before: null, after: restored, subUnitId: 'sheet1', hasHeader: false, previousHasHeader: false };
+            notify!({ before: null, after: restored, subUnitId: 'sheet1', change: recoverChange });
+            expect(sessionDispose).not.toHaveBeenCalled();
+            expect(changed).toHaveBeenLastCalledWith(null, restored, recoverChange);
+
+            // Terminal invalidation (after: null without emptyBody) disposes the watcher and ignores subsequent events.
+            notify!({ before: restored, after: null, subUnitId: 'sheet1' });
+            expect(sessionDispose).toHaveBeenCalledTimes(1);
+            expect(changed).toHaveBeenLastCalledWith(restored, null);
+            notify!({ before: null, after: restored, subUnitId: 'sheet1', change: recoverChange });
+            expect(changed).toHaveBeenCalledTimes(3);
+
+            watcher.dispose();
+            provider.dispose();
+        });
+
         it('should emit updated range when a mutation happens', () => {
             let beforeRange: Nullable<IRange> = null;
             let afterRange: Nullable<IRange> = null;

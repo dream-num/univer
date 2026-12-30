@@ -71,8 +71,10 @@ export interface ITableRangeReference {
 }
 
 export interface ITableRangeChange {
-    before: IRange;
-    after: IRange;
+    /** Null when recovering from a live data-only empty-body Table binding. */
+    before: Nullable<IRange>;
+    /** Null when a live data-only Table binding temporarily has no data rows (`emptyBody: true`). */
+    after: Nullable<IRange>;
     subUnitId: string;
     hasHeader?: boolean;
     /** Defined for edits to an existing binding, absent when attaching or detaching a Table. */
@@ -90,7 +92,7 @@ export interface ITableRangeChange {
 }
 
 export interface ITableRangeNotification {
-    before: IRange;
+    before: Nullable<IRange>;
     after: Nullable<IRange>;
     subUnitId: string;
     change?: ITableRangeChange;

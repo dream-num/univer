@@ -56,7 +56,8 @@ export type ReferenceState =
     | { kind: 'invalid' };
 
 export interface IProjectedReference {
-    range: IRange;
+    /** Null only when a live data-only Table binding temporarily has no data rows. */
+    range: Nullable<IRange>;
     hasHeader: boolean;
     emptyBody: boolean;
 }
@@ -80,7 +81,7 @@ export interface ITableTransitionResult extends ITransitionMeta {
 }
 
 export interface IBatchNotification {
-    before: IRange;
+    before: Nullable<IRange>;
     after: Nullable<IRange>;
     subUnitId: string;
     change?: ITableRangeChange;
@@ -105,17 +106,25 @@ export function getReferenceRange(state: ReferenceState, layout?: ITableLayout):
     if (!layout) return null;
 
     const { range: bounds, bodyRange: body, showHeader, showFooter } = layout;
+    const startColumn = state.scope === 'full' ? bounds.startColumn : bounds.startColumn + state.startOffset;
+    const endColumn = state.scope === 'full' ? bounds.endColumn : bounds.startColumn + state.endOffset;
+    if (bounds.startRow > bounds.endRow || startColumn > endColumn || startColumn < bounds.startColumn || endColumn > bounds.endColumn) {
+        return null;
+    }
+
+    const emptyBody = body.startRow > body.endRow;
     const hasHeader = state.includeHeader && showHeader;
     const startRow = hasHeader ? bounds.startRow : body.startRow;
     const endRow = state.scope === 'subset' && state.includeTotals && showFooter ? bounds.endRow : body.endRow;
-    const startColumn = state.scope === 'full' ? bounds.startColumn : bounds.startColumn + state.startOffset;
-    const endColumn = state.scope === 'full' ? bounds.endColumn : bounds.startColumn + state.endOffset;
-    if (startRow > endRow || startColumn > endColumn) return null;
+    if (startRow > endRow) {
+        // Table still exists with valid surviving columns, but data rows are temporarily empty.
+        return emptyBody ? { range: null, hasHeader, emptyBody: true } : null;
+    }
 
     return {
         range: { startRow, endRow, startColumn, endColumn },
         hasHeader,
-        emptyBody: body.startRow > body.endRow,
+        emptyBody,
     };
 }
 
@@ -153,7 +162,7 @@ export function bindTableReference(
         };
 
     const projected = getReferenceRange(state, layout);
-    if (!projected) return undefined;
+    if (!projected?.range) return undefined;
 
     return {
         state,
@@ -261,7 +270,7 @@ function applyResizeTableEdit(
     state: TableReferenceState,
     beforeLayout: ITableLayout,
     afterLayout: ITableLayout,
-    beforeRange: IRange
+    beforeRange: Nullable<IRange>
 ): ITableTransitionResult {
     if (state.scope === 'full') {
         return validateTableTransition(nextBoundState(state, beforeLayout, afterLayout, true), afterLayout, { isFullWidth: true });
@@ -270,7 +279,9 @@ function applyResizeTableEdit(
     const absStart = beforeLayout.range.startColumn + state.startOffset;
     const absEnd = beforeLayout.range.startColumn + state.endOffset;
     if (absStart < afterLayout.range.startColumn || absEnd > afterLayout.range.endColumn) {
-        return { nextState: { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: beforeRange }, isFullWidth: false };
+        return beforeRange
+            ? { nextState: { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: beforeRange }, isFullWidth: false }
+            : { nextState: { kind: 'invalid' } };
     }
     const nextState = applyColumnSpanState(state, afterLayout, absStart - afterLayout.range.startColumn, absEnd - afterLayout.range.startColumn);
     return validateTableTransition(nextState, afterLayout, { isFullWidth: false });
@@ -286,7 +297,7 @@ export function applyTableChange(state: ReferenceState, change: ITableChange): I
 
     if (edit.type === 'delete') {
         const beforeProjected = beforeLayout ? getReferenceRange(state, beforeLayout) : null;
-        return beforeProjected
+        return beforeProjected?.range
             ? { nextState: { kind: 'ordinary', sheetId: state.sheetId, range: beforeProjected.range }, isFullWidth: wasFullWidth }
             : { nextState: { kind: 'invalid' } };
     }
@@ -299,7 +310,9 @@ export function applyTableChange(state: ReferenceState, change: ITableChange): I
         case 'move': {
             const afterColCount = afterLayout.range.endColumn - afterLayout.range.startColumn + 1;
             if (state.scope === 'subset' && state.endOffset >= afterColCount) {
-                return { nextState: { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: beforeProjected.range }, isFullWidth: false };
+                return beforeProjected.range
+                    ? { nextState: { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: beforeProjected.range }, isFullWidth: false }
+                    : { nextState: { kind: 'invalid' } };
             }
             return validateTableTransition(nextBoundState(state, beforeLayout, afterLayout, true), afterLayout, {
                 fromWorksheet: edit.fromWorksheet,
@@ -361,6 +374,11 @@ function createTableRangeChange(
     return change;
 }
 
+function rangesEqual(a: Nullable<IRange>, b: Nullable<IRange>): boolean {
+    if (!a || !b) return !a && !b;
+    return Rectangle.equals(a, b);
+}
+
 function buildNotification(
     beforeState: Exclude<ReferenceState, { kind: 'invalid' }>,
     beforeProjected: IProjectedReference,
@@ -373,7 +391,7 @@ function buildNotification(
         return { before: beforeProjected.range, after: null, subUnitId };
     }
 
-    const rangeChanged = !Rectangle.equals(beforeProjected.range, afterProjected.range);
+    const rangeChanged = !rangesEqual(beforeProjected.range, afterProjected.range);
     const wasBound = beforeState.kind === 'table';
     const isBound = afterState.kind === 'table';
     const metaChanged = wasBound !== isBound
@@ -381,7 +399,8 @@ function buildNotification(
     if (!rangeChanged && beforeState.sheetId === subUnitId && !metaChanged) return undefined;
 
     // Pure worksheet translation mirrors watchRange (2-argument callback without ITableRangeChange).
-    if (meta.fromWorksheet && !metaChanged) {
+    // Never drop `change` when afterProjected.range is null so emptyBody is never mistaken for invalidation.
+    if (meta.fromWorksheet && !metaChanged && afterProjected.range) {
         return { before: beforeProjected.range, after: afterProjected.range, subUnitId };
     }
 
@@ -447,6 +466,35 @@ function applyChainedTableChanges(
     return finalizeTableStep(state, beforeProjected, nextState, nextLayout, meta);
 }
 
+function rebuildSubsetState(
+    state: Extract<TableReferenceState, { scope: 'subset' }>,
+    beforeLayout: ITableLayout | undefined,
+    beforeRange: Nullable<IRange>,
+    afterLayout: ITableLayout,
+    sheetMutation: IMutationInfo<ISheetCommandSharedParams>
+): ReferenceState {
+    const probeRange = beforeRange ?? (beforeLayout
+        ? {
+            startRow: beforeLayout.range.startRow,
+            endRow: beforeLayout.range.startRow,
+            startColumn: beforeLayout.range.startColumn + state.startOffset,
+            endColumn: beforeLayout.range.startColumn + state.endOffset,
+        }
+        : null);
+    const shifted = probeRange ? adjustRangeOnMutation(probeRange, sheetMutation) : null;
+    if (!shifted) return { kind: 'invalid' };
+
+    const startOffset = shifted.startColumn - afterLayout.range.startColumn;
+    const endOffset = shifted.endColumn - afterLayout.range.startColumn;
+    const colCount = afterLayout.range.endColumn - afterLayout.range.startColumn + 1;
+    if (startOffset < 0 || endOffset >= colCount || startOffset > endOffset) {
+        return beforeRange
+            ? { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: shifted }
+            : { kind: 'invalid' };
+    }
+    return { ...state, sheetId: afterLayout.subUnitId, startOffset, endOffset };
+}
+
 function applyRebuildPair(
     state: TableReferenceState,
     layout: ITableLayout | undefined,
@@ -463,22 +511,9 @@ function applyRebuildPair(
         };
     }
 
-    let nextState: ReferenceState;
-    if (state.scope === 'full') {
-        nextState = { ...state, sheetId: afterLayout.subUnitId };
-    } else {
-        const shifted = adjustRangeOnMutation(beforeProjected.range, sheetMutation);
-        if (!shifted) {
-            nextState = { kind: 'invalid' };
-        } else {
-            const startOffset = shifted.startColumn - afterLayout.range.startColumn;
-            const endOffset = shifted.endColumn - afterLayout.range.startColumn;
-            const colCount = afterLayout.range.endColumn - afterLayout.range.startColumn + 1;
-            nextState = startOffset < 0 || endOffset >= colCount || startOffset > endOffset
-                ? { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: shifted }
-                : { ...state, sheetId: afterLayout.subUnitId, startOffset, endOffset };
-        }
-    }
+    const nextState: ReferenceState = state.scope === 'full'
+        ? { ...state, sheetId: afterLayout.subUnitId }
+        : rebuildSubsetState(state, beforeLayout, beforeProjected.range, afterLayout, sheetMutation);
 
     const mutRange = getMutationRange(sheetMutation);
     return finalizeTableStep(state, beforeProjected, nextState, afterLayout, {
@@ -516,7 +551,7 @@ function buildWorksheetMoveResult(
     const nextState: ReferenceState = boundMatch ? boundMatch.state : { kind: 'ordinary', sheetId: currentSheet, range: afterRange };
     const nextLayout = boundMatch ? matchedTable!.layout : undefined;
     const afterProjected = getReferenceRange(nextState, nextLayout);
-    if (!afterProjected) {
+    if (!afterProjected?.range) {
         return { nextState: { kind: 'invalid' }, notification: { before: beforeRange, after: null, subUnitId: currentSheet } };
     }
 
@@ -551,6 +586,8 @@ function applyWorksheetMutation(
 
     const beforeProjected = getReferenceRange(state, layout);
     if (!beforeProjected) return { nextState: { kind: 'invalid' } };
+    // A live data-only empty-body binding has no cells to adjust on unrelated worksheet mutations.
+    if (!beforeProjected.range) return { nextState: state, nextLayout: layout };
 
     const afterRange = adjustRangeOnMutation(beforeProjected.range, mutation);
     if (!afterRange) {
@@ -596,7 +633,7 @@ function applyWorksheetStructuralOp(
         if (deleted) {
             const beforeProjected = getReferenceRange(state, deleted.before ?? layout);
             if (!beforeProjected) return { nextState: { kind: 'invalid' } };
-            const afterRange = adjustRangeOnMutation(beforeProjected.range, op.mutation);
+            const afterRange = beforeProjected.range ? adjustRangeOnMutation(beforeProjected.range, op.mutation) : null;
             return afterRange
                 ? {
                     nextState: { kind: 'ordinary', sheetId: op.sheetId, range: afterRange },

@@ -31,7 +31,7 @@ import { RemoveColMutation, RemoveRowMutation } from '../../commands/mutations/r
 import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
 import { adjustRangeOnMutation } from './util';
 
-export type TableRangeCallback = (before: IRange, after: Nullable<IRange>, change?: ITableRangeChange) => void;
+export type TableRangeCallback = (before: Nullable<IRange>, after: Nullable<IRange>, change?: ITableRangeChange) => void;
 
 const structuralMutations = new Set([
     InsertRowMutation.id,
@@ -160,7 +160,7 @@ export class TableRangeWatcher extends Disposable {
         if (this._disposed) return;
         this._updateSheet(notif.subUnitId);
         this._current = notif.after;
-        if (!notif.after) {
+        if (!notif.after && !notif.change?.emptyBody) {
             this.dispose();
             this._callback(notif.before, null);
             return;

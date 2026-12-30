@@ -638,7 +638,7 @@ describe('table reference regression and compatibility contracts', () => {
     const rowBand = (startRow: number, endRow = startRow): IRange => ({ startRow, endRow, startColumn: 0, endColumn: 9 });
     const colBand = (startColumn: number, endColumn = startColumn): IRange => ({ startRow: 0, endRow: 9, startColumn, endColumn });
 
-    function watchRangeOn(env: Env, range: IRange, onChange?: (before: IRange, after: Nullable<IRange>) => void) {
+    function watchRangeOn(env: Env, range: IRange, onChange?: (before: Nullable<IRange>, after: Nullable<IRange>) => void) {
         const changed = onChange ? vi.fn(onChange) : vi.fn();
         const watcher = env.injector.get(RefRangeService).watchTableRange(sheet.unitId, sheet.subUnitId, range, changed);
         onTestFinished(() => watcher.dispose());
@@ -899,14 +899,134 @@ describe('table reference regression and compatibility contracts', () => {
         expect(changed.mock.calls[1][2].rowIndex - changed.mock.calls[1][0].startRow).toBe(0);
     });
 
-    it('invalidates a data-only reference instead of emitting an inverted range when all data rows are deleted', () => {
+    it('keeps a data-only Table reference alive across empty-body removal, undo/redo, and subsequent growth without emitting an inverted range', async () => {
         const env = setup();
-        const dataOnly = { ...original, startRow: 2 };
-        const { changed } = watchRangeOn(env, dataOnly);
+        const dataSubset = colRange(2, 2, 3);
+        const dataFull = { ...original, startRow: 2 };
+        const { changed: subsetChanged } = watchRangeOn(env, dataSubset);
+        const { changed: fullChanged } = watchRangeOn(env, dataFull);
 
-        env.select(dataOnly);
+        // Delete all data rows: both data-only bindings stay alive with after: null + emptyBody: true (never inverted).
+        env.select(dataFull);
         expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
-        expect(changed).toHaveBeenCalledExactlyOnceWith(dataOnly, null);
+        expect(subsetChanged).toHaveBeenCalledExactlyOnceWith(
+            dataSubset,
+            null,
+            expect.objectContaining({ before: dataSubset, after: null, hasHeader: false, emptyBody: true, rowIndex: 2, isFullWidth: false })
+        );
+        expect(fullChanged).toHaveBeenCalledExactlyOnceWith(
+            dataFull,
+            null,
+            expect.objectContaining({ before: dataFull, after: null, hasHeader: false, emptyBody: true, rowIndex: 2, isFullWidth: true })
+        );
+
+        // Undo / Redo / Undo: subset recovers data rows C3:C4; full-width adopts header on growth (B2:D4).
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(subsetChanged).toHaveBeenLastCalledWith(
+            null,
+            dataSubset,
+            expect.objectContaining({ before: null, after: dataSubset, hasHeader: false, rowIndex: 2 })
+        );
+        expect(subsetChanged.mock.lastCall?.[2]?.emptyBody).toBeUndefined();
+        expect(fullChanged).toHaveBeenLastCalledWith(
+            null,
+            original,
+            expect.objectContaining({ before: null, after: original, previousHasHeader: false, hasHeader: true, rowIndex: 2 })
+        );
+
+        expect(await env.commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(subsetChanged.mock.lastCall?.[1]).toBeNull();
+        expect(subsetChanged.mock.lastCall?.[2]?.emptyBody).toBe(true);
+        expect(await env.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(subsetChanged.mock.lastCall?.[1]).toEqual(dataSubset);
+
+        // Subsequent row append continues tracking cleanly.
+        expect(env.run(SheetTableInsertRowAtCommand.id, { ...target, index: 4 })).toBe(true);
+        expect(subsetChanged.mock.lastCall?.[1]).toEqual(colRange(2, 2, 4));
+    });
+
+    it('handles column shifts, header reveal, terminal invalidations, footer intent, and batch replay for empty-body data-only references', async () => {
+        const dataSubset = colRange(2, 2, 3);
+        const dataFull = { ...original, startRow: 2 };
+
+        // 1) Empty body + insert column before C + insert data row -> recovers at shifted column D3:D3.
+        const shiftEnv = setup();
+        const { changed: shiftChanged } = watchRangeOn(shiftEnv, dataSubset);
+        shiftEnv.select(dataFull);
+        expect(shiftEnv.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(shiftEnv.run(SheetTableInsertColumnAtCommand.id, { ...target, index: 1, count: 1 })).toBe(true);
+        expect(shiftChanged).toHaveBeenCalledTimes(1);
+        expect(shiftEnv.run(SheetTableInsertRowAtCommand.id, { ...target, index: 2 })).toBe(true);
+        expect(shiftChanged).toHaveBeenCalledTimes(2);
+        expect(shiftChanged).toHaveBeenLastCalledWith(null, colRange(3, 2, 2), expect.objectContaining({ hasHeader: false, rowIndex: 2 }));
+
+        // 2) While empty, deleting the sole referenced column or deleting the Table terminally disposes without `change`.
+        for (const terminalAction of [
+            (env: Env) => env.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 }),
+            (env: Env) => env.run(DeleteSheetTableMutation.id, target),
+        ]) {
+            const termEnv = setup();
+            const { changed: termChanged } = watchRangeOn(termEnv, dataSubset);
+            termEnv.select(dataFull);
+            expect(termEnv.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+            expect(terminalAction(termEnv)).toBe(true);
+            expect(termChanged).toHaveBeenCalledTimes(2);
+            expect(termChanged).toHaveBeenLastCalledWith(null, null);
+            expect(termChanged.mock.lastCall?.[2]).toBeUndefined();
+            // Disposed watcher ignores subsequent recovery edits.
+            expect(termEnv.run(UndoCommand.id)).toBe(true);
+            expect(termChanged).toHaveBeenCalledTimes(2);
+        }
+
+        // 3) Toggling showHeader: false on a 1-row empty Table turns the header row into data and restores the reference.
+        const toggleEnv = setup();
+        const { changed: toggleChanged } = watchRangeOn(toggleEnv, dataSubset);
+        toggleEnv.select(dataFull);
+        expect(toggleEnv.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(await toggleEnv.commands.executeCommand(SetSheetTableCommand.id, { ...target, options: { showHeader: false } })).toBe(true);
+        expect(toggleChanged).toHaveBeenLastCalledWith(null, colRange(2, 1, 1), expect.objectContaining({ hasHeader: false }));
+        expect(toggleChanged.mock.lastCall?.[2]?.emptyBody).toBeUndefined();
+
+        // 4) Footer Table: deleting all data rows preserves distinct totals intent, and full-width promotion while empty stays alive.
+        const footerEnv = setup({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 });
+        await enableFooter(footerEnv);
+        const exclTotals = colRange(2, 2, 3);
+        const inclTotals = { startRow: 2, endRow: 4, startColumn: 2, endColumn: 3 };
+        const { changed: exclChanged } = watchRangeOn(footerEnv, exclTotals);
+        const { changed: inclChanged } = watchRangeOn(footerEnv, inclTotals);
+
+        expect(await footerEnv.commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rowBand(2, 3) })).toBe(true);
+        expect(exclChanged).toHaveBeenCalledExactlyOnceWith(exclTotals, null, expect.objectContaining({ emptyBody: true, hasHeader: false }));
+        expect(inclChanged).toHaveBeenCalledExactlyOnceWith(
+            inclTotals,
+            { startRow: 2, endRow: 2, startColumn: 2, endColumn: 3 },
+            expect.objectContaining({ emptyBody: true, hasHeader: false })
+        );
+        // Deleting col B promotes C..D to full width (drops totals row while body is empty) -> alive emptyBody, not disposed.
+        expect(footerEnv.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 1, count: 1 })).toBe(true);
+        expect(inclChanged).toHaveBeenLastCalledWith(
+            { startRow: 2, endRow: 2, startColumn: 2, endColumn: 3 },
+            null,
+            expect.objectContaining({ emptyBody: true, hasHeader: false })
+        );
+        expect(await footerEnv.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(await footerEnv.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(exclChanged.mock.lastCall?.[1]).toEqual(exclTotals);
+
+        // 5) Same-batch replay of removeBody + Undo restores cleanly in one tick.
+        const producer = setup();
+        const captured = captureMutations(producer);
+        producer.select(dataFull);
+        expect(producer.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(await producer.commands.executeCommand(UndoCommand.id)).toBe(true);
+
+        const replica = setup();
+        const { changed: batchChanged } = watchRangeOn(replica, dataSubset);
+        await replayBatch(replica, captured.list);
+        expect(batchChanged).toHaveBeenCalledTimes(2);
+        expect(batchChanged.mock.calls[0]?.[1]).toBeNull();
+        expect(batchChanged.mock.calls[0]?.[2]?.emptyBody).toBe(true);
+        expect(batchChanged.mock.calls[1]?.[1]).toEqual(dataSubset);
     });
 
     it('tracks independent MoveRangeCommand drags out of, inside, and overwriting a watched Table column', async () => {

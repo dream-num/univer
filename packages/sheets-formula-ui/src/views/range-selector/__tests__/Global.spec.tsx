@@ -27,9 +27,10 @@ import {
 import { deserializeRangeWithSheet } from '@univerjs/engine-formula';
 import { SelectionMoveType, SetWorksheetActiveOperation, SheetsSelectionsService } from '@univerjs/sheets';
 import { RediProvider, UniverUIPlugin } from '@univerjs/ui';
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IRangeSelectorInstance } from '../index';
 import enUS from '../../../locale/en-US';
 import { UniverSheetsFormulaUIPlugin } from '../../../plugin';
 import { GlobalRangeSelectorService } from '../../../services/range-selector.service';
@@ -91,6 +92,7 @@ describe.each([
     it.each([
         { text: references[0], maxRangeCount: 1, expected: [references[0]] },
         { text: references.join(','), maxRangeCount: references.length, expected: references },
+        { text: 'A1,B2', maxRangeCount: 1, expected: [''] },
         { text: 'A1,,B2,', maxRangeCount: 4, expected: [''] },
     ])('initializes the range picker from $text', async ({ text, maxRangeCount, expected }) => {
         const { injector } = createRuntime();
@@ -113,6 +115,37 @@ describe.each([
         const { placeHolder } = enUS['sheets-formula-ui'].rangeSelector;
         const inputs = document.querySelectorAll<HTMLInputElement>(`input[placeholder="${placeHolder}"]`);
         expect(Array.from(inputs, (input) => input.value)).toEqual(expected);
+    });
+
+    it('checks the range limit without changing the typed references', async () => {
+        const { injector } = createRuntime();
+        const selectorRef = createRef<IRangeSelectorInstance>();
+        const onVerify = vi.fn();
+        const text = "'Q1,Q2'!B5,A1:B2";
+        const render = (maxRangeCount?: number) => act(async () => {
+            root!.render(
+                <RediProvider value={{ injector }}>
+                    <Selector
+                        unitId="selector"
+                        subUnitId="first"
+                        initialValue={text}
+                        selectorRef={selectorRef}
+                        onVerify={onVerify}
+                        maxRangeCount={maxRangeCount}
+                        supportAcrossSheet
+                    />
+                </RediProvider>
+            );
+        });
+        await render(1);
+        expect(onVerify).toHaveBeenLastCalledWith(false, text);
+        expect(selectorRef.current?.verify()).toBe(false);
+        expect(selectorRef.current?.getValue()).toBe(text);
+        await render(2);
+        expect(onVerify).toHaveBeenLastCalledWith(true, text);
+        expect(selectorRef.current?.verify()).toBe(true);
+        await render();
+        expect(selectorRef.current?.verify()).toBe(true);
     });
 
     it('returns the original ranges in order through the global host', async () => {

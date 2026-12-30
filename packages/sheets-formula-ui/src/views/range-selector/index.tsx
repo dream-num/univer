@@ -252,8 +252,9 @@ export function RangeSelectorDialog(props: IRangeSelectorDialogProps) {
     );
 }
 
-export function parseRanges(rangeString: string): IUnitRangeName[] {
-    return getReferenceAreas(rangeString);
+export function parseRanges(rangeString: string, maxRangeCount = Infinity): IUnitRangeName[] {
+    const ranges = getReferenceAreas(rangeString);
+    return ranges.length <= maxRangeCount ? ranges : [];
 }
 
 export function stringifyRanges(ranges: IUnitRangeName[]) {
@@ -302,7 +303,7 @@ export function RangeSelector(props: IRangeSelectorProps) {
     const handleOpenModal = useEvent(() => {
         setTooltipVisible(false);
         blurEditor();
-        setRangeSelectorRanges(parseRanges(editor?.getDocumentDataModel()?.getPlainText() ?? ''));
+        setRangeSelectorRanges(parseRanges(editor?.getDocumentDataModel()?.getPlainText() ?? '', maxRangeCount));
         setPopupVisible(true);
     });
 
@@ -318,7 +319,7 @@ export function RangeSelector(props: IRangeSelectorProps) {
                 editorService.focus(editor!.getEditorId());
             },
             blur: blurEditor,
-            verify: () => verifyRange(sequenceNodesRef.current),
+            verify: () => verifyRange(sequenceNodesRef.current, maxRangeCount),
             showDialog: (ranges) => {
                 setTooltipVisible(false);
                 blurEditor();
@@ -331,11 +332,11 @@ export function RangeSelector(props: IRangeSelectorProps) {
             },
             getValue: () => editor?.getDocumentDataModel()?.getPlainText() ?? '',
         };
-    }, [blurEditor, editor, editorService, selectorRef, sequenceNodesRef]);
+    }, [blurEditor, editor, editorService, maxRangeCount, selectorRef, sequenceNodesRef]);
 
     useEffect(() => {
-        onVerify?.(verifyRange(sequenceNodes), editor?.getDocumentDataModel()?.getPlainText() ?? '');
-    }, [sequenceNodes]);
+        onVerify?.(verifyRange(sequenceNodes, maxRangeCount), editor?.getDocumentDataModel()?.getPlainText() ?? '');
+    }, [maxRangeCount, sequenceNodes]);
 
     useEffect(() => {
         onRangeSelectorDialogVisibleChange?.(popupVisible);

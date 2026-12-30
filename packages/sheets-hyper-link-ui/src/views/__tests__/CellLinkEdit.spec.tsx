@@ -28,6 +28,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { CoverContentCommand, IEditorService } from '@univerjs/docs-ui';
 import { IDefinedNamesService } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
@@ -395,6 +396,7 @@ describe('CellLinkEdit', () => {
 });
 
 const rangeLinks = [
+    { source: 'Core', other: 'Drawing', targetId: 'core', label: 'Core!B5', invalidInput: true },
     { source: 'Core', other: 'Drawing', targetId: 'drawing', label: 'Drawing!B5' },
     { source: 'Q1,Q2', other: 'Drawing', targetId: 'core', label: "'Q1,Q2'!B5" },
     { source: 'Core', other: 'Q1,Q2', targetId: 'drawing', label: "'Q1,Q2'!B5" },
@@ -403,7 +405,7 @@ const rangeLinks = [
 it.each(rangeLinks.flatMap((link) => [
     { ...link, LinkEdit: CellLinkEdit },
     { ...link, LinkEdit: MobileCellLinkEdit },
-]))('saves $source!E8 → $label in $LinkEdit.name', async ({ source, other, targetId, label, LinkEdit }) => {
+]))('saves $source!E8 → $label in $LinkEdit.name', async ({ source, other, targetId, label, invalidInput, LinkEdit }) => {
     // jsdom has no canvas backend. Use the real sheet, range editor and hyperlink commands.
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
         return new Proxy({
@@ -443,6 +445,24 @@ it.each(rangeLinks.flatMap((link) => [
         const form = enUS['sheets-hyper-link-ui'].form;
         const typeSelect = container.querySelector('[data-u-comp="select"], [data-u-comp="mobile-select"]')!;
         await act(async () => selectOption(typeSelect, form.range));
+        const submit = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === form.ok)!;
+        if (invalidInput) {
+            const renderers = injector.get(IRenderManagerService).getAllRenderersOfType(UniverInstanceType.UNIVER_DOC);
+            const renderer = renderers.find((item) => container.contains(item.engine.getCanvasElement()))!;
+            const editor = injector.get(IEditorService).getEditor(renderer.unitId)!;
+            const typeRange = (text: string) => act(async () => {
+                await commands.executeCommand(CoverContentCommand.id, { unitId: renderer.unitId, body: { dataStream: text } });
+            });
+            await typeRange('A1');
+            for (const text of ['A1,B2', 'A1,']) {
+                await typeRange(text);
+                await act(async () => submit.click());
+                expect(editor.getDocumentDataModel()?.getPlainText()).toBe(text);
+                expect(container.textContent).toContain(form.inputError);
+                expect(popup.currentEditing).not.toBeNull();
+                expect(workbook.getActiveSheet().getCellRaw(7, 4)?.p).toBeFalsy();
+            }
+        }
         await act(async () => {
             container.querySelector('.univerjs-icon-select-range-icon')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
@@ -466,8 +486,7 @@ it.each(rangeLinks.flatMap((link) => [
         expect(workbook.getActiveSheet().getSheetId()).toBe('core');
         const display = container.querySelector<HTMLInputElement>(`input[placeholder="${form.labelPlaceholder}"]`);
         expect(display?.value).toBe(label);
-        const submit = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === form.ok);
-        await act(async () => submit!.click());
+        await act(async () => submit.click());
         expect(popup.currentEditing).toBeNull();
 
         const snapshot: IWorkbookData = JSON.parse(JSON.stringify(workbook.save()));

@@ -970,9 +970,10 @@ export class LexerTreeBuilder extends Disposable {
         const executeUnitId = unitId;
         if (executeUnitId != null && definedNameMap[executeUnitId] != null) {
             const names = Object.keys(definedNameMap[executeUnitId]!);
+            const target = token.toLowerCase();
             for (let i = 0, len = names.length; i < len; i++) {
                 const name = names[i];
-                if (name === token) {
+                if (name.toLowerCase() === target) {
                     return true;
                 }
             }

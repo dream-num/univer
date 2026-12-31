@@ -15,7 +15,6 @@
  */
 
 import type { ReactNode } from 'react';
-import { diagnose, UniverError } from '@univerjs/core';
 import { CheckMarkIcon } from '@univerjs/icons';
 import { useState } from 'react';
 import type { DropdownMenuType, IDropdownMenuProps } from './DropdownMenu';
@@ -66,7 +65,7 @@ export function MobileDropdownMenu(props: IMobileDropdownMenuProps) {
 
                 const { value } = option;
                 if (value === undefined) {
-                    diagnose(UniverError.Fail.Design.RadioOptionValueRequired);
+                    throw new Error('[DropdownMenu]: `value` is required');
                 }
 
                 return (

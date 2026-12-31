@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import { diagnose, UniverError } from '@univerjs/core';
 import { ColorWheelMultiIcon, MoreRightIcon } from '@univerjs/icons';
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { borderClassName } from '../../helper/class-utilities';
@@ -62,8 +61,8 @@ export function ColorPicker({ format = 'hex', value, onChange }: IColorPickerPro
                 setHsv(rgbToHsv(r, g, b));
                 setAlpha(a);
             }
-        } catch {
-            diagnose(UniverError.Report.Design.InvalidColorPickerValue, format);
+        } catch (error) {
+            console.error('Invalid value:', error);
         }
     }, [format]);
 

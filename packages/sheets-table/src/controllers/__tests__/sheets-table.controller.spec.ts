@@ -16,10 +16,16 @@
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import { ICommandService, Injector, IResourceManagerService, IUniverInstanceService, LocaleService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { DataSyncPrimaryController } from '@univerjs/rpc';
 import { CopySheetCommand, SheetInterceptorService } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ITableAddedEvent, ITableDeletedEvent, ITableRangeChangedEvent } from '../../types/type';
+import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
+import { DeleteSheetTableMutation } from '../../commands/mutations/delete-sheet-table.mutation';
+import { MoveSheetTableMutation } from '../../commands/mutations/move-sheet-table.mutation';
+import { SetSheetTableMutation } from '../../commands/mutations/set-sheet-table.mutation';
+import { SetSheetTableFilterMutation } from '../../commands/mutations/set-table-filter.mutation';
 import enUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../plugin';
@@ -214,5 +220,36 @@ describe('SheetsTableController', () => {
         expect(allNames).toHaveLength(4);
         expect(new Set(allNames.map((name) => name.toLowerCase())).size).toBe(4);
         expect(allNames).toEqual(expect.arrayContaining(['Orders', 'Orders-1', 'Orders-2', 'Orders-1-1']));
+    });
+
+    it('registers the 5 data/structure/filter table mutations with DataSyncPrimaryController when plugin starts', () => {
+        const registerSyncingMutations = vi.fn<DataSyncPrimaryController['registerSyncingMutations']>();
+        const univer = new Univer();
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverSheetsTablePlugin);
+        univer.__getInjector().add([
+            DataSyncPrimaryController,
+            { useValue: { registerSyncingMutations } as unknown as DataSyncPrimaryController },
+        ]);
+        univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'u1',
+            name: 'SyncTest',
+            appVersion: 'test',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['s1'],
+            sheets: {
+                s1: { id: 's1', name: 'Sheet1', rowCount: 10, columnCount: 10, cellData: {} },
+            },
+        });
+
+        const registered = registerSyncingMutations.mock.calls.map(([mutation]) => mutation);
+        expect(registered).toEqual(expect.arrayContaining([
+            AddSheetTableMutation,
+            SetSheetTableMutation,
+            DeleteSheetTableMutation,
+            MoveSheetTableMutation,
+            SetSheetTableFilterMutation,
+        ]));
     });
 });

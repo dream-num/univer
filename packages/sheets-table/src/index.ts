@@ -39,6 +39,8 @@ export { AddSheetTableMutation } from './commands/mutations/add-sheet-table.muta
 export type { IAddSheetTableParams } from './commands/mutations/add-sheet-table.mutation';
 export { DeleteSheetTableMutation } from './commands/mutations/delete-sheet-table.mutation';
 export type { IDeleteSheetTableParams } from './commands/mutations/delete-sheet-table.mutation';
+export { MoveSheetTableMutation } from './commands/mutations/move-sheet-table.mutation';
+export type { IMoveSheetTableMutationParams } from './commands/mutations/move-sheet-table.mutation';
 export { SetSheetTableMutation } from './commands/mutations/set-sheet-table.mutation';
 export type { ISetSheetTableMutationParams } from './commands/mutations/set-sheet-table.mutation';
 export { SetSheetTableFilterMutation } from './commands/mutations/set-table-filter.mutation';

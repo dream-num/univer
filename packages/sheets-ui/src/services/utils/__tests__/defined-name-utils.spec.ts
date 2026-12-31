@@ -26,10 +26,16 @@ import type { ISelectionWithStyle } from '@univerjs/sheets';
 import { AbsoluteRefType } from '@univerjs/core';
 import { validateDefinedName } from '@univerjs/sheets';
 import { describe, expect, it, vi } from 'vitest';
-import { getAbsoluteRefStringFromSelection, resolveDefinedNameBoxAction } from '../defined-name-utils';
+import {
+    DefinedNameBoxActionType,
+    getAbsoluteRefStringFromSelection,
+    getScopedNameBoxNames,
+    resolveDefinedNameBoxAction,
+} from '../defined-name-utils';
 
 function createWorkbookMock(sheetNames = ['Sheet1']) {
     const sheets = new Map(sheetNames.map((name, index) => [`sheet-${index}`, {
+        getSheetId: () => `sheet-${index}`,
         getName: () => name,
         getRowCount: () => 1000,
         getColumnCount: () => 20,
@@ -51,6 +57,7 @@ function createValidationDeps(overrides: {
         unitId: 'unit-1',
         name: 'SalesTotal',
         workbook: createWorkbookMock(),
+        scopedNames: getScopedNameBoxNames(overrides.definedName ? [overrides.definedName] : [], 'sheet-0'),
         definedNamesService: {
             getValueByName: vi.fn(() => overrides.definedName ?? null),
         } as unknown as IDefinedNamesService,
@@ -103,26 +110,16 @@ describe('defined-name.utils', () => {
             formulaOrRefString: 'Sheet1!$A$1',
         };
 
-        const {
-            unitId,
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
-        } = createValidationDeps({
+        const deps = createValidationDeps({
             definedName: existingDefinedName,
         });
 
         const action = resolveDefinedNameBoxAction({
+            ...deps,
             inputValue: 'salestotal',
             rangeString: 'A1',
-            unitId,
             formulaOrRefString: existingDefinedName.formulaOrRefString,
-            worksheet: createWorkbookMock().getActiveSheet(),
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
+            worksheet: deps.workbook.getActiveSheet(),
         });
 
         expect(action).toEqual({
@@ -131,25 +128,28 @@ describe('defined-name.utils', () => {
         });
     });
 
+    it('keeps the selection when the displayed address is retyped', () => {
+        const deps = createValidationDeps();
+        const action = resolveDefinedNameBoxAction({
+            ...deps,
+            inputValue: 'A1',
+            rangeString: 'A1',
+            formulaOrRefString: 'Sheet1!$A$1',
+            worksheet: deps.workbook.getActiveSheet(),
+        });
+
+        expect(action.type).toBe(DefinedNameBoxActionType.Noop);
+    });
+
     it('should resolve Enter on a typed reference to focus the selection', () => {
-        const {
-            unitId,
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
-        } = createValidationDeps();
+        const deps = createValidationDeps();
 
         const action = resolveDefinedNameBoxAction({
+            ...deps,
             inputValue: 'B2:C4',
             rangeString: 'A1',
-            unitId,
             formulaOrRefString: '',
-            worksheet: createWorkbookMock().getActiveSheet(),
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
+            worksheet: deps.workbook.getActiveSheet(),
         });
 
         expect(action).toEqual({
@@ -159,24 +159,14 @@ describe('defined-name.utils', () => {
     });
 
     it('should reset when a typed reference is outside the worksheet bounds', () => {
-        const {
-            unitId,
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
-        } = createValidationDeps();
+        const deps = createValidationDeps();
 
         const action = resolveDefinedNameBoxAction({
+            ...deps,
             inputValue: 'Z200',
             rangeString: 'A1',
-            unitId,
             formulaOrRefString: '',
-            worksheet: createWorkbookMock().getActiveSheet(),
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
+            worksheet: deps.workbook.getActiveSheet(),
         });
 
         expect(action).toEqual({
@@ -185,24 +175,14 @@ describe('defined-name.utils', () => {
     });
 
     it('should resolve Enter on a valid new name to create a defined name', () => {
-        const {
-            unitId,
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
-        } = createValidationDeps();
+        const deps = createValidationDeps();
 
         const action = resolveDefinedNameBoxAction({
+            ...deps,
             inputValue: 'SalesTotal',
             rangeString: 'A1',
-            unitId,
             formulaOrRefString: 'A1',
-            worksheet: createWorkbookMock().getActiveSheet(),
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
+            worksheet: deps.workbook.getActiveSheet(),
         });
 
         expect(action).toEqual({
@@ -212,24 +192,14 @@ describe('defined-name.utils', () => {
     });
 
     it('should reset when Enter is pressed on an invalid name', () => {
-        const {
-            unitId,
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
-        } = createValidationDeps();
+        const deps = createValidationDeps();
 
         const action = resolveDefinedNameBoxAction({
+            ...deps,
             inputValue: 'Sheet1',
             rangeString: 'A1',
-            unitId,
             formulaOrRefString: '',
-            worksheet: createWorkbookMock().getActiveSheet(),
-            univerInstanceService,
-            definedNamesService,
-            superTableService,
-            functionService,
+            worksheet: deps.workbook.getActiveSheet(),
         });
 
         expect(action).toEqual({

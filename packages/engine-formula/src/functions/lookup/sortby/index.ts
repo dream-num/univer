@@ -22,7 +22,7 @@ import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { createSortCompare } from '../../../engine/utils/sort-compare';
 import { compareSortValues, getSortIndices } from '../../../engine/utils/sort-order';
 import { calculateMaxDimensions } from '../../../engine/utils/value-object';
-import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { ArrayValueObject, mapCycleValues } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -175,27 +175,9 @@ export class Sortby extends BaseFunction {
                     continue;
                 }
 
-                let arrayValue = array.getArrayValue();
-                const simple = byArrays.every((values) => values[0]?.isNumber()
-                    ? values.every((value) => value?.isNumber())
-                    : values.every((value) => value?.isString() && !/[^a-z0-9]/i.test(String(value.getValue()))));
-
-                if (!(byArray1RowCount === 1 && byArray1ColumnCount === 1)) {
-                    if (byArray1RowCount === 1) {
-                        arrayValue = arrayValue.concat(byArrays);
-                        arrayValue = this._transposeArray(arrayValue);
-                        const compare = this._sort(arrayRowCount, sortOrders as Array<1 | -1>);
-                        arrayValue = simple ? arrayValue.sort(compare) : getSortIndices(arrayValue.length, (left, right) => compare(arrayValue[left], arrayValue[right])).map((index) => arrayValue[index]);
-                        arrayValue = this._transposeArray(arrayValue).slice(0, arrayRowCount);
-                    } else if (byArray1ColumnCount === 1) {
-                        arrayValue = this._transposeArray(arrayValue);
-                        arrayValue = arrayValue.concat(byArrays);
-                        arrayValue = this._transposeArray(arrayValue);
-                        const compare = this._sort(arrayColumnCount, sortOrders as Array<1 | -1>);
-                        arrayValue = simple ? arrayValue.sort(compare) : getSortIndices(arrayValue.length, (left, right) => compare(arrayValue[left], arrayValue[right])).map((index) => arrayValue[index]);
-                        arrayValue = arrayValue.map((row) => row.slice(0, arrayColumnCount));
-                    }
-                }
+                const source = array as ArrayValueObject;
+                const cache = source.getCalculationCache();
+                const arrayValue = this._getSortedValues(source, byArrays, sortOrders, byArray1RowCount === 1);
 
                 const result = ArrayValueObject.create({
                     calculateValueList: arrayValue,
@@ -205,7 +187,7 @@ export class Sortby extends BaseFunction {
                     sheetId: this.subUnitId as string,
                     row: this.row,
                     column: this.column,
-                });
+                }).withCalculationCache(cache?.probingArrayReads ? cache : undefined);
 
                 consumed = true;
                 if (lifted) {
@@ -220,9 +202,38 @@ export class Sortby extends BaseFunction {
         return resultArray;
     }
 
+    private _getSortedValues(source: ArrayValueObject, byArrays: Nullable<BaseValueObject>[][], sortOrders: Array<1 | -1>, byColumn: boolean) {
+        if (byArrays[0].length === 1) {
+            return source.getArrayValue();
+        }
+        const simple = byArrays.every((values) => values[0]?.isNumber()
+            ? values.every((value) => value?.isNumber())
+            : values.every((value) => value?.isString() && !/[^a-z0-9]/i.test(String(value.getValue()))));
+        const cache = source.getCalculationCache();
+        if (cache?.probingArrayReads) {
+            // All keys affect the order. Only the selected output cells consume payload reads.
+            const keys = this._transposeArray(byArrays);
+            const compare = this._sort(0, sortOrders);
+            const compareIndices = (left: number, right: number) => compare(keys[left], keys[right]);
+            const order = simple
+                ? Array.from({ length: keys.length }, (_, index) => index).sort(compareIndices)
+                : getSortIndices(keys.length, compareIndices);
+            return mapCycleValues(cache, source.getRowCount(), source.getColumnCount(), (row, column) =>
+                byColumn ? source.get(row, order[column]) : source.get(order[row], column));
+        }
+
+        const values = byColumn ? source.getArrayValue() : this._transposeArray(source.getArrayValue());
+        const rows = this._transposeArray(values.concat(byArrays));
+        const compare = this._sort(values.length, sortOrders);
+        const sorted = simple
+            ? rows.sort(compare)
+            : getSortIndices(rows.length, (left, right) => compare(rows[left], rows[right])).map((index) => rows[index]);
+        return byColumn ? this._transposeArray(sorted).slice(0, values.length) : sorted.map((row) => row.slice(0, values.length));
+    }
+
     private _getByArraysAndSortOrders(variants: BaseValueObject[], r: number, c: number, byArray1ColumnCount: number, readArrays: boolean) {
         const byArrays = [];
-        const sortOrders = [];
+        const sortOrders: Array<1 | -1> = [];
 
         let isError: boolean = false;
         let errorObject: ErrorValueObject | null = null;

@@ -21,10 +21,14 @@ import {
     ICommandService,
     IConfigService,
     IUniverInstanceService,
+    LifecycleService,
+    LifecycleStages,
+    LocaleService,
     LocaleType,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import {
     ActiveDirtyManagerService,
     ENGINE_FORMULA_RETURN_DEPENDENCY_TREE,
@@ -36,6 +40,7 @@ import {
     FormulaExecuteStageType,
     FormulaResultApplicationType,
     IActiveDirtyManagerService,
+    ICalculateFormulaService,
     RegisterOtherFormulaService,
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationResultMutation,
@@ -57,7 +62,11 @@ import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import enUS from '../../locale/en-US';
 import { UniverSheetsFormulaPlugin } from '../../plugin';
+import { createFormulaTestBed } from '../../services/__tests__/util';
 import { TriggerCalculationController } from '../trigger-calculation.controller';
+import '@univerjs/engine-formula/facade';
+import '@univerjs/sheets/facade';
+import '../../facade';
 
 function createWorkbookData(): IWorkbookData {
     return {
@@ -172,6 +181,135 @@ describe('TriggerCalculationController', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         vi.useRealTimers();
+    });
+
+    function createSharedFormulaTestBed() {
+        vi.useRealTimers();
+        const { univer, get } = createFormulaTestBed();
+        onTestFinished(() => univer.dispose());
+        const locale = get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: {} });
+        locale.setLocale(LocaleType.EN_US);
+        univer.registerPlugin(UniverSheetsFormulaPlugin, { initialFormulaComputing: CalculationMode.WHEN_EMPTY });
+        return { api: FUniver.newAPI(univer), get };
+    }
+
+    function trackCycles(calculator: ICalculateFormulaService) {
+        const cycles: number[] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe(({ circularReferences }) => {
+            cycles.push(circularReferences?.length ?? 0);
+        });
+        onTestFinished(() => subscription.unsubscribe());
+        return cycles;
+    }
+
+    it.each([
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1,0,0))' },
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1,0,0,,1))' },
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1:B1,0,0,1,))' },
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET(D1,0,0,,1),OFFSET(B$1,0,0,1,1))' },
+        { input: 'C1', source: 'A2', dependent: 'C2', formula: '=A1+SUM(OFFSET($A2,0,0,1,))' },
+    ])('keeps the locked OFFSET source when editing a cached shared formula $formula', async ({ input, source, dependent, formula }) => {
+        const { api, get } = createSharedFormulaTestBed();
+        const data = createWorkbookData();
+        const anchor = { si: 'shared', f: formula, v: 2 };
+        const follower = { si: 'shared', v: 3 };
+        const last = { si: 'shared', v: 4 };
+        const downstream = { f: '=C3*2', v: 8 };
+        data.sheets.sheet1.cellData = input === 'A3'
+            ? {
+                0: { 0: { v: 1 }, 1: { v: 1 }, 2: anchor },
+                1: { 0: { v: 2 }, 2: follower },
+                2: { 0: { v: 3 }, 1: downstream, 2: last },
+            }
+            : {
+                0: { 0: { v: 1 }, 1: { v: 2 }, 2: { v: 3 } },
+                1: { 0: { v: 1 }, 2: downstream },
+                2: { 0: anchor, 1: follower, 2: last },
+            };
+        const sheet = api.createWorkbook(data).getActiveSheet();
+        const cycles = trackCycles(get(ICalculateFormulaService));
+        get(LifecycleService).stage = LifecycleStages.Rendered;
+        const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
+        const values = () => [sheet.getRange('C3').getValue(), sheet.getRange(dependent).getValue()];
+        await calculated();
+        expect(values()).toEqual([4, 8]);
+        sheet.getRange(input).setValue(10);
+        await calculated();
+        expect(values()).toEqual([11, 22]);
+        expect(cycles.at(-1)).toBe(0);
+        sheet.getRange(source).setValue(5);
+        await calculated();
+        expect(values()).toEqual([15, 30]);
+        expect(cycles.at(-1)).toBe(0);
+    });
+
+    it.each(['2025', "'2025'"])('preserves a locked OFFSET on sheet %s after AutoFill', async (qualifier) => {
+        const { api, get } = createSharedFormulaTestBed();
+        const data = createWorkbookData();
+        data.sheets.sheet1.cellData = {
+            0: { 0: { v: 1 }, 2: { f: `=A1+SUM(OFFSET(${qualifier}!$B$1,0,0))` } },
+            1: { 0: { v: 2 } },
+            2: { 0: { v: 3 } },
+        };
+        data.sheetOrder.push('year');
+        data.sheets.year = { id: 'year', name: '2025', rowCount: 20, columnCount: 20, cellData: { 0: { 1: { v: 1 } } } };
+        const workbook = api.createWorkbook(data);
+        const sheet = workbook.getActiveSheet();
+        const year = workbook.getSheetBySheetId('year')!;
+        const cycles = trackCycles(get(ICalculateFormulaService));
+        const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
+        const values = () => [sheet.getRange('C3').getValue(), year.getRange('B2').getValue()];
+        get(LifecycleService).stage = LifecycleStages.Rendered;
+        await calculated();
+        expect(await sheet.getRange('C1').autoFill(sheet.getRange('C1:C3'))).toBe(true);
+        await calculated();
+        const sharedId = sheet.getRange('C2').getCellData()?.si;
+        expect(sharedId).toBeTruthy();
+        expect(sheet.getRange('C3').getCellData()?.si).toBe(sharedId);
+        year.getRange('B2').setFormula('=Sheet1!C3*2');
+        await calculated();
+        expect(values()).toEqual([4, 8]);
+        sheet.getRange('A3').setValue(10);
+        await calculated();
+        expect(values()).toEqual([11, 22]);
+        year.getRange('B1').setValue(5);
+        await calculated();
+        expect(values()).toEqual([15, 30]);
+        expect(Math.max(...cycles)).toBe(0);
+    });
+
+    it('tracks the selected OFFSET cell after AutoFill and retargeting a shared formula', async () => {
+        const { api, get } = createSharedFormulaTestBed();
+        const data = createWorkbookData();
+        data.sheets.sheet1.cellData = {
+            0: { 0: { v: 1 }, 1: { v: 10 }, 3: { v: 1 }, 4: { f: '=SUM(OFFSET($B$1,MATCH($D1,$A$1:$A$3,0)-1,0))' } },
+            1: { 0: { v: 2 }, 1: { v: 20 }, 3: { v: 2 } },
+            2: { 0: { v: 3 }, 1: { v: 30 }, 3: { v: 3 } },
+        };
+        const sheet = api.createWorkbook(data).getActiveSheet();
+        get(LifecycleService).stage = LifecycleStages.Rendered;
+        const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
+        await calculated();
+        expect(await sheet.getRange('E1').autoFill(sheet.getRange('E1:E3'))).toBe(true);
+        await calculated();
+        expect(sheet.getRange('E3').getCellData()?.si).toBeTruthy();
+        sheet.getRange('F3').setFormula('=E3*2');
+        await calculated();
+        const pair = sheet.getRange('E3:F3');
+        expect(pair.getValues()).toEqual([[30, 60]]);
+        sheet.getRange('B3').setValue(81);
+        await calculated();
+        expect(pair.getValues()).toEqual([[81, 162]]);
+        sheet.getRange('D3').setValue(2);
+        await calculated();
+        expect(pair.getValues()).toEqual([[20, 40]]);
+        sheet.getRange('B3').setValue(99);
+        await calculated();
+        expect(pair.getValues()).toEqual([[20, 40]]);
+        sheet.getRange('B2').setValue(42);
+        await calculated();
+        expect(pair.getValues()).toEqual([[42, 84]]);
     });
 
     it('should trigger initial calculation and enrich calculation params through real command hooks', async () => {

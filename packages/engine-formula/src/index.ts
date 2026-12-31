@@ -202,6 +202,7 @@ export {
     getAbsoluteRefTypeWithSingleString,
     getAbsoluteRefTypeWitString,
     getRangeWithRefsString,
+    getReferenceAreas,
     getTableColumnIndex,
     isReferenceStrings,
     isReferenceStringWithEffectiveColumn,

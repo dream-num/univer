@@ -20,7 +20,7 @@ import { CommandType, DisposableCollection, ICommandService, noop } from '@unive
 import { borderClassName, clsx, scrollbarClassName } from '@univerjs/design';
 import { DeviceInputEventType } from '@univerjs/engine-render';
 import { IShortcutService, KeyCode, RectPopup, useDependency } from '@univerjs/ui';
-import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useRef } from 'react';
 import { useEditorPosition } from '../hooks/use-editor-position';
 import { useFormulaSearch } from '../hooks/use-formula-search';
 import { useStateRef } from '../hooks/use-state-ref';
@@ -42,10 +42,16 @@ function SearchFunctionFactory(props: ISearchFunctionProps, ref: any) {
     const editorId = editor.getEditorId();
     const shortcutService = useDependency(IShortcutService);
     const commandService = useDependency(ICommandService);
-    const { searchList, searchText, handlerFormulaReplace, reset: resetFormulaSearch } = useFormulaSearch(isFocus, sequenceNodes, editor);
+    const {
+        active,
+        setActive,
+        searchList,
+        searchText,
+        handlerFormulaReplace,
+        reset: resetFormulaSearch,
+    } = useFormulaSearch(isFocus, sequenceNodes, editor);
     const visible = searchList.length > 0;
     const ulRef = useRef<HTMLUListElement>(undefined);
-    const [active, setActive] = useState(0);
     const isEnableMouseEnterOrOut = useRef(false);
     const [position$] = useEditorPosition(editorId, visible, [searchText, searchList]);
     const stateRef = useStateRef({ searchList, active });
@@ -135,7 +141,7 @@ function SearchFunctionFactory(props: ISearchFunctionProps, ref: any) {
         return () => {
             d.dispose();
         };
-    }, [searchList]);
+    }, [searchList, setActive]);
 
     function scrollToVisible(liIndex: number) {
         // Get the <li> element directly from children

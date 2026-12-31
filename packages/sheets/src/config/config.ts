@@ -41,6 +41,12 @@ export interface IUniverSheetsConfig {
     notExecuteFormula?: boolean;
     override?: DependencyOverride;
     /**
+     * Skip workbook and protection permission initialization and automatic grant refreshes.
+     * Enable this when the host loads permissions per request, such as on a collaboration server.
+     * @default false
+     */
+    disablePermissionInit?: boolean;
+    /**
      * Only register the mutations related to the formula calculation. Especially useful for the
      * web worker environment or server-side-calculation.
      */

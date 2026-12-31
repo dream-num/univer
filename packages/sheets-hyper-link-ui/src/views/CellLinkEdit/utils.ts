@@ -15,19 +15,19 @@
  */
 
 import { isValidRange } from '@univerjs/core';
-import { deserializeRangeWithSheet, serializeRangeToRefString } from '@univerjs/engine-formula';
+import { getReferenceAreas, serializeRangeToRefString } from '@univerjs/engine-formula';
 
 export function isBlankInput(value: string) {
     return value.trim().length === 0;
 }
 
 export function resolveRangePayload(rangeText: string, defaultSheetName: string) {
-    const [range] = rangeText.split(',').map(deserializeRangeWithSheet);
-
-    if (!range || !isValidRange(range.range)) {
+    const ranges = getReferenceAreas(rangeText);
+    if (ranges.length !== 1 || !isValidRange(ranges[0].range)) {
         return '';
     }
 
+    const [range] = ranges;
     if (!range.sheetName) {
         range.sheetName = defaultSheetName;
     }

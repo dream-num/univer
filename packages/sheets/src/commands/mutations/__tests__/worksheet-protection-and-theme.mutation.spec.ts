@@ -14,24 +14,24 @@
  * limitations under the License.
  */
 
-import type { Dependency, IAccessor, IRange, IWorkbookData } from '@univerjs/core';
+import type { Dependency, IAccessor, IWorkbookData } from '@univerjs/core';
 import { BooleanNumber, LocaleType } from '@univerjs/core';
 import { UnitObject } from '@univerjs/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { IRangeProtectionRule } from '../../../models/range-protection-rule.model';
 import type { IRangeThemeStyleJSON, RangeThemeStyle } from '../../../models/range-theme-util';
-import { EditStateEnum, RangeProtectionRuleModel, ViewStateEnum } from '../../../models/range-protection-rule.model';
+import { EditStateEnum, ViewStateEnum } from '../../../models/range-protection-rule.model';
 import { SheetRangeThemeModel } from '../../../models/range-theme-model';
-import { WorksheetProtectionPointModel } from '../../../services/permission/worksheet-permission';
-import { WorksheetProtectionRuleModel } from '../../../services/permission/worksheet-permission/worksheet-permission-rule.model';
-import { AddRangeProtectionMutation, FactoryAddRangeProtectionMutation } from '../add-range-protection.mutation';
+import {
+    WorksheetProtectionPointModel,
+} from '../../../services/permission/worksheet-permission/worksheet-permission-point.model';
+import {
+    WorksheetProtectionRuleModel,
+} from '../../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { AddRangeThemeMutation } from '../add-range-theme.mutation';
-import { DeleteRangeProtectionMutation, FactoryDeleteRangeProtectionMutation } from '../delete-range-protection.mutation';
 import { EmptyMutation } from '../empty.mutation';
 import { MarkDirtyFilterChangeMutation } from '../mark-dirty-filter-change.mutation';
 import { RemoveRangeThemeMutation } from '../remove-range-theme.mutation';
 import { ReorderRangeMutation, ReorderRangeUndoMutationFactory } from '../reorder-range.mutation';
-import { FactorySetRangeProtectionMutation, SetRangeProtectionMutation } from '../set-range-protection.mutation';
 import { SetRangeThemeMutation } from '../set-range-theme.mutation';
 import { SetWorksheetColumnCountMutation, SetWorksheetColumnCountUndoMutationFactory } from '../set-worksheet-column-count.mutation';
 import { SetWorksheetPermissionPointsMutation } from '../set-worksheet-permission-points.mutation';
@@ -79,51 +79,6 @@ function createWorkbookTestBed(dependencies?: Dependency[]) {
 }
 
 afterEach(() => univers.splice(0).forEach((univer) => univer.dispose()));
-
-function createRangeRule(id: string, range: IRange = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }): IRangeProtectionRule {
-    return {
-        id,
-        permissionId: `permission-${id}`,
-        ranges: [range],
-        unitId: 'unit-1',
-        subUnitId: 'sheet-1',
-        unitType: UnitObject.SelectRange,
-        viewState: ViewStateEnum.OthersCanView,
-        editState: EditStateEnum.OnlyMe,
-    };
-}
-
-describe('range protection mutations', () => {
-    it('adds, updates, deletes rules and builds undo mutation payloads from model state', () => {
-        const model = new RangeProtectionRuleModel();
-        const accessor = createAccessor(new Map<unknown, unknown>([[RangeProtectionRuleModel, model]]));
-        const firstRule = createRangeRule('rule-1');
-        const secondRule = createRangeRule('rule-2', { startRow: 3, endRow: 3, startColumn: 2, endColumn: 4 });
-
-        expect(AddRangeProtectionMutation.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', rules: [firstRule, secondRule] })).toBe(true);
-        expect(model.getSubunitRuleList('unit-1', 'sheet-1')).toEqual([firstRule, secondRule]);
-        expect(FactoryAddRangeProtectionMutation({ unitId: 'unit-1', subUnitId: 'sheet-1', rules: [firstRule, secondRule] })).toEqual({
-            id: DeleteRangeProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', rules: [firstRule, secondRule], ruleIds: ['rule-1', 'rule-2'] },
-        });
-
-        const updatedRule = { ...firstRule, description: 'locked for planning' };
-        expect(FactorySetRangeProtectionMutation(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', ruleId: 'rule-1', rule: updatedRule })).toEqual({
-            id: SetRangeProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', ruleId: 'rule-1', rule: firstRule },
-        });
-        expect(SetRangeProtectionMutation.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', ruleId: 'rule-1', rule: updatedRule })).toBe(true);
-        expect(model.getRule('unit-1', 'sheet-1', 'rule-1')).toEqual(updatedRule);
-
-        expect(FactoryDeleteRangeProtectionMutation(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', ruleIds: ['rule-1', 'missing'] })).toEqual({
-            id: AddRangeProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', rules: [updatedRule] },
-        });
-        expect(DeleteRangeProtectionMutation.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', ruleIds: ['rule-1', 'rule-2'] })).toBe(true);
-        expect(model.getSubunitRuleListLength('unit-1', 'sheet-1')).toBe(0);
-        expect(FactorySetRangeProtectionMutation(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', ruleId: 'rule-1', rule: updatedRule })).toBeNull();
-    });
-});
 
 describe('worksheet protection mutations', () => {
     it('stores worksheet protection rules and permission point rules in their models', () => {

@@ -15,7 +15,6 @@
  */
 
 import type { IPermissionPoint, Workbook, Worksheet } from '@univerjs/core';
-import type { IObjectModel, IObjectPointModel } from '../type';
 import {
     ILogService,
     Inject,
@@ -27,9 +26,10 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { takeUntil } from 'rxjs/operators';
+import type { IObjectModel, IObjectPointModel } from '../type';
 import { RangeProtectionRuleModel } from '../../../models/range-protection-rule.model';
 import { getAllRangePermissionPoint } from '../range-permission/util';
-import { getAllWorkbookPermissionPoint } from '../workbook-permission';
+import { getAllWorkbookPermissionPoint } from '../workbook-permission/util';
 import { getAllWorksheetPermissionPoint, getAllWorksheetPermissionPointByPointPanel } from './utils';
 import { WorksheetProtectionPointModel } from './worksheet-permission-point.model';
 import { WorksheetProtectionRuleModel } from './worksheet-permission-rule.model';
@@ -60,10 +60,19 @@ export class WorksheetPermissionService extends RxDisposable {
             const unitId = workbook.getUnitId();
             const handleWorksheet = (worksheet: Worksheet) => {
                 const subUnitId = worksheet.getSheetId();
-                [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
-                    const instance = new F(unitId, subUnitId);
-                    this._permissionService.addPermissionPoint(instance);
-                });
+                // A restored sheet can still have both bindings. Do not publish grants before authorization.
+                for (const [model, points] of [
+                    [this._worksheetProtectionRuleModel, getAllWorksheetPermissionPoint()],
+                    [this._worksheetProtectionPointRuleModel, getAllWorksheetPermissionPointByPointPanel()],
+                ] as const) {
+                    const rule = model.getRule(unitId, subUnitId);
+                    for (const Point of points) {
+                        const instance = new Point(unitId, subUnitId);
+                        if (this._permissionService.getPermissionPoint(instance.id)) continue;
+                        if (rule) instance.value = false;
+                        this._permissionService.addPermissionPoint(instance);
+                    }
+                }
                 this._logService.debug('[WorksheetPermissionService]', 'Initialization completed', unitId, subUnitId);
             };
             workbook.getSheets().forEach((worksheet) => {
@@ -98,7 +107,7 @@ export class WorksheetPermissionService extends RxDisposable {
             workbook.getSheets().forEach((worksheet) => {
                 const unitId = workbook.getUnitId();
                 const subUnitId = worksheet.getSheetId();
-                getAllWorksheetPermissionPoint().forEach((F) => {
+                [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
                     const instance = new F(unitId, subUnitId);
                     this._permissionService.deletePermissionPoint(instance.id);
                 });
@@ -107,35 +116,47 @@ export class WorksheetPermissionService extends RxDisposable {
     }
 
     private _initRuleChange() {
-        this.disposeWithMe(
-            this._worksheetProtectionRuleModel.ruleChange$.subscribe((info) => {
-                switch (info.type) {
-                    case 'add': {
-                        break;
-                    }
-                    case 'delete': {
-                        getAllWorksheetPermissionPoint().forEach((F) => {
-                            const instance = new F(info.unitId, info.subUnitId);
-                            this._permissionService.updatePermissionPoint(instance.id, true);
-                        });
-                        break;
-                    }
-                    case 'set': {
-                        getAllWorksheetPermissionPoint().forEach((F) => {
-                            const instance = new F(info.unitId, info.subUnitId);
-                            this._permissionService.updatePermissionPoint(instance.id, info.rule);
-                        });
-                        break;
-                    }
+        this.disposeWithMe(this._worksheetProtectionRuleModel.ruleChange$.subscribe(({ type, unitId, subUnitId, rule, oldRule }) => {
+            if (type === 'delete' || (type === 'set' && rule.permissionId !== oldRule?.permissionId)) {
+                for (const Point of getAllWorksheetPermissionPoint()) {
+                    const point = new Point(unitId, subUnitId);
+                    this._permissionService.updatePermissionPoint(point.id, type === 'delete' ? point.value : false);
                 }
-            })
-        );
+            }
+            if (type === 'delete') this._resetUnboundPoints(unitId, subUnitId);
+        }));
+        this.disposeWithMe(this._rangeProtectionRuleModel.ruleChange$.subscribe(({ type, unitId, subUnitId }) => {
+            if (type === 'delete') this._resetUnboundPoints(unitId, subUnitId);
+        }));
+        this.disposeWithMe(this._worksheetProtectionPointRuleModel.pointChange$.subscribe(({ unitId, subUnitId }) => {
+            if (!this._worksheetProtectionPointRuleModel.getRule(unitId, subUnitId)) {
+                this._resetWorksheetPoints(unitId, subUnitId);
+            }
+        }));
+    }
+
+    // Older Facade settings may exist only as effective values, without a point rule to emit a deletion.
+    private _resetUnboundPoints(unitId: string, subUnitId: string) {
+        if (this._worksheetProtectionRuleModel.getRule(unitId, subUnitId)
+            || this._rangeProtectionRuleModel.getSubunitRuleListLength(unitId, subUnitId)
+            || this._worksheetProtectionPointRuleModel.getRule(unitId, subUnitId)) {
+            return;
+        }
+
+        this._resetWorksheetPoints(unitId, subUnitId);
+    }
+
+    private _resetWorksheetPoints(unitId: string, subUnitId: string) {
+        for (const Point of getAllWorksheetPermissionPointByPointPanel()) {
+            const point = new Point(unitId, subUnitId);
+            this._permissionService.updatePermissionPoint(point.id, point.value);
+        }
     }
 
     private _initRuleSnapshot() {
-        const toJson = () => {
-            const object = this._worksheetProtectionRuleModel.toObject();
-            return JSON.stringify(object);
+        const toJson = (unitId: string) => {
+            const rules = this._worksheetProtectionRuleModel.toObject()[unitId];
+            return JSON.stringify({ [unitId]: rules });
         };
         const parseJson = (json: string): IObjectModel => {
             if (!json) {
@@ -143,7 +164,7 @@ export class WorksheetPermissionService extends RxDisposable {
             }
             try {
                 return JSON.parse(json);
-            } catch (err) {
+            } catch {
                 return {};
             }
         };
@@ -154,15 +175,15 @@ export class WorksheetPermissionService extends RxDisposable {
                 pluginName: RULE_MODEL_PLUGIN_NAME,
                 businesses: [UniverInstanceType.UNIVER_SHEET],
                 onLoad: (unitId, resources) => {
-                    this._worksheetProtectionRuleModel.fromObject(resources);
-                    Object.keys(resources).forEach((subUnitId) => {
+                    const rules = resources[unitId] ?? [];
+                    this._worksheetProtectionRuleModel.fromObject({ ...this._worksheetProtectionRuleModel.toObject(), [unitId]: rules });
+                    rules.forEach(({ subUnitId }) => {
                         getAllWorksheetPermissionPoint().forEach((F) => {
                             const instance = new F(unitId, subUnitId);
                             instance.value = false;
                             this._addOrUpdatePermissionPoint(instance);
                         });
                     });
-                    this._worksheetProtectionRuleModel.changeRuleInitState(true);
                 },
                 onUnLoad: (unitId: string) => {
                     const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
@@ -188,9 +209,9 @@ export class WorksheetPermissionService extends RxDisposable {
     }
 
     private _initPointSnapshot() {
-        const toJson = () => {
-            const object = this._worksheetProtectionPointRuleModel.toObject();
-            return JSON.stringify(object);
+        const toJson = (unitId: string) => {
+            const rules = this._worksheetProtectionPointRuleModel.toObject()[unitId];
+            return JSON.stringify({ [unitId]: rules });
         };
         const parseJson = (json: string): IObjectPointModel => {
             if (!json) {
@@ -198,7 +219,7 @@ export class WorksheetPermissionService extends RxDisposable {
             }
             try {
                 return JSON.parse(json);
-            } catch (err) {
+            } catch {
                 return {};
             }
         };
@@ -209,10 +230,12 @@ export class WorksheetPermissionService extends RxDisposable {
                 pluginName: POINT_MODEL_PLUGIN_NAME,
                 businesses: [UniverInstanceType.UNIVER_SHEET],
                 onLoad: (unitId, resources) => {
-                    this._worksheetProtectionPointRuleModel.fromObject(resources);
-                    Object.keys(resources).forEach((subUnitId) => {
+                    const rules = resources[unitId] ?? [];
+                    this._worksheetProtectionPointRuleModel.fromObject({ ...this._worksheetProtectionPointRuleModel.toObject(), [unitId]: rules });
+                    rules.forEach(({ subUnitId }) => {
                         getAllWorksheetPermissionPointByPointPanel().forEach((F) => {
                             const instance = new F(unitId, subUnitId);
+                            instance.value = false;
                             this._addOrUpdatePermissionPoint(instance);
                         });
                     });

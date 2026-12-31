@@ -18,9 +18,6 @@ export enum IRecordType {
     /** Unknown - don't use */
     Unknown = 0,
     Colla = 1,
-    Import = 2,
-    Export = 3,
-    ICreateUnit = 4,
     UNRECOGNIZED = -1,
 }
 

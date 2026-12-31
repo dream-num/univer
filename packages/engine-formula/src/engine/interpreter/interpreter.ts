@@ -16,6 +16,7 @@
 
 import type { DateSystem, Nullable } from '@univerjs/core';
 import { Disposable } from '@univerjs/core';
+import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { BaseAstNode } from '../ast-node/base-ast-node';
 import type { LambdaNode } from '../ast-node/lambda-node';
 import type { ReferenceNode } from '../ast-node/reference-node';
@@ -27,6 +28,8 @@ import type { BaseValueObject } from '../value-object/base-value-object';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { operatorToken } from '../../basics/token';
+import { Ifna } from '../../functions/logical/ifna';
+import { Choose } from '../../functions/lookup/choose';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { FunctionNode } from '../ast-node/function-node';
@@ -38,8 +41,20 @@ import { BooleanValueObject, NullValueObject } from '../value-object/primitive-o
 
 type InterpreterRuntimeService = Pick<
     IFormulaRuntimeService,
-    'currentColumn' | 'currentRow' | 'currentUnitId' | 'currentSubUnitId' | 'isStopExecution'
+    'currentColumn' | 'currentRow' | 'currentUnitId' | 'currentSubUnitId' | 'isStopExecution' | 'getCalculationCache'
 >;
+
+// Only these valid calls reach a branch check before their result arguments run.
+export function isLazyCycleSelector(node: FunctionNode): boolean {
+    const count = node.getChildren().length;
+    switch (node.getToken()) {
+        case 'IF': return count === 2 || count === 3;
+        case 'IFERROR': return count === 2;
+        case 'IFNA': return count === 2 && node.usesExecutor(Ifna);
+        case 'CHOOSE': return count >= 2 && node.usesExecutor(Choose);
+        default: return false;
+    }
+}
 
 export class Interpreter extends Disposable {
     constructor(
@@ -253,7 +268,62 @@ export class Interpreter extends Disposable {
         if (token === 'IFERROR') {
             return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY);
         }
+        if (token !== 'IFNA' && token !== 'CHOOSE') {
+            return false;
+        }
+        if (!(node instanceof FunctionNode) || !this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
+            return false;
+        }
+        if (token === 'IFNA' && node.usesExecutor(Ifna)) {
+            return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY, true);
+        }
+        if (token === 'CHOOSE' && node.usesExecutor(Choose)) {
+            return this._executeCycleChoose(node, dateSystem, refOffsetX, refOffsetY);
+        }
         return false;
+    }
+
+    private _unwrapCycleScalar(value: Nullable<BaseValueObject>): Nullable<BaseValueObject> {
+        if (value?.isArray()) {
+            const array = value as ArrayValueObject;
+            if (array.getRowCount() === 1 && array.getColumnCount() === 1) {
+                return array.getFirstCell();
+            }
+        }
+        return value;
+    }
+
+    private _executeCycleChoose(node: FunctionNode, dateSystem: DateSystem, refOffsetX: number, refOffsetY: number): boolean {
+        // During the cycle probe an eager SUM in a discarded branch would
+        // report a read that does not contribute to the selected value.
+        const children = node.getChildren();
+        if (children.length < 2) {
+            return false;
+        }
+        this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
+        const index = this._unwrapCycleScalar(this._toLazyIfErrorValue(children[0].getValue()));
+        if (index == null || index.isArray()) {
+            this._runtimeService.getCalculationCache?.()?.validateCycleBranch?.();
+            return false;
+        }
+
+        // An invalid scalar selects no branch. Falling back to eager evaluation
+        // would make an unused argument look circular before IFERROR can run.
+        const number = index.isError() ? index : index.convertToNumberObjectValue();
+        if (number.isError()) {
+            node.setValue(number);
+            return true;
+        }
+        const position = Math.trunc(Number(number.getValue()));
+        const selected = children[position];
+        if (position < 1 || !selected) {
+            node.setValue(ErrorValueObject.create(ErrorType.VALUE));
+            return true;
+        }
+        this._runtimeService.getCalculationCache?.()?.validateCycleBranch?.(selected);
+        this._execute(selected, dateSystem, refOffsetX, refOffsetY);
+        node.setValue(selected.getValue() ?? ErrorValueObject.create(ErrorType.VALUE));
+        return true;
     }
 
     private async _executeLazyIfAsync(
@@ -302,6 +372,9 @@ export class Interpreter extends Disposable {
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const condition = this._getLazyIfCondition(children[0].getValue());
         if (condition == null) {
+            // Array IF falls back to eager evaluation, including a second evaluation
+            // of the condition. Only a repeatable subtree is safe to execute here.
+            this._runtimeService.getCalculationCache?.()?.validateCycleBranch?.(node, true);
             return false;
         }
         if (condition.isError()) {
@@ -315,15 +388,29 @@ export class Interpreter extends Disposable {
             return true;
         }
 
+        this._runtimeService.getCalculationCache?.()?.validateCycleBranch?.(selected);
         this._execute(selected, dateSystem, refOffsetX, refOffsetY);
         node.setValue(this._toLazyIfSelectedValue(selected.getValue(), node));
         return true;
     }
 
     private _getLazyIfCondition(value: Nullable<FunctionVariantType>): BaseValueObject | undefined {
-        if (value == null || value.isArray()) return;
+        if (value == null) {
+            return;
+        }
         let condition = value as BaseValueObject;
-        if (value.isReferenceObject()) {
+        if (value.isArray()) {
+            // A synchronous cycle probe needs the selected branch even when a
+            // scalar predicate such as ISNUMBER returns a one-cell array.
+            if (!this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
+                return;
+            }
+            const scalar = this._unwrapCycleScalar(condition);
+            if (scalar == null || scalar.isArray()) {
+                return;
+            }
+            condition = scalar;
+        } else if (value.isReferenceObject()) {
             const reference = value as BaseReferenceObject;
             if (reference.getRowCount() !== 1 || reference.getColumnCount() !== 1) return;
             condition = reference.getCellByPosition();
@@ -365,11 +452,19 @@ export class Interpreter extends Disposable {
         return true;
     }
 
+    private _usesArrayErrorHandler(selector: BaseAstNode, cache?: FormulaCalculationCache): boolean {
+        // INDEX over a computed matrix uses the array form of the error handler.
+        // Single-pass probes must never speculate on an unselected volatile arm.
+        if (!cache?.probingArrayReads || !cache.pendingRangeReads || cache.validateCycleBranch) return false;
+        return selector.getToken() === 'INDEX' && !!selector.getChildren()[0]?.getValue()?.isArray() && !selector.getValue()?.isReferenceObject();
+    }
+
     private _executeLazyIfError(
         node: BaseAstNode,
         dateSystem: DateSystem,
         refOffsetX: number,
-        refOffsetY: number
+        refOffsetY: number,
+        onlyNA = false
     ): boolean {
         const children = node.getChildren();
         if (children.length !== 2) {
@@ -378,15 +473,28 @@ export class Interpreter extends Disposable {
 
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const rawValue = children[0].getValue();
-        const value = this._toLazyIfErrorValue(rawValue);
-        if (value == null || value.isArray()) {
-            return false;
+        let value = this._toLazyIfErrorValue(rawValue);
+        const cache = this._runtimeService.getCalculationCache?.();
+        if (cache?.probingArrayReads) {
+            value = this._unwrapCycleScalar(value);
         }
-        if (!value.isError()) {
+        const arrayHandler = this._usesArrayErrorHandler(children[0], cache);
+        if (value == null || value.isArray() || arrayHandler) {
+            if (!arrayHandler && !cache?.validateCycleBranch) {
+                return false;
+            }
+            // Reuse the selector instead of running it again in the eager fallback.
+            cache?.validateCycleBranch?.(children[1]);
+            this._execute(children[1], dateSystem, refOffsetX, refOffsetY);
+            node.execute(dateSystem, this._readRegion);
+            return true;
+        }
+        if (!value.isError() || (onlyNA && value.getValue() !== ErrorType.NA)) {
             node.setValue(value);
             return true;
         }
 
+        cache?.validateCycleBranch?.(children[1]);
         this._execute(children[1], dateSystem, refOffsetX, refOffsetY);
         node.setValue(children[1].getValue() ?? ErrorValueObject.create(ErrorType.VALUE));
         return true;
@@ -429,10 +537,12 @@ export class Interpreter extends Disposable {
             if (preserveArray || (reference.getRowCount() === 1 && reference.getColumnCount() === 1)) {
                 return reference;
             }
+            this._checkCycleIntersection(node, reference);
             value = reference.getImplicitIntersectionValue(this._runtimeService.currentRow || 0, this._runtimeService.currentColumn || 0);
         }
 
         if (value.isArray() && !preserveArray) {
+            this._checkCycleIntersection(node, value as ArrayValueObject);
             value = this._implicitLazyIfArrayValue(value as ArrayValueObject);
         }
 
@@ -486,6 +596,18 @@ export class Interpreter extends Disposable {
         const reference = value as BaseReferenceObject;
         if ((reference.getRowCount() > 1 || reference.getColumnCount() > 1) && !this._preserveLazyIfSelectedReferenceArray(node)) {
             node.setValue(reference.getImplicitIntersectionValue(this._runtimeService.currentRow || 0, this._runtimeService.currentColumn || 0));
+        }
+    }
+
+    private _checkCycleIntersection(node: BaseAstNode, value: BaseReferenceObject | ArrayValueObject): void {
+        // Neither a deferred range nor a scalarized array condition proves that
+        // a multi-cell branch is scalar. Check before implicit intersection.
+        const cache = this._runtimeService.getCalculationCache?.();
+        if (!cache?.validateCycleBranch || (value.getRowCount() === 1 && value.getColumnCount() === 1)) {
+            return;
+        }
+        if (cache.pendingRangeReads || node.getChildren()[0].getValue()?.isArray()) {
+            cache.validateCycleBranch();
         }
     }
 

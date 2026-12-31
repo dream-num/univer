@@ -14,16 +14,29 @@
  * limitations under the License.
  */
 
-import type { ITestBed } from './create-test-bed';
-import { ICommandService } from '@univerjs/core';
+import { ICommandService, IUndoRedoService } from '@univerjs/core';
 import {
+    AddRangeProtectionCommand,
     AddRangeProtectionMutation,
+    AddWorksheetProtectionCommand,
     AddWorksheetProtectionMutation,
+    DeleteRangeProtectionCommand,
     DeleteRangeProtectionMutation,
+    DeleteWorksheetProtectionCommand,
     DeleteWorksheetProtectionMutation,
+    RangeProtectionCache,
+    RangeProtectionService,
+    SetProtectionCommand,
+    SetRangePermissionPointCommand,
     SetRangeProtectionMutation,
+    SetRangeValuesCommand,
+    SetRangeValuesMutation,
+    SetWorksheetPermissionPointsCommand,
+    SetWorksheetPermissionPointsMutation,
+    SheetPermissionInitController,
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ITestBed } from './create-test-bed';
 import { createFacadeTestBed } from './create-test-bed';
 
 describe('sheets facade permissions', () => {
@@ -32,11 +45,21 @@ describe('sheets facade permissions', () => {
     beforeEach(() => {
         testBed = createFacadeTestBed();
         [
+            AddWorksheetProtectionCommand,
             AddWorksheetProtectionMutation,
+            DeleteWorksheetProtectionCommand,
             DeleteWorksheetProtectionMutation,
+            AddRangeProtectionCommand,
             AddRangeProtectionMutation,
+            DeleteRangeProtectionCommand,
             DeleteRangeProtectionMutation,
+            SetProtectionCommand,
+            SetRangePermissionPointCommand,
             SetRangeProtectionMutation,
+            SetRangeValuesCommand,
+            SetRangeValuesMutation,
+            SetWorksheetPermissionPointsCommand,
+            SetWorksheetPermissionPointsMutation,
         ].forEach((command) => testBed.get(ICommandService).registerCommand(command));
     });
 
@@ -63,9 +86,15 @@ describe('sheets facade permissions', () => {
         await workbookPermission.setPoint(univerAPI.Enum.WorkbookPermissionPoint.Print, false);
         expect(workbookPermission.getPoint(univerAPI.Enum.WorkbookPermissionPoint.Print)).toBe(false);
 
+        const history = testBed.get(IUndoRedoService);
+        const book = univerAPI.getActiveWorkbook()!;
+        const cell = book.getActiveSheet().getRange('A1');
+        cell.setValue(1);
+        expect(history.getUndoRedoStatus(book.getId()).undos).toBeGreaterThan(0);
         await workbookPermission.setCollaborators([
             { user: { userID: 'u-1', name: 'Editor', avatar: 'editor.png' }, role: univerAPI.Enum.UnitRole.Editor },
         ]);
+        expect(history.getUndoRedoStatus(book.getId())).toEqual({ undos: 0, redos: 0 });
         await workbookPermission.addCollaborator({ userID: 'u-2', name: 'Reader', avatar: '' }, univerAPI.Enum.UnitRole.Reader);
         await workbookPermission.updateCollaborator({ userID: 'u-2', name: 'Reader updated', avatar: 'reader.png' }, univerAPI.Enum.UnitRole.Editor);
 
@@ -80,6 +109,10 @@ describe('sheets facade permissions', () => {
         const { univerAPI } = testBed;
         const worksheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
         const worksheetPermission = worksheet.getWorksheetPermission();
+        testBed.injector.add([RangeProtectionCache]);
+        testBed.injector.add([RangeProtectionService]);
+        testBed.get(RangeProtectionService);
+        testBed.get(SheetPermissionInitController).initPermission();
         const protectedRange = worksheet.getRange('A1:B2');
         const rangePermission = protectedRange.getRangePermission();
 
@@ -110,8 +143,8 @@ describe('sheets facade permissions', () => {
 
         await rule.setPoint(univerAPI.Enum.RangePermissionPoint.Edit, false);
         await rule.setPoint(univerAPI.Enum.RangePermissionPoint.View, true);
-        await rule.setPoint(univerAPI.Enum.RangePermissionPoint.ManageCollaborator, false);
         await rule.setPoint(univerAPI.Enum.RangePermissionPoint.Delete, false);
+        await rule.setPoint(univerAPI.Enum.RangePermissionPoint.ManageCollaborator, false);
         expect(rule.canEdit()).toBe(false);
         expect(rule.canView()).toBe(true);
         expect(rule.canManageCollaborator()).toBe(false);
@@ -121,7 +154,10 @@ describe('sheets facade permissions', () => {
         expect(worksheetPermission.canEditCell(5, 5)).toBe(true);
 
         await expect(rule.updateRanges([])).rejects.toThrow('Ranges cannot be empty');
-        await rule.updateRanges([worksheet.getRange('C1:C2')]);
+        expect(rule.ranges.map((range) => range.getA1Notation())).toEqual(['A1:B2']);
+        testBed.get(SheetPermissionInitController).refreshPermission(worksheet.getWorkbook().getUnitId(), rule.permissionId);
+        await vi.waitFor(() => expect(rule.canManageCollaborator()).toBe(true));
+        expect(await rule.updateRanges([worksheet.getRange('C1:C2')])).toBe(true);
         expect(rule.ranges.map((range) => range.getA1Notation())).toEqual(['C1:C2']);
         expect((await worksheetPermission.listRangeProtectionRules({ ignoreCollaborators: true })).map((item) => item.id)).toEqual([rule.id]);
         expect((await rangePermission.listRules({ ignoreCollaborators: true }))).toEqual([]);
@@ -144,6 +180,11 @@ describe('sheets facade permissions', () => {
             .toThrow('Range is already protected');
 
         expect(await collaboratorRule.remove()).toBe(true);
+        await rule.setPoint(univerAPI.Enum.RangePermissionPoint.ManageCollaborator, false);
+        await expect(rule.setPoint(univerAPI.Enum.RangePermissionPoint.Delete, true)).rejects.toThrow();
+        testBed.get(SheetPermissionInitController).refreshPermission(worksheet.getWorkbook().getUnitId(), rule.permissionId);
+        await vi.waitFor(() => expect(rule.canManageCollaborator()).toBe(true));
+        await rule.setPoint(univerAPI.Enum.RangePermissionPoint.Delete, true);
         expect(await rule.remove()).toBe(true);
         expect(await rangePermission.unprotect()).toBe(true);
         expect(worksheet.getRange('C1').getRangePermission().isProtected()).toBe(false);

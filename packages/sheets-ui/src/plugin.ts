@@ -16,7 +16,6 @@
 
 import type { Dependency, Workbook } from '@univerjs/core';
 import type { IUniverUIConfig } from '@univerjs/ui';
-import type { IUniverSheetsUIConfig } from './config/config';
 import {
     DependentOn,
     IConfigService,
@@ -34,9 +33,10 @@ import { UniverDocsPlugin } from '@univerjs/docs';
 import { UniverDocsUIPlugin } from '@univerjs/docs-ui';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
-import { IRefSelectionsService, RefSelectionsService, UniverSheetsPlugin } from '@univerjs/sheets';
+import { IRefSelectionsService, RefSelectionsService, SheetPermissionInitController, UniverSheetsPlugin } from '@univerjs/sheets';
 import { UI_PLUGIN_CONFIG_KEY } from '@univerjs/ui';
 import { filter } from 'rxjs/operators';
+import type { IUniverSheetsUIConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginConfig, SHEETS_UI_PLUGIN_CONFIG_KEY } from './config/config';
 import { AutoFillRenderController, AutoFillUIController } from './controllers/auto-fill-ui.controller';
@@ -60,7 +60,6 @@ import { HoverRenderController } from './controllers/hover-render.controller';
 import { MarkSelectionRenderController } from './controllers/mark-selection.controller';
 import { MoveRangeRenderController } from './controllers/move-range.controller';
 import { SheetPermissionCheckUIController } from './controllers/permission/sheet-permission-check-ui.controller';
-import { SheetPermissionInitUIController } from './controllers/permission/sheet-permission-init-ui.controller';
 import {
     SheetPermissionInterceptorCanvasRenderController,
 } from './controllers/permission/sheet-permission-interceptor-canvas-render.controller';
@@ -206,7 +205,6 @@ export class UniverSheetsUIPlugin extends Plugin {
 
             // permission
             [SheetPermissionPanelModel],
-            [SheetPermissionInitUIController],
             [SheetPermissionUserManagerService],
             [SheetPermissionRenderManagerService],
             [SheetPermissionInterceptorClipboardController],
@@ -232,8 +230,8 @@ export class UniverSheetsUIPlugin extends Plugin {
             [SheetUIController],
             [SheetsRenderService],
             [SheetPermissionCheckUIController],
-            [SheetPermissionInitUIController],
         ]);
+        this._injector.get(SheetPermissionInitController).initPermission();
     }
 
     override onRendered(): void {

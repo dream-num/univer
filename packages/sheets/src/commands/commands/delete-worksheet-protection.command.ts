@@ -15,9 +15,11 @@
  */
 
 import type { ICommand } from '@univerjs/core';
+import { CommandType, ICommandService } from '@univerjs/core';
 import type { IWorksheetProtectionRule } from '../../services/permission/type';
-import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core';
-import { AddWorksheetProtectionMutation } from '../mutations/add-worksheet-protection.mutation';
+import {
+    WorksheetProtectionRuleModel,
+} from '../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { DeleteWorksheetProtectionMutation } from '../mutations/delete-worksheet-protection.mutation';
 
 export interface IDeleteWorksheetProtectionParams {
@@ -30,26 +32,12 @@ export const DeleteWorksheetProtectionCommand: ICommand<IDeleteWorksheetProtecti
     type: CommandType.COMMAND,
     id: 'sheet.command.delete-worksheet-protection',
     handler(accessor, params) {
-        if (!params) {
-            return false;
-        }
-        const commandService = accessor.get(ICommandService);
-        const undoRedoService = accessor.get(IUndoRedoService);
-        const { rule, unitId, subUnitId } = params;
+        if (!params) return false;
 
-        commandService.executeCommand(DeleteWorksheetProtectionMutation.id, {
-            unitId,
-            subUnitId,
-        });
+        const { unitId, subUnitId } = params;
+        const rule = accessor.get(WorksheetProtectionRuleModel).getRule(unitId, subUnitId);
+        if (!rule || (params.rule && params.rule.permissionId !== rule.permissionId)) return false;
 
-        const redoMutations = [{ id: DeleteWorksheetProtectionMutation.id, params: { unitId, subUnitId } }];
-        const undoMutations = [{ id: AddWorksheetProtectionMutation.id, params: { unitId, rule, subUnitId } }];
-        undoRedoService.pushUndoRedo({
-            unitID: unitId,
-            redoMutations,
-            undoMutations,
-        });
-
-        return true;
+        return accessor.get(ICommandService).syncExecuteCommand(DeleteWorksheetProtectionMutation.id, { unitId, subUnitId });
     },
 };

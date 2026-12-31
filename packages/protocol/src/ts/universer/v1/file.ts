@@ -28,12 +28,6 @@ export enum FileSource {
     UnitEmbedded = 3,
     /** UnitSnapshot - assign UnitID */
     UnitSnapshot = 4,
-    /** UserProfileImg - assign UserID */
-    UserProfileImg = 5,
-    /** ClipsheetFragments - assign UserID, fragmented file will be deleted after 30 days */
-    ClipsheetFragments = 6,
-    /** LLMInputData - assign UserID */
-    LLMInputData = 7,
     UNRECOGNIZED = -1,
 }
 

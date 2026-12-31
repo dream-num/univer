@@ -61,7 +61,7 @@ import {
     resolveFormulaEmbedRuntimeDomScope,
 } from './formula-embed-integration.service';
 import { HelpFunction } from './help-function/HelpFunction';
-import { hasActiveFormulaEmbedInteraction, shouldRefocusFormulaEditorOnMouseUp, useFocus } from './hooks/use-focus';
+import { getFormulaEditorMouseUpActions, hasActiveFormulaEmbedInteraction, useFocus } from './hooks/use-focus';
 import { getSelectionAfterLaggingFormulaInput, useFormulaSelecting } from './hooks/use-formula-selection';
 import { useFormulaToken } from './hooks/use-formula-token';
 import { useDocHight, useSheetHighlight } from './hooks/use-highlight';
@@ -511,15 +511,18 @@ export const FormulaEditor = forwardRef((props: IFormulaEditorProps, ref: Ref<IF
         if (hasActiveFormulaEmbedInteraction(formulaEditorContainerRef.current)) {
             return;
         }
-        if (!shouldRefocusFormulaEditorOnMouseUp({
-            isFocusing,
+        const { notifyFocus, refocus } = getFormulaEditorMouseUpActions({
+            isActive: isFocus,
+            isFocusingAtRender: isFocusing,
             isPointerSelecting: docSelectionRenderService?.isOnPointerEvent,
-        })) {
-            return;
+        });
+        if (notifyFocus) {
+            setIsFocus(true);
+            onFocus();
         }
-        setIsFocus(true);
-        onFocus();
-        focus();
+        if (refocus) {
+            focus();
+        }
     };
 
     return (

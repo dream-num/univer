@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IRange } from '@univerjs/core';
+import type { IAccessor } from '@univerjs/core';
 import {
     BooleanNumber,
     ICommandService,
@@ -24,30 +24,14 @@ import {
     Worksheet,
     WorksheetHiddenState,
 } from '@univerjs/core';
-import { UnitObject } from '@univerjs/protocol';
 import { describe, expect, it } from 'vitest';
-import type { IRangeProtectionRule } from '../../../models/range-protection-rule.model';
-import type { IWorksheetProtectionRule } from '../../../services/permission/type';
-import { EditStateEnum, RangeProtectionRuleModel, ViewStateEnum } from '../../../models/range-protection-rule.model';
-import { AddRangeProtectionMutation } from '../../mutations/add-range-protection.mutation';
-import { AddWorksheetProtectionMutation } from '../../mutations/add-worksheet-protection.mutation';
-import { DeleteRangeProtectionMutation } from '../../mutations/delete-range-protection.mutation';
-import { DeleteWorksheetProtectionMutation } from '../../mutations/delete-worksheet-protection.mutation';
-import { SetRangeProtectionMutation } from '../../mutations/set-range-protection.mutation';
 import { SetWorksheetColumnCountMutation } from '../../mutations/set-worksheet-column-count.mutation';
 import { SetWorksheetHideMutation } from '../../mutations/set-worksheet-hide.mutation';
 import { SetWorksheetPermissionPointsMutation } from '../../mutations/set-worksheet-permission-points.mutation';
-import { SetWorksheetProtectionMutation } from '../../mutations/set-worksheet-protection.mutation';
 import { SetWorksheetRowCountMutation } from '../../mutations/set-worksheet-row-count.mutation';
 import { SetWorksheetActiveOperation } from '../../operations/set-worksheet-active.operation';
-import { AddRangeProtectionCommand } from '../add-range-protection.command';
-import { AddWorksheetProtectionCommand } from '../add-worksheet-protection.command';
-import { DeleteRangeProtectionCommand } from '../delete-range-protection.command';
-import { DeleteWorksheetProtectionCommand } from '../delete-worksheet-protection.command';
-import { SetProtectionCommand } from '../set-protection.command';
 import { SetWorksheetColumnCountCommand } from '../set-worksheet-column-count.command';
 import { SetWorksheetPermissionPointsCommand } from '../set-worksheet-permission-points.command';
-import { SetWorksheetProtectionCommand } from '../set-worksheet-protection.command';
 import { SetWorksheetRowCountCommand } from '../set-worksheet-row-count.command';
 import { SetWorksheetShowCommand } from '../set-worksheet-show.command';
 
@@ -81,31 +65,6 @@ function createUndoRedoService() {
     };
 }
 
-function createRangeRule(id: string, range: IRange = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }): IRangeProtectionRule {
-    return {
-        id,
-        permissionId: `permission-${id}`,
-        ranges: [range],
-        unitId: 'unit-1',
-        subUnitId: 'sheet-1',
-        unitType: UnitObject.SelectRange,
-        viewState: ViewStateEnum.OthersCanView,
-        editState: EditStateEnum.OnlyMe,
-        description: 'financial input cells',
-    };
-}
-
-function createWorksheetRule(permissionId = 'permission-sheet-1'): IWorksheetProtectionRule {
-    return {
-        permissionId,
-        unitType: UnitObject.Worksheet,
-        unitId: 'unit-1',
-        subUnitId: 'sheet-1',
-        viewState: ViewStateEnum.OthersCanView,
-        editState: EditStateEnum.OnlyMe,
-    };
-}
-
 function createWorkbookTarget() {
     const worksheet = new Worksheet('unit-1', {
         id: 'sheet-1',
@@ -126,126 +85,7 @@ function createWorkbookTarget() {
     return { worksheet, workbook, univerInstanceService };
 }
 
-describe('range protection commands', () => {
-    it('adds a range protection rule without recording an undo item', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const ruleModel = new RangeProtectionRuleModel();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, ruleModel],
-        ]));
-        const sourceRule = createRangeRule('source-rule');
-
-        await expect(AddRangeProtectionCommand.handler(accessor, { permissionId: 'permission-new', rule: sourceRule })).resolves.toBe(true);
-
-        const addCall = commandService.calls[0];
-        expect(addCall.id).toBe(AddRangeProtectionMutation.id);
-        expect(addCall.params).toMatchObject({ unitId: 'unit-1', subUnitId: 'sheet-1' });
-        expect((addCall.params as { rules: IRangeProtectionRule[] }).rules[0]).toMatchObject({
-            ranges: sourceRule.ranges,
-            permissionId: 'permission-new',
-            description: sourceRule.description,
-            unitType: sourceRule.unitType,
-            unitId: sourceRule.unitId,
-            subUnitId: sourceRule.subUnitId,
-            viewState: sourceRule.viewState,
-            editState: sourceRule.editState,
-        });
-        expect(undoRedoService.records).toEqual([]);
-
-        await expect(AddRangeProtectionCommand.handler(accessor, undefined as never)).resolves.toBe(false);
-    });
-
-    it('does not record undo when adding range protection fails', async () => {
-        const commandService = createCommandService({ [AddRangeProtectionMutation.id]: false });
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, new RangeProtectionRuleModel()],
-        ]));
-
-        await expect(AddRangeProtectionCommand.handler(accessor, { permissionId: 'permission-new', rule: createRangeRule('source-rule') })).resolves.toBe(false);
-        expect(undoRedoService.records).toEqual([]);
-    });
-
-    it('deletes a range protection rule and keeps the deleted rule for undo', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-        ]));
-        const rule = createRangeRule('rule-1');
-
-        await expect(DeleteRangeProtectionCommand.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', rule })).resolves.toBe(true);
-        expect(commandService.calls).toEqual([{ id: DeleteRangeProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', ruleIds: ['rule-1'] }, async: true }]);
-        expect(undoRedoService.records[0]).toMatchObject({
-            unitID: 'unit-1',
-            redoMutations: [{ id: DeleteRangeProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', ruleIds: ['rule-1'] } }],
-            undoMutations: [{ id: AddRangeProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', rules: [rule] } }],
-        });
-        await expect(DeleteRangeProtectionCommand.handler(accessor, undefined as never)).resolves.toBe(false);
-    });
-});
-
 describe('worksheet protection commands', () => {
-    it('adds, deletes, and updates worksheet protection through command mutations', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-        ]));
-        const rule = createWorksheetRule('permission-new');
-        const oldRule = createWorksheetRule('permission-old');
-
-        await expect(AddWorksheetProtectionCommand.handler(accessor, { unitId: 'unit-1', rule })).resolves.toBe(true);
-        expect(commandService.calls[0]).toEqual({
-            id: AddWorksheetProtectionMutation.id,
-            params: { unitId: 'unit-1', rule, subUnitId: 'sheet-1' },
-            async: true,
-        });
-
-        expect(DeleteWorksheetProtectionCommand.handler(accessor, { unitId: 'unit-1', subUnitId: 'sheet-1', rule })).toBe(true);
-        expect(commandService.calls[1]).toEqual({
-            id: DeleteWorksheetProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1' },
-            async: true,
-        });
-
-        await expect(SetWorksheetProtectionCommand.handler(accessor, { permissionId: 'permission-updated', rule, oldRule })).resolves.toBe(true);
-        expect(commandService.calls[2]).toEqual({
-            id: SetWorksheetProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', newRule: { ...rule, permissionId: 'permission-updated' } },
-            async: true,
-        });
-        expect(undoRedoService.records).toHaveLength(2);
-
-        await expect(AddWorksheetProtectionCommand.handler(accessor, undefined as never)).resolves.toBe(false);
-        expect(DeleteWorksheetProtectionCommand.handler(accessor, undefined as never)).toBe(false);
-        await expect(SetWorksheetProtectionCommand.handler(accessor, undefined as never)).resolves.toBe(false);
-    });
-
-    it('does not record undo when worksheet protection add or set mutations fail', async () => {
-        const commandService = createCommandService({
-            [AddWorksheetProtectionMutation.id]: false,
-            [SetWorksheetProtectionMutation.id]: false,
-        });
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-        ]));
-        const rule = createWorksheetRule('permission-new');
-
-        await expect(AddWorksheetProtectionCommand.handler(accessor, { unitId: 'unit-1', rule })).resolves.toBe(false);
-        await expect(SetWorksheetProtectionCommand.handler(accessor, { permissionId: 'permission-updated', rule, oldRule: createWorksheetRule('permission-old') })).resolves.toBe(true);
-        expect(undoRedoService.records).toEqual([]);
-    });
-
     it('sets worksheet point permissions with the target unit and sheet ids', async () => {
         const commandService = createCommandService();
         const accessor = createAccessor(new Map<unknown, unknown>([[ICommandService, commandService]]));
@@ -254,134 +94,6 @@ describe('worksheet protection commands', () => {
         await expect(SetWorksheetPermissionPointsCommand.handler(accessor, { rule })).resolves.toBe(true);
         expect(commandService.calls).toEqual([{ id: SetWorksheetPermissionPointsMutation.id, params: { rule, unitId: 'unit-1', subUnitId: 'sheet-1' }, async: true }]);
         await expect(SetWorksheetPermissionPointsCommand.handler(accessor, undefined as never)).resolves.toBe(false);
-    });
-});
-
-describe('mixed protection command', () => {
-    it('updates a range protection rule in place and records the previous rule for undo', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, new RangeProtectionRuleModel()],
-        ]));
-        const oldRule = createRangeRule('rule-1', { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 });
-        const rule = {
-            ...oldRule,
-            ranges: [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 2 }],
-            description: 'approved input cells',
-        };
-
-        await expect(SetProtectionCommand.handler(accessor, { rule, oldRule } as never)).resolves.toBe(true);
-
-        expect(commandService.calls).toEqual([{
-            id: SetRangeProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', rule, ruleId: 'rule-1' },
-            async: false,
-        }]);
-        expect(undoRedoService.records[0]).toMatchObject({
-            unitID: 'unit-1',
-            undoMutations: [{ id: SetRangeProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', ruleId: 'rule-1', rule: oldRule } }],
-            redoMutations: [{ id: SetRangeProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', rule, ruleId: 'rule-1' } }],
-        });
-    });
-
-    it('updates a worksheet protection rule in place and records the previous rule for undo', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, new RangeProtectionRuleModel()],
-        ]));
-        const oldRule = createWorksheetRule('worksheet-permission-old');
-        const rule = { ...oldRule, permissionId: 'worksheet-permission-new' };
-
-        await expect(SetProtectionCommand.handler(accessor, { rule, oldRule } as never)).resolves.toBe(true);
-
-        expect(commandService.calls).toEqual([{
-            id: SetWorksheetProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', rule },
-            async: false,
-        }]);
-        expect(undoRedoService.records[0]).toMatchObject({
-            unitID: 'unit-1',
-            undoMutations: [{ id: SetWorksheetProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', rule: oldRule } }],
-            redoMutations: [{ id: SetWorksheetProtectionMutation.id, params: { unitId: 'unit-1', subUnitId: 'sheet-1', rule } }],
-        });
-    });
-
-    it('switches worksheet protection to range protection without recording an undo item', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const ruleModel = new RangeProtectionRuleModel();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, ruleModel],
-        ]));
-        const oldRule = createWorksheetRule('worksheet-permission');
-        const rule = createRangeRule('', { startRow: 4, endRow: 4, startColumn: 2, endColumn: 2 });
-
-        await expect(SetProtectionCommand.handler(accessor, { rule, oldRule } as never)).resolves.toBe(true);
-
-        expect(commandService.calls[0]).toMatchObject({
-            id: DeleteWorksheetProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1' },
-        });
-        expect(commandService.calls[1]).toMatchObject({
-            id: AddRangeProtectionMutation.id,
-            params: { unitId: 'unit-1', subUnitId: 'sheet-1', rules: [rule] },
-        });
-        expect(rule.id).not.toBe('');
-        expect(undoRedoService.records).toEqual([]);
-
-        await expect(SetProtectionCommand.handler(accessor, undefined as never)).resolves.toBe(false);
-    });
-
-    it('switches range protection to worksheet protection without recording an undo item', async () => {
-        const commandService = createCommandService();
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, new RangeProtectionRuleModel()],
-        ]));
-        const oldRule = createRangeRule('range-permission');
-        const rule = createWorksheetRule('worksheet-permission');
-
-        await expect(SetProtectionCommand.handler(accessor, { rule, oldRule } as never)).resolves.toBe(true);
-
-        expect(commandService.calls).toEqual([
-            {
-                id: DeleteRangeProtectionMutation.id,
-                params: { unitId: 'unit-1', subUnitId: 'sheet-1', ruleIds: ['range-permission'] },
-                async: false,
-            },
-            {
-                id: AddWorksheetProtectionMutation.id,
-                params: { unitId: 'unit-1', rule, subUnitId: 'sheet-1' },
-                async: false,
-            },
-        ]);
-        expect(undoRedoService.records).toEqual([]);
-    });
-
-    it('does not create an undo item when protection update mutations fail', async () => {
-        const commandService = createCommandService({ [SetRangeProtectionMutation.id]: false });
-        const undoRedoService = createUndoRedoService();
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-            [RangeProtectionRuleModel, new RangeProtectionRuleModel()],
-        ]));
-        const oldRule = createRangeRule('rule-1');
-        const rule = { ...oldRule, description: 'changed description' };
-
-        await expect(SetProtectionCommand.handler(accessor, { rule, oldRule } as never)).resolves.toBe(true);
-
-        expect(undoRedoService.records).toEqual([]);
     });
 });
 

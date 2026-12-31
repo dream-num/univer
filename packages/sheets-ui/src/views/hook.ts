@@ -16,8 +16,10 @@
 
 import type { Workbook } from '@univerjs/core';
 import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { IDefinedNamesService } from '@univerjs/engine-formula';
+import { isDefinedNameVisible } from '@univerjs/sheets';
 import { useDependency, useObservable } from '@univerjs/ui';
-import { map, merge, of, startWith } from 'rxjs';
+import { filter, map, merge, of, startWith } from 'rxjs';
 
 export function useActiveWorkbook(): Workbook | null {
     const univerInstanceService = useDependency(IUniverInstanceService);
@@ -28,6 +30,15 @@ export function useActiveWorkbook(): Workbook | null {
 export function useActiveWorksheet(workbook?: Workbook | null) {
     const worksheet = useObservable(() => workbook?.activeSheet$ ?? of(null), undefined, undefined, [workbook]);
     return worksheet;
+}
+
+export function useVisibleDefinedNames(unitId: string | undefined) {
+    const service = useDependency(IDefinedNamesService);
+    return useObservable(() => service.update$.pipe(
+        filter((event) => event.unitId === unitId),
+        startWith(null),
+        map(() => unitId ? Object.values(service.getDefinedNameMap(unitId) ?? {}).filter(isDefinedNameVisible) : [])
+    ), undefined, true, [service, unitId]);
 }
 
 export function useWorkbooks(): Workbook[] {

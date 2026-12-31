@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { ICellData, IRange } from '@univerjs/core';
-
+import type { Ctor, ICellData, IRange } from '@univerjs/core';
+import { DateSystem, Inject, Injector } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { ArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
 import type { LexerNode } from '../analysis/lexer-node';
@@ -29,13 +29,12 @@ import type {
 import type { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
 import type { FormulaFunctionResultValueType } from '../value-object/primitive-object';
-import { DateSystem, Inject, Injector } from '@univerjs/core';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { normalizeFunctionToken } from '../../basics/function';
 import { matchToken } from '../../basics/token';
 import { COLUMN_LIKE_FUNCTION_NAMES } from '../../functions/column-like-functions';
-import { excelArgumentAcceptsRange, getNestedArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
+import { excelArgumentAcceptsRange, getCycleArgumentArrayContext, getNestedArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
 import { If } from '../../functions/logical/if';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
 import { Indirect } from '../../functions/lookup/indirect';
@@ -48,7 +47,12 @@ import { IFunctionService } from '../../services/function.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { ISuperTableService } from '../../services/super-table.service';
 import { IFormulaUnitReferenceResolver } from '../../services/unit-reference-resolver.service';
-import { getFixedArrayResultRange, isExplicitDynamicArrayFormula } from '../utils/array-object';
+import {
+    getCycleExpansionCache,
+    getFixedArrayResultRange,
+    isExplicitDynamicArrayFormula,
+    withCycleArrayExpansion,
+} from '../utils/array-object';
 import { prefixHandler } from '../utils/prefix-handler';
 import { ArrayValueObject, transformToValueObject, ValueObjectFactory } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
@@ -313,6 +317,10 @@ export class FunctionNode extends BaseAstNode {
             (sheetSizeChanged && this._functionExecutor.needsSheetRowColumnCount);
     }
 
+    usesExecutor(implementation: Ctor<BaseFunction>) {
+        return !this._functionExecutor.isCustom() && this._functionExecutor.constructor === implementation;
+    }
+
     isFunctionExecutorArgumentsIgnoreNumberPattern() {
         return this._functionExecutor.isArgumentsIgnoreNumberPattern();
     }
@@ -491,7 +499,29 @@ export class FunctionNode extends BaseAstNode {
             resultVariant = this._handleCustomResult(resultVariantCustom, dateSystem);
         } else {
             this._handleAddressFunction();
-            resultVariant = this._functionExecutor.calculate(...variants);
+            const cache = getCycleExpansionCache(variants);
+            if (cache?.pendingRangeReads) {
+                // A range argument consumes the whole computed expression, even
+                // when the executor only inspects its shape. Keep references lazy.
+                for (let i = 0; i < variants.length; i++) {
+                    const value = variants[i];
+                    if (value instanceof ArrayValueObject && !cache.pendingRangeReads.has(value) &&
+                        this._getCycleArgumentContext(i, variants.length) === 'reference') {
+                        value.iterator(() => true);
+                    }
+                }
+            }
+            resultVariant = cache
+                ? withCycleArrayExpansion(cache, variants, () => this._functionExecutor.calculate(...variants), this._getCycleArrayContext() === 'array')
+                : this._functionExecutor.calculate(...variants);
+            // A function can create a fresh result matrix. Carry the probe through
+            // metadata propagation and subsequent transforms of its deferred cells.
+            if (resultVariant instanceof ArrayValueObject && this._runtimeService.hasFunctionRefInfoOverride()) {
+                const probe = this._runtimeService.getCalculationCache?.();
+                if (probe?.probingArrayReads && probe.pendingRangeReads && !resultVariant.getCalculationCache()) {
+                    resultVariant.withCalculationCache(probe);
+                }
+            }
         }
 
         return resultVariant;
@@ -565,9 +595,33 @@ export class FunctionNode extends BaseAstNode {
         }
     }
 
+    private _getCycleArgumentContext(index: number, count: number): ArgumentArrayContext | 'reference' {
+        const executor = this._functionExecutor;
+        const context = getCycleArgumentArrayContext(executor.name, index, count);
+        return context === 'scalar' && executor.lazyIfReferenceArrayArgumentIndexes.includes(index) ? 'reference' : context;
+    }
+
+    // Follow element-wise transforms to the argument consuming the result.
+    // Scalar selectors such as INDEX's row and column stop inheritance.
+    private _getCycleArrayContext(): 'array' | 'reference' | 'scalar' {
+        let child: BaseAstNode | undefined;
+        for (let parent = this.getParent(); parent; parent = parent.getParent()) {
+            if (parent instanceof FunctionNode) {
+                const args = parent.getChildren();
+                const context = parent._getCycleArgumentContext(args.indexOf(child ?? this), args.length);
+                if (context !== 'inherit') return context;
+            }
+            child = parent;
+        }
+        return 'scalar';
+    }
+
     private _isArrayIfArgument(): boolean {
         if (this.getToken() !== 'IF') {
             return false;
+        }
+        if (this._runtimeService.getCalculationCache?.()?.probingArrayReads && this._getCycleArrayContext() !== 'scalar') {
+            return true;
         }
         let parent = this.getParent();
         while (parent != null && parent.nodeType !== NodeType.FUNCTION) {

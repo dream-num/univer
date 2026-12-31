@@ -15,37 +15,34 @@
  */
 
 import type { Workbook } from '@univerjs/core';
-import type { ICollaborator, UnitAction } from '@univerjs/protocol';
+import type { UnitAction } from '@univerjs/protocol';
 import {
     IAuthzIoService,
     ICommandService,
     ILogService,
-    IPermissionService,
     IUniverInstanceService,
     LocaleService,
     UniverInstanceType,
 } from '@univerjs/core';
 import { ActionRow, borderTopClassName, Button, clsx, Switch } from '@univerjs/design';
-import { ObjectScope, UnitObject, UnitRole } from '@univerjs/protocol';
+import { UnitRole } from '@univerjs/protocol';
 import {
-    getAllWorksheetPermissionPoint,
+    defaultWorksheetPermissionPoint,
     SetWorksheetPermissionPointsCommand,
+    SheetPermissionInitController,
     WorksheetProtectionPointModel,
 } from '@univerjs/sheets';
 import { IDialogService, useDependency } from '@univerjs/ui';
 import { useEffect, useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
-import {
-    defaultWorksheetUnitActionList,
-    subUnitPermissionTypeMap,
-    UNIVER_SHEET_PERMISSION_DIALOG_ID,
-} from '../../consts/permission';
+import { subUnitPermissionTypeMap, UNIVER_SHEET_PERMISSION_DIALOG_ID } from '../../consts/permission';
 import Spin from './Spin';
 
 interface IPermissionMap {
     [key: string]: {
         text: string;
         allowed: boolean;
+        original?: boolean;
     };
 }
 
@@ -60,24 +57,22 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
     const authzIoService = useDependency(IAuthzIoService);
     const worksheetProtectionPointRuleModel = useDependency(WorksheetProtectionPointModel);
     const dialogService = useDependency(IDialogService);
-    const permissionService = useDependency(IPermissionService);
+    const sheetPermissionInitController = useDependency(SheetPermissionInitController);
+    const commandService = useDependency(ICommandService);
     const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
     const worksheet = workbook.getActiveSheet();
     const unitId = workbook.getUnitId();
     const subUnitId = worksheet.getSheetId();
 
-    const [collaborators, setCollaborators] = useState<ICollaborator[]>([]);
-    const commandService = useDependency(ICommandService);
-    const [loading, setLoading] = useState(() => {
-        const pointRule = worksheetProtectionPointRuleModel.getRule(unitId, subUnitId);
-        return !!pointRule;
-    });
+    const worksheetPointRule = worksheetProtectionPointRuleModel.getRule(unitId, subUnitId);
+    const [loading, setLoading] = useState(!!worksheetPointRule);
 
     const [permissionMap, setPermissionMap] = useState(() => {
         return Object.keys(subUnitPermissionTypeMap).reduce((acc, action) => {
             acc[action] = {
                 text: localeService.t(`sheets-ui.permission.panel.${subUnitPermissionTypeMap[Number(action) as UnitAction]}`),
                 allowed: true,
+                original: worksheetPointRule ? true : undefined,
             };
             return acc;
         }, {} as IPermissionMap);
@@ -85,48 +80,31 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
 
     useEffect(() => {
         let cancelled = false;
-
-        authzIoService.listCollaborators({
-            objectID: unitId,
-            unitID: unitId,
-        }).then((collaborators) => {
-            if (!cancelled) {
-                setCollaborators(collaborators);
-            }
-        }).catch((error) => logService.error(error));
-
-        return () => {
-            cancelled = true;
-        };
-    }, [authzIoService, logService, unitId]);
-
-    useEffect(() => {
-        let cancelled = false;
         let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
-        const worksheetPointRule = worksheetProtectionPointRuleModel.getRule(unitId, subUnitId);
         if (worksheetPointRule) {
             setLoading(true);
 
             authzIoService.list({
                 unitID: unitId,
                 objectIDs: [worksheetPointRule.permissionId],
-                actions: defaultWorksheetUnitActionList,
+                actions: defaultWorksheetPermissionPoint,
             }).then((result) => {
                 if (cancelled) {
                     return;
                 }
 
-                const actions = result[0].strategies.reduce((p, c) => {
-                    if (subUnitPermissionTypeMap[c.action]) {
-                        p[c.action] = {
-                            text: localeService.t(`sheets-ui.permission.panel.${subUnitPermissionTypeMap[c.action]}`),
-                            allowed: c.role !== UnitRole.Owner,
-                        };
+                const { strategies } = result[0];
+                setPermissionMap((current) => {
+                    const actions = { ...current };
+                    for (const { action, role } of strategies) {
+                        if (actions[action]) {
+                            const allowed = role !== UnitRole.Owner;
+                            actions[action] = { ...actions[action], allowed, original: allowed };
+                        }
                     }
-                    return p;
-                }, {} as IPermissionMap);
-                setPermissionMap(actions);
+                    return actions;
+                });
                 loadingTimer = setTimeout(() => {
                     setLoading(false);
                 }, 100);
@@ -139,72 +117,23 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                 clearTimeout(loadingTimer);
             }
         };
-    }, [authzIoService, localeService, logService, subUnitId, unitId, worksheetProtectionPointRuleModel]);
+    }, [authzIoService, logService, unitId, worksheetPointRule]);
 
     const handleChangeActionPermission = async () => {
-        const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-        const worksheet = workbook?.getActiveSheet();
-        if (!worksheet) {
-            throw new Error('No active sheet found');
-        }
-        const unitId = workbook.getUnitId();
-        const subUnitId = worksheet.getSheetId();
-        const pointRule = worksheetProtectionPointRuleModel.getRule(unitId, subUnitId);
+        const changes = Object.keys(permissionMap)
+            .filter((action) => permissionMap[action].allowed !== permissionMap[action].original)
+            .map((action) => ({ action: Number(action) as UnitAction, allowed: permissionMap[action].allowed }));
+        if (!changes.length) return;
 
-        const actions = Object.keys(permissionMap).map((action) => {
-            return {
-                action: Number(action) as UnitAction,
-                role: permissionMap[action].allowed ? UnitRole.Editor : UnitRole.Owner,
-            };
+        const saved = await commandService.executeCommand(SetWorksheetPermissionPointsCommand.id, {
+            unitId,
+            subUnitId,
+            changes,
+            policy: { permissionId: worksheetPointRule?.permissionId ?? null },
         });
-
-        let permissionId = pointRule?.permissionId;
-
-        if (!permissionId) {
-            permissionId = await authzIoService.create({
-                objectType: UnitObject.Worksheet,
-                worksheetObject: {
-                    unitID: unitId,
-                    collaborators,
-                    name: '',
-                    strategies: actions,
-                    scope: {
-                        read: ObjectScope.AllCollaborator,
-                        edit: ObjectScope.AllCollaborator,
-                    },
-                },
-            });
-
-            commandService.executeCommand(SetWorksheetPermissionPointsCommand.id, {
-                rule: {
-                    permissionId,
-                    unitId,
-                    subUnitId,
-                },
-            });
-        } else {
-            authzIoService.update({
-                objectType: UnitObject.Worksheet,
-                objectID: permissionId,
-                unitID: unitId,
-                strategies: actions,
-                share: undefined,
-                name: '',
-                scope: {
-                    read: ObjectScope.AllCollaborator,
-                    edit: ObjectScope.AllCollaborator,
-                },
-                collaborators: undefined,
-            }).then(() => {
-                getAllWorksheetPermissionPoint().forEach((F) => {
-                    const instance = new F(unitId, subUnitId);
-                    const unitActionName = instance.subType;
-                    const action = actions.find((item) => item.action === unitActionName);
-                    if (action) {
-                        permissionService.updatePermissionPoint(instance.id, action.role === UnitRole.Editor);
-                    }
-                });
-            });
+        // Creating a rule already triggers a read. On update, refresh the current user's grants from the saved policy.
+        if (saved && worksheetPointRule) {
+            sheetPermissionInitController.refreshPermission(unitId, worksheetPointRule.permissionId);
         }
     };
 
@@ -222,7 +151,7 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                             <span className="univer-text-sm">{text}</span>
                             <Switch
                                 aria-label={text}
-                                defaultChecked={allowed}
+                                checked={allowed}
                                 onChange={() => {
                                     setPermissionMap({
                                         ...permissionMap,
@@ -251,8 +180,9 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                     </Button>
                     <Button
                         variant="primary"
+                        disabled={loading}
                         onClick={() => {
-                            handleChangeActionPermission();
+                            handleChangeActionPermission().catch((error) => logService.error(error));
                             dialogService.close(UNIVER_SHEET_PERMISSION_DIALOG_ID);
                         }}
                     >

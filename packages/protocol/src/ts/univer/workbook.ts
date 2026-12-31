@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IDocumentMeta } from './doc';
 import type { IResource } from './resource';
 
 export enum CellValueType {
@@ -23,20 +22,6 @@ export enum CellValueType {
     NUMBER = 2,
     BOOLEAN = 3,
     FORCE_STRING = 4,
-    UNRECOGNIZED = -1,
-}
-
-export enum FormulaType {
-    FORMULA_TYPE_NORMAL = 0,
-    FORMULA_TYPE_SHARED = 1,
-    FORMULA_TYPE_ARRAY = 2,
-    FORMULA_TYPE_DATA_TABLE = 3,
-    UNRECOGNIZED = -1,
-}
-
-export enum BooleanNumber {
-    BOOLEAN_NUMBER_FALSE = 0,
-    BOOLEAN_NUMBER_TRUE = 1,
     UNRECOGNIZED = -1,
 }
 
@@ -67,42 +52,6 @@ export interface IWorkbookMeta {
     blockMeta: { [key: string]: ISheetBlockMeta };
     /** The original meta data in JSON format. Cell data is excluded. */
     originalMeta: Uint8Array;
-}
-
-interface ICellValue {
-    strV?: string | undefined;
-    numV?: number | undefined;
-    boolV?: boolean | undefined;
-}
-
-/** Represents the data for a cell. */
-export interface ICellData {
-    /** The value of the cell. */
-    v:
-    | ICellValue
-    | undefined;
-    /** The type of the cell value. */
-    t: CellValueType;
-    /** univer doc */
-    p:
-    | IDocumentMeta
-    | undefined;
-    /** style */
-    s: string;
-    /** formula */
-    f: string;
-    /** formula refId */
-    si: string;
-    /** formula ref, e.g. "A1:B2", reversed for array formulas */
-    ref: string;
-    /** New Excel formulas need to add prefixes for differentiation, e.g., _xlfn._xlws. _xlfn. _xlws. _xludf. */
-    xf: string;
-    ft?:
-    | FormulaType
-    | undefined;
-    fd?:
-    | BooleanNumber
-    | undefined;
 }
 
 export interface ISheetBlock {

@@ -23,6 +23,7 @@ export interface IConditionFormattingPanelProps {
     rule?: IConditionFormattingRule;
     /**
      * Called when editing ends after submission, cancellation, or worksheet activation/removal.
+     * Switching worksheets to pick a formula reference keeps the rule editor open.
      * Does not indicate that saving succeeded or that the sidebar closed.
      */
     onEditorExit?: () => void;

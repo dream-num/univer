@@ -34,6 +34,39 @@ function editSize(start: number, len: number, fs: number): TextXAction[] {
 }
 
 describe('Word character-format ownership', () => {
+    it.each([
+        { start: 0, len: 4, size: 18, first: 'reject', last: 'accept', expected: [18, 18, 18, 18] },
+        { start: 1, len: 2, size: 18, first: 'accept', last: 'reject', expected: [12, 16, 16, 12] },
+        { start: 1, len: 2, size: 12, first: 'accept', last: 'reject', expected: [12, 16, 16, 12] },
+        { start: 0, len: 4, size: 12, first: 'accept', last: 'reject', expected: [16, 16, 16, 16] },
+        { start: 0, len: 4, size: 12, first: 'reject', last: null, expected: [12, 12, 12, 12] },
+    ] as const)('keeps size $size consistent after $first on $len characters', (sample) => {
+        const { start, len, size, first, last, expected } = sample;
+        const body: IDocumentBody = { dataStream: '交付周期\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
+        TextX.apply(body, trackDocumentTextActions(body, editSize(start, len, 16), alice, () => 'first', date));
+        let index = 0;
+        const edit = editSize(0, 4, size);
+        const change = trackWordRunFormatting(body, edit, bob, date, () => `bob-${index++}`, new Set())!;
+        const vote = buildDocumentRevisionDecision(body, 'first', first);
+        const left = TextX.apply(structuredClone(body), vote);
+        const right = TextX.apply(structuredClone(body), change);
+        if (size === 12) expect(right.revisions).toBeUndefined();
+        TextX.apply(left, TextX.transform(change, vote, 'right'));
+        TextX.apply(right, TextX.transform(vote, change, 'left'));
+        expect(left).toEqual(right);
+        const pending = Object.entries(left.revisions ?? {});
+        if (last) {
+            expect(pending.length).toBeGreaterThan(0);
+            for (const [id, revision] of pending) {
+                expect(revision.author).toEqual(bob);
+                TextX.apply(left, buildDocumentRevisionDecision(left, id, last));
+            }
+        }
+        expect(left.revisions).toBeUndefined();
+        const sizes = Array.from('交付周期', (_, i) => left.textRuns?.find((run) => run.st <= i && run.ed > i)?.ts?.fs);
+        expect(sizes).toEqual(expected);
+    });
+
     it.each(['accept', 'reject'] as const)('excludes a concurrent size %s from the next bold proposal', (decision) => {
         const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
         TextX.apply(body, trackDocumentTextActions(body, editSize(0, 4, 18), alice, () => 'size', date));

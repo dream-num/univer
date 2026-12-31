@@ -214,7 +214,15 @@ function removableSpans(
             return true;
         }
         if (!revision.moveId) {
-            return false;
+            // An appended paragraph owns its new terminator. Only remove it
+            // when the surviving text already ends in another paragraph mark.
+            const id = revision.createdParagraphId;
+            if (!id || revision.splitParagraphId ||
+                !body.paragraphs?.some((p) => p.startIndex === start && p.paragraphId === id)) {
+                return false;
+            }
+            const before = original ? originalSuffixStart(body, start) : start;
+            return before > 0 && body.dataStream[before - 1] === '\r';
         }
         const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
             part.moveId === revision.moveId && (part.kind === 'insert' || part.kind === 'insertParagraphMark') ? part.spans : []);

@@ -98,6 +98,8 @@ export interface IDocumentRevisionUpdate {
     restoreOrder?: number;
     /** Other pending values hidden by a later format. Used only to rebase a rejection. */
     formatPeers?: IDocumentRevisionUpdate[];
+    /** Folded formatting resets become proposals only if a concurrent acceptance changes their baseline. */
+    formatResets?: IDocumentRevisionUpdate[];
     /** Original coordinates of other identities touched by this decision. */
     decisionDependencies?: IDocumentRevisionUpdate[];
     /** Empty insertions still held by the listed sibling deletions when this deletion is accepted. */

@@ -23,28 +23,36 @@ import type {
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
-import { captureFormatChanges, propertiesForSpan } from './format-revision';
+import { captureFormatChanges, propertiesForSpan, sameProperty } from './format-revision';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors } from './revision-update';
 
 type Properties = IDocumentFormatRevision['properties'];
-type Piece = IDocumentRevisionSpan & { properties: Properties };
+type Piece = IDocumentRevisionSpan & { properties: Properties; owner?: string };
 
 /** A Word run has a single previous property set and a single reviewer. */
-function previousProperties(earlier: Properties, later: Properties): Properties | undefined {
+function previousProperties(earlier: Properties, later: Properties) {
     const properties = earlier.map((property) => ({ ...property }));
+    const reset: Properties = [];
+    let overwrites = false;
     for (const change of later) {
-        const index = properties.findIndex((p) => p.key === change.key && p.parent === change.parent);
+        const index = properties.findIndex((p) => sameProperty(p, change));
         if (index < 0) {
             properties.push(change);
             continue;
         }
         const old = properties[index];
         if (!Tools.diffValue(old.after, change.before)) return;
-        if (Tools.diffValue(old.before, change.after)) properties.splice(index, 1);
-        else if (change.after === undefined) delete old.after;
-        else old.after = change.after;
+        overwrites = true;
+        if (Tools.diffValue(old.before, change.after)) {
+            properties.splice(index, 1);
+            reset.push(change);
+        } else if (change.after === undefined) {
+            delete old.after;
+        } else {
+            old.after = change.after;
+        }
     }
-    return properties;
+    return { properties, reset, overwrites };
 }
 
 /** Use the newer ownership rule only for unambiguous runs. Threads and captured deletions keep their anchors. */
@@ -81,12 +89,17 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
     }
     const pieces: Piece[] = [];
     const cuts = new Map<string, IDocumentRevisionSpan[]>();
+    const resets = new Map<string, IDocumentRevisionUpdate[]>();
     let overlapsOtherAuthor = false;
-    function append(start: number, end: number, properties: Properties): void {
+    function append(start: number, end: number, properties: Properties, owner?: string): void {
         if (start >= end || !properties.length) return;
         const last = pieces[pieces.length - 1];
-        if (last?.end === start && Tools.diffValue(last.properties, properties)) last.end = end;
-        else pieces.push({ start, end, properties });
+        // A concurrent acceptance may change the baseline of just this owner's range.
+        if (last?.end === start && last.owner === owner && Tools.diffValue(last.properties, properties)) {
+            last.end = end;
+        } else {
+            pieces.push({ start, end, properties, owner });
+        }
     }
     let first = 0;
     for (const change of changes) {
@@ -102,10 +115,28 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
             if (start < at || protectedIds.has(owner.id) || moved.some((span) => span.start < end && start < span.end)) {
                 return;
             }
-            const properties = previousProperties(owner.revision.properties, change.properties);
-            if (!properties) return;
+            const merged = previousProperties(owner.revision.properties, change.properties);
+            if (!merged) return;
+            const { properties, reset, overwrites } = merged;
+            // Returning to the original value withdraws the old proposal locally.
+            // Preserve the writer's intent for OT without creating a second card.
+            if (reset.length) {
+                const pending = resets.get(owner.id) ?? [];
+                pending.push({
+                    revisionId: `${owner.id}:reset:${start}`,
+                    revision: {
+                        kind: 'format',
+                        target: 'textRun',
+                        author,
+                        date,
+                        properties: reset,
+                        spans: [{ start, end }],
+                    },
+                });
+                resets.set(owner.id, pending);
+            }
             append(at, start, change.properties);
-            append(start, end, properties);
+            append(start, end, properties, overwrites ? owner.id : undefined);
             const spans = cuts.get(owner.id) ?? [];
             spans.push({ start, end });
             cuts.set(owner.id, spans);
@@ -129,7 +160,12 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
             }
             if (at < span.end) spans.push({ ...span, start: at });
         }
-        updates.push({ revisionId: id, revision: spans.length ? { ...revision, spans } : null });
+        const formatResets = resets.get(id);
+        updates.push({
+            revisionId: id,
+            revision: spans.length ? { ...revision, spans } : null,
+            ...(formatResets && { formatResets }),
+        });
     }
     const used = new Set(Object.keys(body.revisions));
     for (const { start, end, properties } of pieces) {

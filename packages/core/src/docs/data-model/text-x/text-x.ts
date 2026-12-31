@@ -52,7 +52,7 @@ import {
     splitDeletionHistory,
 } from './rebase-deletion';
 import { rebaseTextFormatDecision } from './rebase-format-decision';
-import { rebaseFormatEdit } from './rebase-format-edit';
+import { rebaseFormatEdit, replacesRejectedFormat } from './rebase-format-edit';
 import {
     appendRevisionAnchors,
     appendRevisionUpdates,
@@ -547,6 +547,12 @@ export class TextX {
             }
             const splits = competingDeletionSplits(own, peers);
             if (splits?.order) textPriority = splits.order < 0 ? 'left' : 'right';
+            // A rejection restores the old style. It must not overwrite the new author's explicit edit.
+            if (!ownDecision && replacesRejectedFormat(own, peerDecisions[0], otherActions)) {
+                textPriority = 'left';
+            } else if (!peerDecisions.length && replacesRejectedFormat(peers, ownDecision, thisActions)) {
+                textPriority = 'right';
+            }
             const opposite = textPriority === 'left' ? 'right' : 'left';
             const concurrent = new Map(peers.map((update) => [update.revisionId, update]));
             const updates = own.filter((update) => {
@@ -592,6 +598,7 @@ export class TextX {
             for (const update of moved) {
                 if (update.decisionDependencies) update.decisionDependencies = moveRevisionUpdates(update.decisionDependencies, second);
                 if (update.formatPeers) update.formatPeers = moveRevisionUpdates(update.formatPeers, second);
+                if (update.formatResets) update.formatResets = moveRevisionUpdates(update.formatResets, second);
             }
             rebaseCoveredInsertions(moved, peers);
             // An undo restores the deleted characters. Its captured ranges describe the restored

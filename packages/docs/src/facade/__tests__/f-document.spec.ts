@@ -23,10 +23,12 @@ import {
     DeleteDirection,
     DocumentFlavor,
     DrawingTypeEnum,
+    HorizontalAlign,
     ICommandService,
     IPermissionService,
     IResourceManagerService,
     IUndoRedoService,
+    NamedStyleType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PageOrientType,
@@ -411,6 +413,62 @@ describe('FDocument', () => {
         expect(document.getAllTrackedChanges()).toHaveLength(0);
         expect(document.save().body?.dataStream).toBe(before.dataStream);
         expect(document.getParagraphs()).toHaveLength(1);
+    });
+
+    it.each([
+        ['append', DocumentFlavor.MODERN],
+        ['append', DocumentFlavor.TRADITIONAL],
+        ['insert', DocumentFlavor.MODERN],
+        ['insert', DocumentFlavor.TRADITIONAL],
+    ] as const)(
+        'keeps the original heading and paragraph handle after accepting %s in flavor %s',
+        async (method, documentFlavor) => {
+            const paragraphStyle = {
+                headingId: 'intro',
+                namedStyleType: NamedStyleType.HEADING_1,
+                horizontalAlign: HorizontalAlign.CENTER,
+            };
+            const data = createDocumentData('append', {
+                dataStream: 'Title\r\n',
+                paragraphs: [{ startIndex: 5, paragraphId: 'original', paragraphStyle }],
+            });
+            data.documentStyle = { ...data.documentStyle, documentFlavor };
+            univer.dispose();
+            createDocumentFacade(data, false);
+            await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+            await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            const original = document.getParagraphs()[0];
+            document.setWriteMode('suggest');
+            const added = method === 'append'
+                ? document.appendParagraph('Summary')
+                : document.insertParagraph(document.getParagraphs().length, 'Summary');
+            expect(added.getId()).not.toBe(original.getId());
+            for (const change of document.getAllTrackedChanges()) expect(change.accept()).toBe(true);
+            document.setWriteMode('direct');
+            expect(original.appendText('!')).toBe(true);
+            const saved = document.save();
+            univer.dispose();
+            createDocumentFacade(saved, false);
+            expect(document.getParagraph('original')?.getText()).toBe('Title!');
+            expect(document.getParagraph(added.getId())?.getText()).toBe('Summary');
+            expect(document.getBody().paragraphs?.[0].paragraphStyle).toEqual(paragraphStyle);
+            expect(document.getBody().paragraphs?.[1].paragraphStyle?.headingId).toBeUndefined();
+        }
+    );
+
+    it('rejects consecutive appends even when the last paragraph mark is rejected before its text', async () => {
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const original = document.getBody();
+        const id = original.paragraphs![0].paragraphId;
+        const text = original.dataStream;
+        document.setWriteMode('suggest');
+        document.appendParagraph('Summary');
+        document.appendParagraph('Next');
+        expect(document.getReviewedText('original')).toBe(text);
+        for (const change of [...document.getAllTrackedChanges()].reverse()) expect(change.reject()).toBe(true);
+        expect(document.getBody().dataStream).toBe(text);
+        expect(document.getParagraphs().map((p) => p.getId())).toEqual([id]);
     });
 
     it('edits document text through body and paragraph operations', () => {

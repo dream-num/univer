@@ -110,6 +110,23 @@ function capturedFormatActions(
     return patches;
 }
 
+export function replacesRejectedFormat(
+    edits: IDocumentRevisionUpdate[],
+    vote: IDocumentRevisionUpdate | undefined,
+    actions: TextXAction[]
+): boolean {
+    if (vote?.decision !== 'reject' || !edits.some((edit) => edit.revisionId === vote.revisionId)) return false;
+    const original = getRevisionUpdates(actions, true).find((u) => u.revisionId === vote.revisionId)?.revision;
+    if (original?.kind !== 'format' || original.target !== 'textRun') return false;
+    return edits.some(({ revisionId, revision }) => {
+        if (revisionId === vote.revisionId) return false;
+        if (revision?.kind !== 'format' || revision.target !== 'textRun') return false;
+        if (!revision.spans.some((s) => original.spans.some((p) => s.start < p.end && p.start < s.end))) return false;
+        return revision.properties.some((p) => original.properties.some((q) =>
+            sameProperty(p, q) && !Tools.diffValue(p.after, q.after)));
+    });
+}
+
 // A Word run can carry the previous author's properties along with the
 // new edit. Once decided, those properties no longer belong to the new vote.
 function rebaseRun(
@@ -167,8 +184,19 @@ export function rebaseFormatEdit(
         }
     }
 
+    // A simultaneous reset to the former value becomes independently
+    // reviewable only once acceptance has changed the baseline.
+    function restoreResets(edit: IDocumentRevisionUpdate) {
+        for (const { revisionId, revision } of edit.formatResets ?? []) {
+            if (revision?.kind !== 'format' || !revision.spans.length) continue;
+            moved.push({ revisionId, revision, createsSplit: true });
+            old.push({ revisionId, revision: null });
+        }
+    }
+
     function rebaseTargets(id: string, format: IDocumentFormatRevision, decision: IDocumentRevisionUpdate['decision']) {
-        const replaced = decision && edits.some((edit) => edit.revisionId === id);
+        const replaced = decision && edits.find((edit) => edit.revisionId === id);
+        if (decision === 'accept' && replaced) restoreResets(replaced);
         for (const edit of edits) {
             if (!edit.revision || edit.revision.moveId || edit.revisionId === id) continue;
             const update = outgoing.get(edit.revisionId);

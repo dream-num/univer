@@ -815,7 +815,18 @@ function decideSpannedRevision(
     const move = revisionPositionMap(actions);
     const anchors: IDeletionAnchor[] = [];
     const removedRows = revision.tableRow || revision.tableCell ? removed : [];
+    // A batch can reject the appended mark before its text. Keep the required
+    // terminator until the last pending insertion using it is removed.
+    const trailingId = reject && revision.kind === 'insertParagraphMark' && !revision.moveId &&
+        !revision.splitParagraphId && !removed.length
+        ? revision.createdParagraphId
+        : undefined;
+    const trailing = trailingId && body.paragraphs?.find((p) => p.paragraphId === trailingId);
     for (const [id, dependent] of Object.entries(body.revisions!)) {
+        if (trailing && dependent.kind === 'insert' && dependent.spans.some((s) => s.end === trailing.startIndex)) {
+            updates.push({ revisionId: id, revision: { ...dependent, trailingParagraphId: trailing.paragraphId } });
+            continue;
+        }
         if (removedRows.length && id !== revisionId) {
             const inside = removedRows.some((removedRow) => 'at' in dependent
                 ? removedRow.start < dependent.at.offset && dependent.at.offset < removedRow.end

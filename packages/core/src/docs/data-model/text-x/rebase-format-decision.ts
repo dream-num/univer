@@ -125,7 +125,7 @@ function rebaseCompetingRejection(
 
 // Replay dependent edits in commit order. The inverse entries already carry
 // the affected proposals, including predecessors retired by the first vote.
-export function rebaseFollowingDecision(
+function rebaseFollowingDecision(
     first: TextXAction[],
     second: TextXAction[],
     own: IDocumentRevisionUpdate,
@@ -177,10 +177,12 @@ export function rebaseFollowingDecision(
 export function rebaseTextFormatDecision(
     first: TextXAction[],
     second: TextXAction[],
-    priority: boolean
+    own: IDocumentRevisionUpdate[],
+    peers: IDocumentRevisionUpdate[]
 ): TextXAction[] | undefined {
-    const own = getRevisionUpdates(first);
-    const peers = getRevisionUpdates(second);
+    const following = rebaseFollowingDecision(first, second, own[0], peers);
+    if (following) return following;
+
     const { revisionId, decision } = own[0];
     const original = originalFormat(own, first, peers, second);
     const other = originalFormat(peers, second, own, first);
@@ -208,9 +210,9 @@ export function rebaseTextFormatDecision(
     if (replayRuns && !second.some((action) => action.t === TextXActionType.RETAIN && action.body)) {
         return appendFormatDecision(withoutRevisionUpdates(first), own, revision, peers[0].revisionId);
     }
-    // For two competing accepts the first committed value owns the overlap.
+    // The committed decision already owns the overlap on both replicas.
     let actions: TextXAction[] = [];
-    if (replayRuns || (decision === 'accept' && priority && peers[0].decision === 'accept')) {
+    if (replayRuns) {
         actions = Tools.deepClone(withoutRevisionUpdates(first));
     } else if (decision === 'reject') {
         actions = restoreFormatActions(body, revision);

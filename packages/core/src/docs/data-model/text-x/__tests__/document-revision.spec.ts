@@ -389,6 +389,39 @@ describe('tracked document text', () => {
         return converge(body, alice, bob, 'left');
     }
 
+    it('keeps the reset when rejecting its successor before the competing size', () => {
+        const body = concurrentFormats({ fs: 16 }, { fs: 14 }, 0, 4);
+        for (const [author, fs] of [['carol', 12], ['dave', 20]] as const) {
+            TextX.apply(body, track(body, [{
+                t: TextXActionType.RETAIN,
+                len: 4,
+                body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: { fs } }] },
+            }], author));
+        }
+        const latest = buildDocumentRevisionDecision(body, 'dave1', 'reject');
+        const original = buildDocumentRevisionDecision(body, 'alice1', 'reject');
+        const result = converge(body, latest, original, 'left');
+        expect(result.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+        expect(Object.keys(result.revisions!)).toEqual(['bob1']);
+    });
+
+    it.each(['reject', 'accept'] as const)('keeps accepted size outside a concurrent partial %s', (decision) => {
+        const body = concurrentFormats({ fs: 16 }, { fs: 14 }, 0, 4);
+        TextX.apply(body, track(body, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { fs: 18 } }] } },
+        ], 'carol'));
+        const whole = buildDocumentRevisionDecision(body, 'bob1', 'accept');
+        const partial = buildDocumentRevisionDecision(body, 'carol1', decision);
+        const result = converge(body, whole, partial, 'left');
+        expect(result.textRuns).toEqual([
+            { st: 0, ed: 1, ts: { fs: 14 } },
+            { st: 1, ed: 3, ts: { fs: decision === 'accept' ? 18 : 16 } },
+            { st: 3, ed: 4, ts: { fs: 14 } },
+        ]);
+        expect(Object.keys(result.revisions!)).toEqual(['alice1']);
+    });
+
     it.each(['accept', 'reject'] as const)('keeps the third proposal when reviewers reject size and %s italics', (decision) => {
         const pair = concurrentFormats({ fs: 16 }, { fs: 16, bl: 1 });
         const body = TextX.apply(pair, track(pair, [{

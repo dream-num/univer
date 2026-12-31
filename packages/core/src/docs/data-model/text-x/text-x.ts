@@ -51,7 +51,7 @@ import {
     splitDeletionAtInput,
     splitDeletionHistory,
 } from './rebase-deletion';
-import { rebaseFollowingDecision, rebaseTextFormatDecision } from './rebase-format-decision';
+import { rebaseTextFormatDecision } from './rebase-format-decision';
 import { rebaseFormatEdit } from './rebase-format-edit';
 import {
     appendRevisionAnchors,
@@ -531,15 +531,13 @@ export class TextX {
             }
             if (ownDecisions.length === 1 && peerDecisions.length === 1) {
                 const after = priority === 'left'
-                    ? rebaseFollowingDecision(otherActions, thisActions, peers[0], own)
-                    : rebaseFollowingDecision(thisActions, otherActions, own[0], peers);
+                    ? rebaseTextFormatDecision(otherActions, thisActions, peers, own)
+                    : rebaseTextFormatDecision(thisActions, otherActions, own, peers);
                 if (after) {
                     if (priority === 'right') return after;
                     // Apply the same pair in server order on the optimistic client.
                     return TextX.compose(TextX.invert(otherActions), TextX.compose(thisActions, after));
                 }
-                const rebased = rebaseTextFormatDecision(thisActions, otherActions, priority === 'left');
-                if (rebased) return rebased;
             }
             const restore = peers.find((update) => update.restoreOrder !== undefined);
             let textPriority = priority;

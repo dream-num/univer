@@ -15,8 +15,8 @@
  */
 
 import type { ICommand, IMutationInfo } from '@univerjs/core';
-import type { ISetSheetTableParams } from '../mutations/set-table-filter.mutation';
 import { CommandType, generateRandomId, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
+import type { ISetSheetTableParams } from '../mutations/set-table-filter.mutation';
 import { cloneTableRecordFilter } from '../../models/filter-util/record-filter';
 import { TableManager } from '../../models/table-manager';
 import { TableColumnFilterTypeEnum } from '../../types/enum';
@@ -33,7 +33,9 @@ export const SetSheetTableFilterCommand: ICommand<ISetSheetTableParams> = {
         const commandService = accessor.get(ICommandService);
         const tableManager = accessor.get(TableManager);
         const tableId = params.tableId || generateRandomId();
-        const tableFilters = tableManager.getTable(params.unitId, tableId)?.getTableFilters();
+        const table = tableManager.getTable(params.unitId, tableId);
+        const subUnitId = params.subUnitId ?? table?.getSubunitId();
+        const tableFilters = table?.getTableFilters();
         const previousFilter = tableFilters?.getColumnFilter(params.column);
         const previousFilterOutRows = [...(tableFilters?.getFilterOutRows() ?? [])];
         const tableFilter = params.tableFilter?.filterType === TableColumnFilterTypeEnum.record
@@ -42,11 +44,12 @@ export const SetSheetTableFilterCommand: ICommand<ISetSheetTableParams> = {
 
         const redos: IMutationInfo[] = [];
         const undos: IMutationInfo[] = [];
+        const baseParams = { ...params, tableId, ...(subUnitId ? { subUnitId } : {}) };
 
-        redos.push({ id: SetSheetTableFilterMutation.id, params: { ...params, tableId, tableFilter } });
+        redos.push({ id: SetSheetTableFilterMutation.id, params: { ...baseParams, tableFilter } });
         undos.push({
             id: SetSheetTableFilterMutation.id,
-            params: { ...params, tableId, tableFilter: previousFilter, filterOutRows: previousFilterOutRows },
+            params: { ...baseParams, tableFilter: previousFilter, filterOutRows: previousFilterOutRows },
         });
 
         const res = sequenceExecute(redos, commandService);

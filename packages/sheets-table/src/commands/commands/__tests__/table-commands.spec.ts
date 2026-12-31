@@ -343,6 +343,7 @@ describe('sheets-table commands', () => {
             [ICommandService, { syncExecuteCommand }],
             [TableManager, {
                 getTable: () => ({
+                    getSubunitId: () => 's1',
                     getTableFilterColumn: () => previousFilter,
                     getTableFilters: () => ({ getColumnFilter: () => previousFilter, getFilterOutRows: () => new Set() }),
                 }),
@@ -372,6 +373,7 @@ describe('sheets-table commands', () => {
                 id: SetSheetTableFilterMutation.id,
                 params: {
                     unitId: 'u1',
+                    subUnitId: 's1',
                     tableId: 't1',
                     column: 1,
                     tableFilter: previousFilter,
@@ -391,6 +393,7 @@ describe('sheets-table commands', () => {
             [ICommandService, { syncExecuteCommand }],
             [TableManager, {
                 getTable: () => ({
+                    getSubunitId: () => 's1',
                     getTableFilters: () => ({
                         getColumnFilter: () => previousFilter,
                         getFilterOutRows: () => previousRows,

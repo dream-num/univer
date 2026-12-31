@@ -452,6 +452,9 @@ describe('Core Table structural, filter, persistence, and batch protocol contrac
             column: 0,
             tableFilter: { filterType: TableColumnFilterTypeEnum.manual, values: ['Feb'] },
         })).toBe(true);
+        const topFilterUndo = env.undoRedo.pitchTopUndoElement()!;
+        expect(topFilterUndo.redoMutations[0]?.params).toMatchObject({ subUnitId: 's1' });
+        expect(topFilterUndo.undoMutations[0]?.params).toMatchObject({ subUnitId: 's1' });
         expect([...table.getTableFilters().getFilterOutRows()]).toEqual([1]);
         expect(env.sheet.isRowFiltered(1)).toBe(true);
         expect(env.sheet.isRowFiltered(2)).toBe(false);

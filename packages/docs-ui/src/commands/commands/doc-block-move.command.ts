@@ -77,7 +77,11 @@ export const MoveDocBlockCommand: ICommand<IMoveDocBlockCommandParams> = {
             ? univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC)
             : univerInstanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
 
-        if (!doc) {
+        if (!doc || doc.getDisabled()) {
+            return false;
+        }
+        const validator = accessor.get(DocBlockMoveValidatorService);
+        if (!validator.canMoveBlock({ unitId: doc.getUnitId(), sourceRange, targetOffset })) {
             return false;
         }
 
@@ -87,7 +91,7 @@ export const MoveDocBlockCommand: ICommand<IMoveDocBlockCommandParams> = {
             sourceRange,
             targetOffset,
         });
-        const { nextDocumentData, movedRange } = accessor.get(DocBlockMoveValidatorService).transformMoveResult({
+        const { nextDocumentData, movedRange } = validator.transformMoveResult({
             unitId: doc.getUnitId(),
             sourceRange,
             targetOffset,
@@ -114,6 +118,7 @@ export const MoveDocBlockCommand: ICommand<IMoveDocBlockCommandParams> = {
             unitId: doc.getUnitId(),
             actions,
             textRanges,
+            trackMove: true,
         }));
     },
 };

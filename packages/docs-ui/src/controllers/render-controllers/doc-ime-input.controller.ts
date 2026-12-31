@@ -23,7 +23,13 @@ import {
     Inject,
     Tools,
 } from '@univerjs/core';
-import { DocSelectionManagerService, DocSkeletonManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+    DocStateEmitService,
+    getRichTextEditCommandId,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
 import type { IEditorInputConfig } from '../../services/selection/doc-selection-render.service';
 import { IMEInputCommand } from '../../commands/commands/ime-input.command';
 import { DocIMEInputManagerService } from '../../services/doc-ime-input-manager.service';
@@ -153,11 +159,9 @@ export class DocIMEInputController extends Disposable implements IRenderModule {
             return;
         }
 
-        /**
-         * IME composition is canceled when the composition content is the same as the previous one on composition end.
-         * In this case, we need to finalize the composition and reset the IME state.
-         */
-        if (!isUpdate && content === this._previousIMEContent) {
+        // An embedded editor still needs the final command to commit its preview to the host.
+        if (!isUpdate && content === this._previousIMEContent && !this._docImeInputManagerService.hasTrackedPreview() &&
+            getRichTextEditCommandId(this._commandService, unitId) === RichTextEditingMutation.id) {
             this._finalizeComposition();
             this._resetIME();
             return;

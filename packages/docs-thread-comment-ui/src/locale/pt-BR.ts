@@ -18,7 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'Revisão',
         panel: {
+            allItems: 'Todos os comentários e alterações',
+            empty: 'Nenhum comentário ou alteração',
+            replyToChange: 'Responder a esta alteração',
             title: 'Gerenciamento de Comentários',
             addComment: 'Adicionar comentário',
             openComments: 'Abrir comentários',

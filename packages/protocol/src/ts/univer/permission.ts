@@ -88,6 +88,8 @@ export enum UnitAction {
     RecoverHistory = 43,
     ViewHistory = 44,
     CreatePermissionObject = 45,
+    SuggestChanges = 46,
+    ReviewChanges = 47,
     UNRECOGNIZED = -1,
 }
 

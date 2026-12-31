@@ -27,7 +27,9 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    DocReviewService,
     DocSelectionManagerService,
+    ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
     setDocumentPermissionValue,
     UniverDocsPlugin,
@@ -131,6 +133,7 @@ describe('AddDocCommentComment', () => {
 
         commandService = get(ICommandService);
         commandService.registerCommand(AddDocCommentComment);
+        commandService.registerCommand(ReviewDocumentRevisionCommand);
         commandService.registerCommand(CreateDocTextRangeCommentCommand);
         commandService.registerCommand(AddDocCommentDecorationMutation);
         commandService.registerCommand(AddCommentMutation);
@@ -141,7 +144,9 @@ describe('AddDocCommentComment', () => {
         container.dispose();
     });
 
-    it('adds a thread comment to an explicit document range and makes it active', async () => {
+    it.each(['direct', 'suggest'] as const)('adds a range comment in %s mode and makes it active', async (mode) => {
+        const doc = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID)!;
+        get(DocReviewService).setWriteMode(doc, mode);
         const comment = createComment();
         const result = await commandService.executeCommand(AddDocCommentComment.id, {
             unitId: DOC_ID,
@@ -154,6 +159,7 @@ describe('AddDocCommentComment', () => {
         });
 
         expect(result).toBe(true);
+        expect(doc.getBody()?.revisions).toBeUndefined();
 
         const thread = get(ThreadCommentModel).getThread(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, comment.id);
         expect(thread?.root).toMatchObject({

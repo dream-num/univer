@@ -35,7 +35,7 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocContentInsertService, DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocContentInsertService, DocSelectionManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 import { getCurrentParagraph } from './util';
 
 interface IListOperationCommandParams {
@@ -76,7 +76,7 @@ export const ListOperationCommand: ICommand<IListOperationCommandParams> = {
         const unitId = docDataModel.getUnitId();
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -151,7 +151,7 @@ export const ChangeListTypeCommand: ICommand<IChangeListTypeCommandParams> = {
 
         const jsonX = JSONX.getInstance();
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -219,7 +219,7 @@ export const ChangeListNestingLevelCommand: ICommand<IChangeListNestingLevelComm
         });
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -316,7 +316,7 @@ export const ToggleCheckListCommand: ICommand<IToggleCheckListCommandParams> = {
         const unitId = docDataModel.getUnitId();
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -420,7 +420,7 @@ export const QuickListCommand: ICommand<IQuickListCommandParams> = {
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, docDataModel.getUnitId()),
             params: {
                 unitId: docDataModel.getUnitId(),
                 actions: [],
@@ -536,7 +536,7 @@ function insertList(accessor: IAccessor, listType: PresetListType, trigger: stri
         return false;
     }
     const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-        id: RichTextEditingMutation.id,
+        id: getRichTextEditCommandId(commandService, docDataModel.getUnitId()),
         params: {
             unitId: docDataModel.getUnitId(),
             actions: [],

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody } from '../../../../types/interfaces/i-document-data';
+import type { IDocumentBody, IParagraph } from '../../../../types/interfaces/i-document-data';
 import { insertTextToContent } from '../../../../shared/doc-tool';
 import {
     insertBlockRanges,
@@ -35,7 +35,8 @@ export function updateAttributeByInsert(
     body: IDocumentBody,
     insertBody: IDocumentBody,
     textLength: number,
-    currentIndex: number
+    currentIndex: number,
+    split?: IParagraph
 ) {
     const originalDataStream = body.dataStream;
     body.dataStream = insertTextToContent(body.dataStream, currentIndex, insertBody.dataStream);
@@ -47,9 +48,16 @@ export function updateAttributeByInsert(
         ].sort((left, right) => left - right);
     }
 
+    if (body.blockSettings?.length || insertBody.blockSettings?.length) {
+        body.blockSettings = [
+            ...(body.blockSettings ?? []).map((entry) => entry.startIndex < currentIndex ? entry : { ...entry, startIndex: entry.startIndex + textLength }),
+            ...(insertBody.blockSettings ?? []).filter((entry) => entry.value !== null).map((entry) => ({ ...entry, startIndex: currentIndex + entry.startIndex })),
+        ].sort((left, right) => left.startIndex - right.startIndex);
+    }
+
     insertTextRuns(body, insertBody, textLength, currentIndex);
 
-    insertParagraphs(body, insertBody, textLength, currentIndex, false, originalDataStream);
+    insertParagraphs(body, insertBody, textLength, currentIndex, false, originalDataStream, split);
 
     insertSectionBreaks(body, insertBody, textLength, currentIndex);
 

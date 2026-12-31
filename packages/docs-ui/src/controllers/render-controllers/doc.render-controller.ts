@@ -48,6 +48,7 @@ import {
     JSON1,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
+    Optional,
     PositionedObjectLayoutType,
     RxDisposable,
     TextXActionType,
@@ -56,6 +57,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    DocInterceptorService,
     DocLayoutExecutorService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
@@ -64,6 +66,7 @@ import {
 import {
     DocBackground,
     Documents,
+    getDocumentRevisionAppearance,
     IRenderManagerService,
     Layer,
     PageLayoutType,
@@ -569,6 +572,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
     private _continuousIdleId: number | null = null;
     private _continuousLookahead: { viewportBottom: number; run: () => void } | null = null;
     private _changesetRenderScheduled = false;
+    private _cancelReviewFrame: (() => void) | null = null;
     private _pendingChangesetLayoutRequest: IDocLayoutWorkerEditBatch | null = null;
     private readonly _editLayoutProgress$ = new Subject<{
         progress: IDocumentLayoutProgress;
@@ -608,7 +612,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         @Inject(ThemeService) private readonly _themeService: ThemeService,
         @Inject(DocLayoutExecutorService) private readonly _docLayoutExecutorService: DocLayoutExecutorService,
         @Inject(DocLayoutInteractionService) private readonly _docLayoutInteractionService: DocLayoutInteractionService,
-        @ILogService private readonly _logService: ILogService
+        @ILogService private readonly _logService: ILogService,
+        @Optional(DocInterceptorService) private readonly _docInterceptorService?: DocInterceptorService
     ) {
         super();
 
@@ -744,6 +749,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
         this._pendingWorkerHandoff = null;
         this._pendingWorkerEditBatch = null;
+        this._cancelReviewFrame?.();
+        this._cancelReviewFrame = null;
         this._pendingChangesetLayoutRequest = null;
         this._latestLayoutRestart = null;
         this._fontInitialization = null;
@@ -808,7 +815,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             undefined,
             false
         );
-        if (options.reuseMainBaseline) {
+        const reviewLayout = skeleton.requiresReviewLayout;
+        if (options.reuseMainBaseline && !reviewLayout) {
             // Offset-preserving render metadata does not change Worker geometry.
             // Keep any older pending batch intact, but do not create a false
             // background-layout task for this Main-only publication.
@@ -823,6 +831,21 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const workerOptions = isInitialLayout
             ? options
             : this._accumulateWorkerEditBatch(options);
+        // A foreground pass over the editable body would publish the wrong
+        // glyphs (and caret) where a deleted fragment occupies display space.
+        if (reviewLayout) {
+            this._scheduleWorkerLayout(
+                layoutRequestId,
+                unitId,
+                skeleton,
+                options,
+                workerOptions,
+                undefined,
+                mainThreadCallbacks,
+                preserveInactiveViewportAnchor
+            );
+            return;
+        }
         if (isInitialLayout) {
             this._pendingWorkerEditBatch = null;
             this._scheduleInitialInteractionWindow(
@@ -1355,12 +1378,14 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 true
             ));
         };
+        const refreshReviewSelection = skeleton.requiresReviewLayout;
         this._layoutCoordinator.scheduleWorker(
             unitId,
             skeleton,
             this._docLayoutExecutorService,
             {
                 ...workerOptions,
+                decorationPresentations: this._docInterceptorService?.getDecorationPresentations(),
                 ...(appliedPageCount == null ? {} : { appliedPageCount }),
                 ...(acknowledgedLayoutVersion == null
                     ? {}
@@ -1375,8 +1400,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     unitId,
                     skeleton,
                     options,
-                    false,
-                    false,
+                    refreshReviewSelection,
+                    refreshReviewSelection,
                     preserveInactiveViewportAnchor,
                     layoutRequestId,
                     true,
@@ -1409,6 +1434,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         );
     }
 
+    private _fallbackLayout(skeleton: DocumentSkeleton, options: IDocLayoutScheduleOptions, callbacks: DocLayoutCoordinatorCallbacks): void {
+        if (skeleton.requiresReviewLayout) {
+            skeleton.makeDirty(true);
+            this._docSkeletonManagerService.recalculate();
+            return;
+        }
+        this._layoutCoordinator.schedule(skeleton, options, callbacks);
+    }
+
     private _handleWorkerLayoutFailure(
         layoutRequestId: number,
         unitId: string,
@@ -1435,7 +1469,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     : '[DocRenderController]: Worker layout failed; using main-thread layout.',
                 error
             );
-            this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
+            this._fallbackLayout(skeleton, options, mainThreadCallbacks);
             return;
         }
 
@@ -1464,7 +1498,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 return;
             }
             this._logService.error('[DocRenderController]: document layout Worker recovery failed; using main-thread layout.', recoveryError);
-            this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
+            this._fallbackLayout(skeleton, options, mainThreadCallbacks);
         });
     }
 
@@ -2134,8 +2168,12 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 mutationLayoutImpact,
                 bodyRanges.map((range) => range.startOffset)
             );
-            if (executionOptions?.fromChangeset) {
+            if (executionOptions?.fromChangeset || (executionOptions?.deferReviewLayout && params.reviewSubmission?.kind === 'decision')) {
                 this._scheduleChangesetRender(anchor, invalidation);
+                return;
+            }
+            if (executionOptions?.fromCollab && params.reviewSubmission?.kind === 'decision' && !textRanges?.length) {
+                this._scheduleChangesetRender(anchor, invalidation, true);
                 return;
             }
             const activeRange = this._getActiveEditingRange(unitId);
@@ -2221,7 +2259,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
 
     private _scheduleChangesetRender(
         anchor: number | undefined,
-        invalidation: IDocumentLayoutInvalidation | undefined
+        invalidation: IDocumentLayoutInvalidation | undefined,
+        onFrame = false
     ): void {
         const pending = this._pendingChangesetLayoutRequest;
         this._pendingChangesetLayoutRequest = pending == null
@@ -2237,7 +2276,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
 
         this._changesetRenderScheduled = true;
-        queueMicrotask(() => {
+        const render = () => {
+            this._cancelReviewFrame = null;
             this._changesetRenderScheduled = false;
             if (this._disposed) {
                 return;
@@ -2250,11 +2290,18 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 request?.anchor,
                 request?.invalidation
             );
-        });
+        };
+        if (onFrame) {
+            this._cancelReviewFrame = this._scheduleVisualFrame(render);
+        } else {
+            queueMicrotask(render);
+        }
     }
 
     private _initThemeListener() {
         this.disposeWithMe(combineLatest([this._themeService.currentTheme$, this._themeService.darkMode$]).pipe(takeUntil(this.dispose$)).subscribe(() => {
+            const component = this._context.mainComponent;
+            if (component instanceof Documents) component.setRevisionTheme(this._themeService, this._context.engine.canvasColorService, getDocumentRevisionAppearance(this._context.unit));
             this._syncCanvasBackground();
             this._markDocumentRenderDirty();
         }));

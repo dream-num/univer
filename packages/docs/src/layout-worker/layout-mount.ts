@@ -70,6 +70,8 @@ export class WorkerLayoutMount extends Disposable {
 
     start(request: IDocLayoutStartRequest, sessionEpoch: number): number {
         const generation = this.layoutSession.start({
+            decorationPresentations: request.decorationPresentations,
+            review: request.review,
             waitForHyphenationPatterns: true,
             reason: request.reason,
             anchor: request.anchor,

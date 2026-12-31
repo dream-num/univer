@@ -20,13 +20,13 @@ import type {
     ICommandInfo,
     IDocumentBody,
     IDocumentStyle,
+    ISectionBreak,
     ISize,
     ITable,
     ITables,
     JSONXActions,
-    PageOrientType,
 } from '@univerjs/core';
-import type { IRichTextEditingMutationParams } from '@univerjs/docs';
+import type { IDocumentSectionUpdate, IRichTextEditingMutationParams } from '@univerjs/docs';
 import {
     CommandType,
     DocumentFlavor,
@@ -34,9 +34,17 @@ import {
     IUniverInstanceService,
     JSONX,
     MODERN_DOCUMENT_DEFAULT_MARGIN,
+    PageOrientType,
+    Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocHistoryAction, getTopLevelSectionBreaks, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    DocHistoryAction,
+    DocReviewService,
+    getTopLevelSectionBreaks,
+    RichTextEditingMutation,
+    UpdateDocumentSectionCommand,
+} from '@univerjs/docs';
 
 export interface IDocPageSetupCommandParams {
     pageSize: ISize;
@@ -132,6 +140,28 @@ function updateTopLevelSectionPageSetup(
     });
 }
 
+function getPageSetupSuggestions(sections: ISectionBreak[], defaults: IDocumentStyle, params: IDocPageSetupCommandParams): IDocumentSectionUpdate[] | null {
+    const { pageSize, pageOrient } = params;
+    const { width, height } = pageSize;
+    if (width === undefined || height === undefined || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+    const swap = pageOrient === PageOrientType.LANDSCAPE ? width < height : width > height;
+    const size = swap ? { width: height, height: width } : pageSize;
+    const updates: IDocumentSectionUpdate[] = [];
+    for (const section of sections) {
+        const config: IDocumentSectionUpdate['config'] = {};
+        if (!Tools.diffValue(section.pageSize ?? defaults.pageSize, size)) config.pageSize = size;
+        if ((section.pageOrient ?? defaults.pageOrient ?? PageOrientType.PORTRAIT) !== pageOrient) config.pageOrient = pageOrient;
+        for (const key of ['marginTop', 'marginBottom', 'marginLeft', 'marginRight'] as const) {
+            if ((section[key] ?? defaults[key] ?? 0) !== params[key]) config[key] = params[key];
+        }
+        if (config.marginLeft !== undefined && section.docxMarginLeft !== undefined) {
+            config.docxMarginLeft = Math.max(0, config.marginLeft - (section.docxGutter ?? 0));
+        }
+        if (Object.keys(config).length) updates.push({ sectionId: section.sectionId, config });
+    }
+    return updates;
+}
+
 export const DocPageSetupCommand: ICommand<IDocPageSetupCommandParams> = {
     id: 'docs.command.page-setup',
     type: CommandType.COMMAND,
@@ -146,6 +176,15 @@ export const DocPageSetupCommand: ICommand<IDocPageSetupCommandParams> = {
         const jsonX = JSONX.getInstance();
         const documentStyle = docDataModel.getDocumentStyle();
         const snapshot = docDataModel.getSnapshot();
+        if (documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL &&
+            (documentFlavor === undefined || documentFlavor === DocumentFlavor.TRADITIONAL) &&
+            accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest') {
+            const sections = snapshot.body && getTopLevelSectionBreaks(snapshot.body);
+            if (!sections?.length || !pageSize) return false;
+            const updates = getPageSetupSuggestions(sections, documentStyle, params);
+            if (!updates) return false;
+            return !updates.length || commandService.syncExecuteCommand(UpdateDocumentSectionCommand.id, { unitId: docDataModel.getUnitId(), updates });
+        }
         const newDocumentStyle: IDocumentStyle = {
             ...documentStyle,
             documentFlavor: documentFlavor ?? documentStyle.documentFlavor,

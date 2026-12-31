@@ -166,9 +166,8 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
         if (!unit) {
             return null;
         }
-        const resources = this._resourceManagerService.getResources(unitId, unit.type);
-        const snapshot = Tools.deepClone(unit.getSnapshot()) as { resources: typeof resources } & T;
-        snapshot.resources = resources;
+        const snapshot = Tools.deepClone(unit.getSnapshot()) as { resources: IResources } & T;
+        snapshot.resources = this._resourceManagerService.getResources(unitId, unit.type, snapshot.resources);
         return snapshot;
     }
 }

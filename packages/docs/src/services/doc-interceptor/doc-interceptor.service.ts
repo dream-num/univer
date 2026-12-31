@@ -17,6 +17,7 @@
 import type { DocumentDataModel, ICustomDecorationForInterceptor, ICustomRangeForInterceptor, IInterceptor, Nullable } from '@univerjs/core';
 import type { DocumentViewModel, IRenderContext, IRenderModule } from '@univerjs/engine-render';
 import { composeInterceptors, Disposable, DisposableCollection, DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, Inject, remove, toDisposable } from '@univerjs/core';
+import type { IDocLayoutStartOptions } from '../doc-layout-executor.service';
 import { DocSkeletonManagerService } from '../doc-skeleton-manager.service';
 import { DOC_INTERCEPTOR_POINT } from './interceptor-const';
 
@@ -78,6 +79,30 @@ export class DocInterceptorService extends Disposable implements IRenderModule {
         const key = name as unknown as string;
         const interceptors = this._interceptorsByName.get(key) as unknown as Array<typeof name>;
         return composeInterceptors<T, C>(interceptors || []);
+    }
+
+    getDecorationPresentations(): IDocLayoutStartOptions['decorationPresentations'] {
+        const unit = this._context.unit;
+        const entries: NonNullable<IDocLayoutStartOptions['decorationPresentations']> = [];
+        const resolve = this.fetchThroughInterceptors(DOC_INTERCEPTOR_POINT.CUSTOM_DECORATION);
+        const collect = (model: DocumentDataModel, segmentId: string) => {
+            const customDecorations = model.getCustomDecorations() ?? [];
+            for (const decoration of customDecorations) {
+                const state = resolve(decoration, {
+                    unitId: model.getUnitId(),
+                    index: decoration.startIndex,
+                    customDecorations,
+                });
+                if (state?.active || state?.show === false) {
+                    entries.push({ segmentId, id: decoration.id, active: !!state.active, show: state.show !== false });
+                }
+            }
+        };
+        collect(unit, '');
+        unit.headerModelMap.forEach(collect);
+        unit.footerModelMap.forEach(collect);
+        unit.noteModelMap.forEach(collect);
+        return entries.length ? entries : undefined;
     }
 
     interceptDocumentViewModel(viewModel: DocumentViewModel) {

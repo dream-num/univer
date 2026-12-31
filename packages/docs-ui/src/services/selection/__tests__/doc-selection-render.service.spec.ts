@@ -38,6 +38,7 @@ import {
 } from '@univerjs/core';
 import {
     DocLayoutExecutorService,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateEmitService,
@@ -438,6 +439,7 @@ function createRealSelectionRenderService(options: {
 function createCompositionInputTestBed() {
     const univer = new Univer();
     const injector = univer.__getInjector();
+    injector.add([DocReviewService]);
     injector.add([DocSelectionManagerService]);
     injector.add([DocLayoutExecutorService]);
     injector.add([DocStateEmitService]);

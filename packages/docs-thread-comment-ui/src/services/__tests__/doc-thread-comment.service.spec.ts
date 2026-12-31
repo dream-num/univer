@@ -16,19 +16,16 @@
 
 import { Injector } from '@univerjs/core';
 import { ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
-import { ISidebarService } from '@univerjs/ui';
+import { ContextMenuHostService, DesktopSidebarService, IContextMenuHostService, ISidebarService } from '@univerjs/ui';
 import { describe, expect, it } from 'vitest';
 import { DocThreadCommentService } from '../doc-thread-comment.service';
-
-class TestSidebarService {}
-
-class TestThreadCommentPanelService {}
 
 describe('DocThreadCommentService', () => {
     it('should track adding comment lifecycle', () => {
         const injector = new Injector();
-        injector.add([ISidebarService, { useClass: TestSidebarService }]);
-        injector.add([ThreadCommentPanelService, { useClass: TestThreadCommentPanelService }]);
+        injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
+        injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
+        injector.add([ThreadCommentPanelService]);
         injector.add([DocThreadCommentService]);
         const service = injector.get(DocThreadCommentService);
 

@@ -15,7 +15,7 @@
  */
 
 import type { IParagraph } from '@univerjs/core';
-import { CustomRangeType, DataStreamTreeTokenType, SpecialCharacterKind } from '@univerjs/core';
+import { CustomRangeType, DataStreamTreeTokenType, SpecialCharacterKind, Tools } from '@univerjs/core';
 import type { ISectionBreakConfig } from '../../../../../basics/interfaces';
 import type { DataStreamTreeNode } from '../../../view-model/data-stream-tree-node';
 import type { DocumentViewModel } from '../../../view-model/document-view-model';
@@ -98,24 +98,25 @@ export function ArabicHandler(
     sectionBreakConfig: ISectionBreakConfig,
     paragraph: IParagraph
 ) {
-    // Combine Arabic phrases
     const config = getFontCreateConfig(index, viewModel, paragraphNode, sectionBreakConfig, paragraph);
-    const glyph = [];
+    const start = paragraphNode.contentStartIndex + index;
+    let run = viewModel.getTextRun(start);
     let step = 0;
-
-    for (let i = 0; i < charArray.length; i++) {
-        const newChar = charArray[i];
-        if (hasArabic(newChar)) {
-            glyph.push(newChar);
-            step++;
-        } else {
-            break;
+    while (step < charArray.length && hasArabic(charArray[step])) {
+        if (step && (!run || start + step >= run.ed)) {
+            const next = viewModel.getTextRun(start + step);
+            if (next !== run) {
+                const font = getFontCreateConfig(index + step, viewModel, paragraphNode, sectionBreakConfig, paragraph);
+                if (!Tools.diffValue(font.fontStyle, config.fontStyle)) break;
+                run = next;
+            }
         }
+        step++;
     }
 
     return {
         step,
-        glyphGroup: [createSkeletonLetterGlyph(glyph.join(''), config)],
+        glyphGroup: [createSkeletonLetterGlyph(charArray.slice(0, step), config)],
     };
 }
 

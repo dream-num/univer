@@ -18,7 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'Gözden geçir',
         panel: {
+            allItems: 'Tüm yorumlar ve değişiklikler',
+            empty: 'Yorum veya değişiklik yok',
+            replyToChange: 'Bu değişikliği yanıtla',
             title: 'Yorum Yönetimi',
             addComment: 'Yorum ekle',
             openComments: 'Yorumlar',

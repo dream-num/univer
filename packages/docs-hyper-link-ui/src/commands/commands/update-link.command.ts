@@ -15,7 +15,17 @@
  */
 
 import type { DocumentDataModel, ICommand } from '@univerjs/core';
-import { BuildTextUtils, CommandType, CustomRangeType, getBodySlice, ICommandService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import {
+    BuildTextUtils,
+    CommandType,
+    CustomRangeType,
+    getBodySlice,
+    ICommandService,
+    IUniverInstanceService,
+    JSONX,
+    TextX,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DocSelectionManagerService, replaceSelectionFactory } from '@univerjs/docs';
 import { DocHyperLinkCommandId } from '@univerjs/docs-hyper-link';
 import { getDocHyperLinkTargetProperties } from '../../utils/hyper-link-target';
@@ -56,9 +66,20 @@ export const UpdateDocHyperLinkCommand: ICommand<IUpdateDocHyperLinkCommandParam
         const unchangedLabel = params.label === BuildTextUtils.transform.getPlainText(original.dataStream).replace(/[\u001F\u001E]/g, '');
         const textRun = original.textRuns?.[0];
         if (textRun && !unchangedLabel) {
-            textRun.ed = params.label.length + 1;
+            textRun.ed = params.label.length;
         }
 
+        const target = getDocHyperLinkTargetProperties(payload, doc.getBody(), oldLink?.properties);
+        const start = currentSelection.startOffset!;
+        const end = currentSelection.endOffset!;
+        // Word's Edit Hyperlink dialog assigns TextToDisplay directly. Typing in
+        // the label continues to use normal text suggestions.
+        const renameOnly = !unchangedLabel && !!oldLink && oldLink.startIndex === start && oldLink.endIndex + 1 === end &&
+            Object.entries(target).every(([key, value]) => oldLink.properties?.[key] === value) &&
+            !(oldLink.properties?.url && !('url' in target)) &&
+            /^[^\u0000-\u001F]+$/u.test(params.label) && /^[^\u0000-\u001F]+$/u.test(original.dataStream) &&
+            !oldBody.customRanges?.some((range) => range !== oldLink && range.startIndex < end && start <= range.endIndex) &&
+            !oldBody.customDecorations?.some((range) => range.startIndex < end && start <= range.endIndex);
         const replaceSelection = replaceSelectionFactory(accessor, {
             unitId,
             body: {
@@ -69,7 +90,7 @@ export const UpdateDocHyperLinkCommand: ICommand<IUpdateDocHyperLinkCommandParam
                     startIndex: 0,
                     endIndex: (unchangedLabel ? original.dataStream.length : params.label.length) - 1,
                     properties: {
-                        ...getDocHyperLinkTargetProperties(payload, doc.getBody(), oldLink?.properties),
+                        ...target,
                         ...(oldLink?.properties?.textStyleMode ? { textStyleMode: oldLink.properties.textStyleMode } : null),
                         ...(oldLink?.properties?.textColorMode ? { textColorMode: oldLink.properties.textColorMode } : null),
                     },
@@ -87,6 +108,16 @@ export const UpdateDocHyperLinkCommand: ICommand<IUpdateDocHyperLinkCommandParam
             return false;
         }
 
+        if (renameOnly && oldLink) {
+            const label = params.label;
+            const edit = new TextX().retain(start).insert(label.length, {
+                dataStream: label,
+                ...(textRun ? { textRuns: [textRun] } : {}),
+                customRanges: [{ ...oldLink, startIndex: 0, endIndex: label.length - 1 }],
+            }).delete(end - start);
+            replaceSelection.params.actions = JSONX.getInstance().editOp(edit.serialize());
+            replaceSelection.params.writeMode = 'direct';
+        }
         return commandService.syncExecuteCommand(replaceSelection.id, replaceSelection.params);
     },
 };

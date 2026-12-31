@@ -41,7 +41,7 @@ describe('DocLayoutProgress', () => {
     });
 
     it('renders localized, centered footer progress with accessible values', () => {
-        mocks.progress = { progress: 19, reason: 'initial', unitId: 'doc-1' };
+        mocks.progress = { progress: 19, phase: 'initial', unitId: 'doc-1' };
 
         const markup = renderToStaticMarkup(<DocLayoutProgress />);
 
@@ -55,7 +55,7 @@ describe('DocLayoutProgress', () => {
     });
 
     it('localizes both edit phases and exposes a percentage only for measured progress', () => {
-        mocks.progress = { progress: null, reason: 'edit', unitId: 'doc-1' };
+        mocks.progress = { progress: null, phase: 'edit', unitId: 'doc-1' };
         const updating = renderToStaticMarkup(<DocLayoutProgress />);
         expect(updating).toContain('role="progressbar"');
         expect(updating).toContain('aria-label="Updating layout…"');
@@ -66,5 +66,18 @@ describe('DocLayoutProgress', () => {
         const measured = renderToStaticMarkup(<DocLayoutProgress />);
         expect(measured).toContain('aria-label="Laying out edited document…"');
         expect(measured).toContain('aria-valuenow="12"');
+    });
+
+    it('labels provisional pagination and final page delivery with their own progress semantics', () => {
+        mocks.progress = { progress: null, phase: 'resolving', unitId: 'doc-1' };
+        const pending = renderToStaticMarkup(<DocLayoutProgress />);
+        expect(pending).toContain('aria-label="Finalizing pagination…"');
+        expect(pending).not.toContain('aria-valuenow');
+        expect(pending).not.toContain('%');
+
+        mocks.progress = { progress: 25, phase: 'publishing', unitId: 'doc-1' };
+        const pages = renderToStaticMarkup(<DocLayoutProgress />);
+        expect(pages).toContain('aria-label="Updating pages…"');
+        expect(pages).toContain('aria-valuenow="25"');
     });
 });

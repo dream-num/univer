@@ -313,6 +313,7 @@ export const CreateDocTextRangeCommentCommand: ICommand<ICreateDocTextRangeComme
                 id: RichTextEditingMutation.id,
                 params: {
                     ...prepared.decorationMutationParams,
+                    writeMode: 'direct',
                     textRanges: null,
                     noNeedSetTextRange: true,
                 },

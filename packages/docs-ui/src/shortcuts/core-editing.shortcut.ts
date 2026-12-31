@@ -16,12 +16,11 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { IShortcutItem } from '@univerjs/ui';
-import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { DataStreamTreeTokenType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
-import { EnterCommand } from '../commands/commands/auto-format.command';
-import { BreakLineCommand } from '../commands/commands/break-line.command';
+import { EnterCommand, InsertDocControlCharacterCommand } from '../commands/commands/auto-format.command';
 import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
 import { CloseHeaderFooterCommand } from '../commands/commands/doc-header-footer.command';
 import { whenDocAndEditorFocused, whenDocAndEditorFocusedWithBreakLine, whenTextEditorFocused } from './utils';
@@ -33,9 +32,18 @@ export const BreakLineShortcut: IShortcutItem = {
 };
 
 export const SoftBreakLineShortcut: IShortcutItem = {
-    id: BreakLineCommand.id,
+    id: InsertDocControlCharacterCommand.id,
     preconditions: whenDocAndEditorFocusedWithBreakLine,
     binding: KeyCode.ENTER | MetaKeys.SHIFT,
+    // An unmarked vertical tab is the same manual line break used by DOCX import.
+    staticParameters: { value: DataStreamTreeTokenType.COLUMN_BREAK },
+};
+
+export const PageBreakShortcut: IShortcutItem = {
+    id: InsertDocControlCharacterCommand.id,
+    preconditions: whenDocAndEditorFocusedWithBreakLine,
+    binding: KeyCode.ENTER | MetaKeys.CTRL_COMMAND,
+    staticParameters: { value: DataStreamTreeTokenType.PAGE_BREAK },
 };
 
 export const DeleteLeftShortcut: IShortcutItem = {

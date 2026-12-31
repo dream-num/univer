@@ -14,15 +14,62 @@
  * limitations under the License.
  */
 
-import type { ICommand } from '@univerjs/core';
-import { CommandType, ICommandService, sequenceExecuteAsync } from '@univerjs/core';
+import type { DocumentDataModel, ICommand } from '@univerjs/core';
+import {
+    CommandType,
+    DataStreamTreeTokenType,
+    ICommandService,
+    IUniverInstanceService,
+    sequenceExecuteAsync,
+    SHEET_EDITOR_UNITS,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { DocSelectionManagerService, InsertTextCommand } from '@univerjs/docs';
+import { getTextRunForSelection } from '../../basics/paragraph';
 import { DocAutoFormatService } from '../../services/doc-auto-format.service';
+import { DocMenuStyleService } from '../../services/doc-menu-style.service';
+import { getEditorRuntimeConfig } from '../../services/editor/editor-runtime-config';
 
 const TabCommandId = 'doc.command.tab';
 
 export interface ITabCommandParams {
     shift?: boolean;
 }
+
+const inlineCharacters = [DataStreamTreeTokenType.TAB, DataStreamTreeTokenType.COLUMN_BREAK, DataStreamTreeTokenType.PAGE_BREAK] as const;
+type InlineCharacter = typeof inlineCharacters[number];
+
+export const InsertDocControlCharacterCommand: ICommand<{ value: InlineCharacter }> = {
+    id: 'doc.command.insert-control-character',
+    type: CommandType.COMMAND,
+    handler(accessor, params) {
+        const unit = accessor.get(IUniverInstanceService).getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
+        const selections = accessor.get(DocSelectionManagerService);
+        const range = selections.getActiveTextRange();
+        const body = unit?.getSelfOrHeaderFooterModel(range?.segmentId)?.getBody();
+        if (!unit || !range || !body || !params || !inlineCharacters.includes(params.value) || selections.getRectRanges()?.length) {
+            return false;
+        }
+        const unitId = unit.getUnitId();
+        const styles = accessor.get(DocMenuStyleService);
+        const style = getTextRunForSelection(
+            body,
+            range,
+            styles.getDefaultStyle(),
+            styles.getStyleCache(),
+            SHEET_EDITOR_UNITS.includes(unitId),
+            getEditorRuntimeConfig(unit)?.inheritParagraphStartStyle === true
+        );
+        const offset = range.startOffset + 1;
+        return accessor.get(ICommandService).syncExecuteCommand(InsertTextCommand.id, {
+            unitId,
+            range,
+            segmentId: range.segmentId,
+            body: { dataStream: params.value, textRuns: [{ ...style, st: 0, ed: 1 }] },
+            textRanges: [{ startOffset: offset, endOffset: offset, collapsed: true, segmentId: range.segmentId, style: range.style }],
+        });
+    },
+};
 
 export const TabCommand: ICommand<ITabCommandParams> = {
     id: TabCommandId,

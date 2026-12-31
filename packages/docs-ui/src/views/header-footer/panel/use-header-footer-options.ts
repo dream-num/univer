@@ -22,14 +22,26 @@ import {
     generateRandomId,
     getSectionHeaderFooterReferenceKey,
     ICommandService,
+    IConfirmService,
     IUniverInstanceService,
+    LocaleService,
     resolveSectionHeaderFooterReference,
+    Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSkeletonManagerService, RichTextEditingMutation, SetSectionHeaderFooterLinkCommand } from '@univerjs/docs';
+import { MessageType } from '@univerjs/design';
+import {
+    canUnlinkHeaderFooter,
+    DocReviewService,
+    DocSkeletonManagerService,
+    isDirectHeaderFooterReplacement,
+    RichTextEditingMutation,
+    SetSectionHeaderFooterLinkCommand,
+} from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
-import { ILayoutService, useDependency } from '@univerjs/ui';
-import { useEffect, useReducer } from 'react';
+import { ILayoutService, IMessageService, useDependency } from '@univerjs/ui';
+import { useEffect, useReducer, useRef } from 'react';
+import type { LocaleKey } from '../../../locale/types';
 import {
     CloseHeaderFooterCommand,
     CoreHeaderFooterCommandId,
@@ -80,6 +92,10 @@ export function useHeaderFooterOptions(unitId: string) {
     const commandService = useDependency(ICommandService);
 
     const layoutService = useDependency(ILayoutService);
+    const messageService = useDependency(IMessageService);
+    const confirmService = useDependency(IConfirmService);
+    const review = useDependency(DocReviewService);
+    const localeService = useDependency(LocaleService);
 
     const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)!.with(DocSelectionRenderService)!;
     const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
@@ -91,6 +107,7 @@ export function useHeaderFooterOptions(unitId: string) {
         return snapshot == null ? undefined : { ...getDocPageSectionContext(snapshot, page), page };
     };
     const [, refresh] = useReducer((revision: number) => revision + 1, 0);
+    const pendingLinkRef = useRef<ReturnType<typeof getLinkTarget>>(undefined);
     useEffect(() => {
         const commandListener = commandService.onCommandExecuted((command) => {
             if (command.id === RichTextEditingMutation.id && (command.params as IRichTextEditingMutationParams | undefined)?.unitId === unitId) {
@@ -98,11 +115,16 @@ export function useHeaderFooterOptions(unitId: string) {
             }
         });
         const segmentListener = docSelectionRenderService.segmentContext$.subscribe(() => refresh());
+        const focusListener = univerInstanceService.focused$.subscribe((focusedId) => {
+            if (focusedId !== unitId) pendingLinkRef.current = undefined;
+        });
         return () => {
+            pendingLinkRef.current = undefined;
+            focusListener.unsubscribe();
             commandListener.dispose();
             segmentListener.unsubscribe();
         };
-    }, [commandService, docSelectionRenderService, unitId]);
+    }, [commandService, docSelectionRenderService, unitId, univerInstanceService]);
     const sectionContext = getCurrentSectionContext();
     const config = sectionContext?.config;
     const options: IHeaderFooterProps = {
@@ -230,34 +252,80 @@ export function useHeaderFooterOptions(unitId: string) {
         });
     };
 
-    const handleLinkToPreviousChange = async (linked: boolean) => {
+    const getLinkTarget = () => {
+        if (!docDataModel || univerInstanceService.getFocusedUnit() !== docDataModel) return;
         const context = getCurrentSectionContext();
-        if (!context?.sectionId || context.sectionIndex <= 0 || !docDataModel) {
+        if (!context?.sectionId || context.sectionIndex <= 0) {
             return;
         }
         const currentEditArea = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
         const kind = currentEditArea === DocumentEditArea.FOOTER ? 'footer' : 'header';
         const currentVariant = getHeaderFooterVariant(context.config, docSelectionRenderService.getSegmentPage(), context.page);
         const key = getSectionHeaderFooterReferenceKey(kind, currentVariant);
-        const segmentId = generateRandomId(6);
+        const currentSegmentId = context.section?.[key];
         const previousSegmentId = resolveSectionHeaderFooterReference(
             docDataModel.getDocumentStyle(),
             context.sections,
             context.sectionIndex - 1,
             key
         ).segmentId;
-        const success = await commandService.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
-            unitId,
+        const resources = kind === 'header' ? docDataModel.getSnapshot().headers : docDataModel.getSnapshot().footers;
+        const current = currentSegmentId ? resources?.[currentSegmentId] : undefined;
+        const previous = previousSegmentId ? resources?.[previousSegmentId] : undefined;
+        return {
             sectionId: context.sectionId,
+            previousSectionId: context.sections[context.sectionIndex - 1].sectionId,
             kind,
             variant: currentVariant,
+            currentSegmentId,
+            previousSegmentId,
+            current,
+            previous,
+            writeMode: review.getWriteMode(docDataModel),
+            resources: review.getStoryResources(docDataModel, current?.body, previous?.body),
+        };
+    };
+
+    const handleLinkToPreviousChange = async (linked: boolean) => {
+        const target = getLinkTarget();
+        if (!target) return;
+        if (!linked && !canUnlinkHeaderFooter(target.previous?.body)) {
+            messageService.show({
+                type: MessageType.Warning,
+                content: localeService.t<LocaleKey>('docs-ui.headerFooter.resolveBeforeUnlink'),
+            });
+            return;
+        }
+        if (linked) {
+            // The dialog only authorizes replacing the stories that were shown when it opened.
+            const pending = Tools.deepClone(target);
+            pendingLinkRef.current = pending;
+            const direct = pending.writeMode === 'suggest' && isDirectHeaderFooterReplacement(pending.current?.body, pending.previous?.body);
+            const question = localeService.t<LocaleKey>('docs-ui.headerFooter.confirmLinkToPrevious');
+            const confirmed = await confirmService.confirm({
+                id: 'doc.confirm.link-header-footer',
+                title: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.linkToPrevious') },
+                children: {
+                    title: direct ? localeService.t<LocaleKey>('docs-ui.headerFooter.confirmDirectLink', question) : question,
+                },
+            });
+            if (pendingLinkRef.current !== pending) return;
+            pendingLinkRef.current = undefined;
+            if (!confirmed || !Tools.diffValue(pending, getLinkTarget())) return;
+        }
+        const segmentId = generateRandomId(6);
+        const success = await commandService.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
+            unitId,
+            sectionId: target.sectionId,
+            kind: target.kind,
+            variant: target.variant,
             linkedToPrevious: linked,
             ...(linked ? {} : { segmentId }),
         });
-        if (!success) {
+        if (!success || univerInstanceService.getFocusedUnit() !== docDataModel) {
             return;
         }
-        docSelectionRenderService.setSegment(linked ? previousSegmentId ?? '' : segmentId);
+        docSelectionRenderService.setSegment(linked ? target.previousSegmentId ?? '' : segmentId);
         layoutService.focus();
     };
 

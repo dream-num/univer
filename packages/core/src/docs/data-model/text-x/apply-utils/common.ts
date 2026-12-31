@@ -181,7 +181,8 @@ export function insertParagraphs(
     textLength: number,
     currentIndex: number,
     isUpdate = false,
-    originalDataStream = body.dataStream
+    originalDataStream = body.dataStream,
+    trackedSplit?: IParagraph
 ) {
     if (!body.paragraphs && !insertBody.paragraphs?.length) {
         return;
@@ -198,8 +199,12 @@ export function insertParagraphs(
         normalizeInsertedParagraphIdsForDocument(paragraphs, insertParagraphs, currentIndex, {
             freshenSplitParagraph: true,
             preserveExplicitSplitParagraphIds: Boolean((insertBody as unknown as Record<string, unknown>)[RESTORE_INSERTED_PARAGRAPH_IDS]),
-            preserveExplicitParagraphIds: Boolean((insertBody as unknown as Record<string, unknown>)[PRESERVE_INSERTED_PARAGRAPH_IDS]),
+            // A tracked split normally transfers its new ID to the remainder.
+            // A restored separator already owns the source ID, including on redo.
+            preserveExplicitParagraphIds: (!trackedSplit || trackedSplit.paragraphId === insertParagraphs?.[0]?.paragraphId) &&
+                Boolean(Reflect.get(insertBody, PRESERVE_INSERTED_PARAGRAPH_IDS)),
             dataStream: originalDataStream,
+            trackedSplit,
         });
     }
 
@@ -240,12 +245,20 @@ export function insertParagraphs(
     }
 }
 
+export function getRestoredParagraphId(source: string, reserved: ReadonlySet<string | undefined>): string {
+    let ordinal = 1;
+    let id = `${source}_restored_${ordinal}`;
+    while (reserved.has(id)) id = `${source}_restored_${++ordinal}`;
+    return id;
+}
+
 export function normalizeInsertedParagraphIdsForDocument(
     paragraphs: IParagraph[] | undefined,
     insertParagraphs: IParagraph[] | undefined,
     currentIndex: number,
     options: {
         freshenSplitParagraph: boolean;
+        trackedSplit?: IParagraph;
         preserveExplicitSplitParagraphIds?: boolean;
         preserveExplicitParagraphIds?: boolean;
         preserveMissingParagraphIds?: boolean;
@@ -257,7 +270,7 @@ export function normalizeInsertedParagraphIdsForDocument(
         return false;
     }
 
-    const splitParagraph = getParagraphSplitByInsert(paragraphs, currentIndex, options.dataStream);
+    const splitParagraph = options.trackedSplit ?? getParagraphSplitByInsert(paragraphs, currentIndex, options.dataStream);
     const firstSplitInsertIndex = splitParagraph ? getFirstInsertedParagraphIndex(insertParagraphs) : -1;
     const splitParagraphId = splitParagraph?.paragraphId;
     const firstInsertedParagraphId = firstSplitInsertIndex === -1 ? undefined : insertParagraphs[firstSplitInsertIndex].paragraphId;
@@ -277,9 +290,19 @@ export function normalizeInsertedParagraphIdsForDocument(
 
     if (splitParagraphId && firstSplitInsertIndex !== -1 && !shouldPreserveExplicitSplitParagraphId) {
         const firstInsertParagraph = insertParagraphs[firstSplitInsertIndex];
-        splitRemainderParagraph = firstInsertedParagraphId != null && firstInsertedParagraphId !== splitParagraphId
-            ? cloneInsertedParagraphWithId(firstInsertParagraph, existingParagraphIds, options.preserveMissingParagraphIds ?? false)
-            : cloneParagraphWithId(firstInsertParagraph, existingParagraphIds, false);
+        if (options.freshenSplitParagraph && options.preserveExplicitParagraphIds && firstInsertedParagraphId === splitParagraphId) {
+            // Restoring a deleted paragraph mark gives its old identity back to the
+            // left paragraph. Replaying the decision must give the remainder the
+            // same identity on every peer, including when another restore preceded it.
+            const reserved = new Set([...existingParagraphIds, ...insertParagraphs.map((paragraph) => paragraph.paragraphId)]);
+            const remainderId = getRestoredParagraphId(splitParagraphId, reserved);
+            splitRemainderParagraph = { ...firstInsertParagraph, paragraphId: remainderId };
+            existingParagraphIds.add(remainderId);
+        } else {
+            splitRemainderParagraph = firstInsertedParagraphId != null && firstInsertedParagraphId !== splitParagraphId
+                ? cloneInsertedParagraphWithId(firstInsertParagraph, existingParagraphIds, options.preserveMissingParagraphIds ?? false)
+                : cloneParagraphWithId(firstInsertParagraph, existingParagraphIds, false);
+        }
 
         if (options.freshenSplitParagraph && splitRemainderParagraph.paragraphId) {
             splitParagraph.paragraphId = splitRemainderParagraph.paragraphId;
@@ -360,7 +383,14 @@ const PARAGRAPH_CONTAINER_TOKENS = new Set<string>([
     DataStreamTreeTokenType.BLOCK_END,
 ]);
 
-function getParagraphSplitByInsert(paragraphs: IParagraph[], currentIndex: number, dataStream?: string): IParagraph | undefined {
+export function hasParagraphContainerBoundary(dataStream: string, start: number, end: number): boolean {
+    for (let offset = start; offset < end; offset++) {
+        if (PARAGRAPH_CONTAINER_TOKENS.has(dataStream[offset])) return true;
+    }
+    return false;
+}
+
+export function getParagraphSplitByInsert(paragraphs: IParagraph[], currentIndex: number, dataStream?: string): IParagraph | undefined {
     const sortedParagraphs = [...paragraphs].sort((left, right) => left.startIndex - right.startIndex);
 
     for (let i = 0; i < sortedParagraphs.length; i++) {
@@ -405,7 +435,7 @@ export function insertSectionBreaks(
     body.sectionBreaks ??= [];
     const { sectionBreaks } = body;
     const insertSectionBreaks = insertBody.sectionBreaks;
-    normalizeInsertedSectionIdsForDocument(sectionBreaks, insertSectionBreaks);
+    normalizeInsertedSectionIdsForDocument(body, insertBody);
 
     for (let i = 0, len = sectionBreaks.length; i < len; i++) {
         const sectionBreak = sectionBreaks[i];
@@ -434,15 +464,25 @@ export function insertSectionBreaks(
 }
 
 export function normalizeInsertedSectionIdsForDocument(
-    sectionBreaks: ISectionBreak[] | undefined,
-    insertSectionBreaks: ISectionBreak[] | undefined,
+    body: IDocumentBody,
+    insertBody: IDocumentBody,
     reservedSectionIds: Set<string> = new Set()
 ): void {
+    const insertSectionBreaks = insertBody.sectionBreaks;
     if (!insertSectionBreaks?.length) {
         return;
     }
 
-    const existingSectionIds = new Set(sectionBreaks?.map((sectionBreak) => sectionBreak.sectionId) ?? []);
+    // A move can insert a table before deleting its previous occurrence. Its
+    // cell sections retain their identities, just like the moved paragraphs.
+    const moving = insertBody.tables?.length === 1 && Reflect.get(insertBody, PRESERVE_INSERTED_PARAGRAPH_IDS)
+        ? body.tables?.find((table) => table.tableId === insertBody.tables![0].tableId)
+        : undefined;
+    const existingSectionIds = new Set<string>();
+    for (const section of body.sectionBreaks ?? []) {
+        if (moving && section.startIndex >= moving.startIndex && section.startIndex < moving.endIndex) continue;
+        existingSectionIds.add(section.sectionId);
+    }
     for (const sectionId of reservedSectionIds) {
         existingSectionIds.add(sectionId);
     }
@@ -801,6 +841,7 @@ export function insertCustomRanges(
     textLength: number,
     currentIndex: number
 ) {
+    if (!body.customRanges && !insertBody.customRanges?.length) return;
     if (!body.customRanges) {
         body.customRanges = [];
     }
@@ -1116,7 +1157,8 @@ function deleteCustomBlockMetadata(
 }
 
 export function deleteCustomBlocks(body: IDocumentBody, textLength: number, currentIndex: number) {
-    body.customBlocks ??= [];
+    // A reversible plain-text deletion must preserve the absence of an optional collection.
+    if (!body.customBlocks) return [];
     return deleteCustomBlockMetadata(body, textLength, currentIndex, 'customBlocks');
 }
 

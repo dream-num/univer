@@ -24,6 +24,7 @@ export interface ISetTextSelectionsOperationParams {
     segmentId: string;
     // Whether it occurs at the same time as text editing.
     isEditing: boolean;
+    fromReviewCard?: boolean;
     style: ITextSelectionStyle;
     ranges: ITextRangeWithStyle[];
 }

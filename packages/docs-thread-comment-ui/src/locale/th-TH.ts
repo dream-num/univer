@@ -18,7 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'ตรวจทาน',
         panel: {
+            allItems: 'ข้อคิดเห็นและการเปลี่ยนแปลงทั้งหมด',
+            empty: 'ไม่มีข้อคิดเห็นหรือการเปลี่ยนแปลง',
+            replyToChange: 'ตอบกลับการเปลี่ยนแปลงนี้',
             title: 'จัดการความคิดเห็น',
             addComment: 'เพิ่มความคิดเห็น',
             openComments: 'ความคิดเห็น',

@@ -16,6 +16,7 @@
 
 import { IPermissionService, IUniverInstanceService, SHEET_EDITOR_UNITS, UniverInstanceType } from '@univerjs/core';
 import { DocSelectionManagerService, DocSkeletonManagerService, getDocumentPermissionValue } from '@univerjs/docs';
+import { DOC_REVIEW_PANEL } from '@univerjs/docs-ui';
 import { DocumentEditArea, IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
 import { getMenuHiddenObservable, ISidebarService, MenuItemType } from '@univerjs/ui';
@@ -25,7 +26,6 @@ import {
     StartAddCommentOperation,
     ToggleCommentPanelOperation,
 } from '../commands/operations/show-comment-panel.operation';
-import { DOCS_THREAD_COMMENT_PANEL } from '../common/const';
 
 type MenuAccessor = Parameters<typeof getMenuHiddenObservable>[0];
 
@@ -99,14 +99,9 @@ export function AddDocCommentMenuItemFactory(accessor: MenuAccessor) {
         tooltip: 'docs-thread-comment-ui.panel.addComment',
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC, undefined, SHEET_EDITOR_UNITS),
         disabled$: combineLatest([
-            accessor.get(DocSelectionManagerService).textSelection$.pipe(
-                debounceTime(16),
-                map(() => shouldDisableAddComment(accessor)),
-                startWith(shouldDisableAddComment(accessor))
-            ),
+            accessor.get(DocSelectionManagerService).textSelection$.pipe(debounceTime(16), startWith(undefined)),
             getCommentPermissionDisabled$(accessor),
-        ]).pipe(map(([selectionDisabled, permissionDisabled]) =>
-            selectionDisabled || permissionDisabled)),
+        ]).pipe(map(() => shouldDisableAddComment(accessor)), distinctUntilChanged()),
     };
 }
 
@@ -116,7 +111,7 @@ export function ToolbarDocCommentMenuItemFactory(accessor: MenuAccessor) {
     return {
         activated$: defer(() => sidebarService.sidebarOptions$.pipe(
             startWith(sidebarService.options),
-            map((options) => options.visible === true && options.children?.label === DOCS_THREAD_COMMENT_PANEL),
+            map((options) => options.visible === true && options.children?.label === DOC_REVIEW_PANEL),
             distinctUntilChanged()
         )),
         id: ToggleCommentPanelOperation.id,

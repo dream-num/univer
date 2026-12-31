@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
-import type { BooleanNumber, DocumentDataModel, ICommand, IDocumentBody, IHeaderAndFooterBase, IMutationInfo, JSONXActions } from '@univerjs/core';
+import type {
+    BooleanNumber,
+    DocumentDataModel,
+    ICommand,
+    IHeaderAndFooterBase,
+    IMutationInfo,
+    JSONXActions,
+} from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     CommandType,
-    createParagraphId,
-    createSectionId,
     DocumentFlavor,
     generateRandomId,
     ICommandService,
@@ -28,6 +32,8 @@ import {
     JSONX,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { getEmptyHeaderFooterBody } from '../../utils/header-footer-body';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export enum HeaderFooterType {
@@ -58,37 +64,6 @@ export interface ICreateHeaderFooterCommandParams {
     createMode?: HeaderFooterCreateMode;
     /** Optional stable section id. Omit to configure the document-level default. */
     sectionId?: string;
-}
-
-export function getEmptyHeaderFooterBody(): IDocumentBody {
-    return {
-        dataStream: '\r\n',
-        textRuns: [{
-            st: 0,
-            ed: 0,
-            ts: {
-                fs: 9,
-            },
-        }],
-        customBlocks: [],
-        paragraphs: [
-            {
-                startIndex: 0,
-                paragraphId: createParagraphId(new Set()),
-                paragraphStyle: {
-                    spaceAbove: { v: 0 },
-                    lineSpacing: 1.5,
-                    spaceBelow: { v: 0 },
-                },
-            },
-        ],
-        sectionBreaks: [
-            {
-                sectionId: createSectionId(new Set()),
-                startIndex: 1,
-            },
-        ],
-    };
 }
 
 export function createHeaderFooterAction(

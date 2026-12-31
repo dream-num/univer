@@ -62,6 +62,11 @@ export { UnitModel, UniverInstanceType } from './common/unit';
 export { isSafeUrl, normalizeUrl, resolveWithBasePath } from './common/url';
 export * from './docs';
 export {
+    getDrawingTextId,
+    getDrawingTextSegmentId,
+    hydrateDocumentDrawingText,
+} from './docs/data-model/drawing-text';
+export {
     getDocumentParagraphStyleForUpdate,
     resolveDocumentParagraphBullet,
     resolveDocumentParagraphStyle,
@@ -69,6 +74,76 @@ export {
     resolveDocumentTextStyle,
 } from './docs/data-model/paragraph-style';
 export type { IResolveDocumentParagraphStyleOptions } from './docs/data-model/paragraph-style';
+export {
+    DocumentReviewView,
+    getDocumentMoveRejectionBody,
+    getDocumentNestedInsertionContent,
+    getDocumentReviewBody,
+    getDocumentReviewCardGroups,
+    getDocumentReviewDecisionDependencies,
+    getDocumentReviewedText,
+    getDocumentReviewKind,
+    getDocumentReviewTextRuns,
+    getDocumentTrackedChangeIds,
+    getDocumentTrackedChangesById,
+    getRemovableInsertionSpans,
+    hasDocumentReviewData,
+    isFormattingOnInsertedText,
+    matchesDocumentReviewFilter,
+} from './docs/data-model/revision-text';
+export type {
+    IDocumentReviewFilter,
+    IDocumentReviewTextRun,
+    IDocumentRevisionContentPart,
+    IDocumentRevisionPosition,
+    IDocumentTrackedChangeLocation,
+} from './docs/data-model/revision-text';
+export type {
+    IDocumentRevisionUpdate,
+} from './docs/data-model/text-x/action-types';
+export {
+    buildDocumentRevisionDecision,
+    deletesDocumentRevisionText,
+    trackDocumentTextActions,
+} from './docs/data-model/text-x/document-revision';
+export {
+    restoreFormatActions,
+} from './docs/data-model/text-x/format-revision';
+export {
+    inheritDocumentHyperlink,
+} from './docs/data-model/text-x/hyperlink-revision';
+export {
+    DocumentRevisionConflictError,
+} from './docs/data-model/text-x/rebase-deletion';
+export {
+    captureDocumentRevisionAnchors,
+} from './docs/data-model/text-x/revision-update';
+export {
+    getRevisionUpdates,
+    withoutRevisionUpdates,
+} from './docs/data-model/text-x/revision-update';
+export {
+    buildScopedMoveDecision,
+    getDocumentMoveRange,
+} from './docs/data-model/text-x/scoped-move';
+export {
+    getDeletedCellControlEffect,
+    getMergedCellDeletionIds,
+    getTableFormatPositions,
+    getTableFormatRestorations,
+    getTableProperty,
+    getTableResizeGroups,
+    isTableFormatProperty,
+    projectRemovedTableCell,
+    projectRemovedTableRows,
+} from './docs/data-model/text-x/table-format-revision';
+export type {
+    ITableFormatPositions,
+    TableFormatTarget,
+} from './docs/data-model/text-x/table-format-revision';
+export {
+    trackWordRunFormatting,
+} from './docs/data-model/text-x/word-run-format';
 export { getSdtBindingKey, getSdtBindingValue } from './docs/sdt-binding';
 export { EventState, EventSubject, fromEventSubject } from './observer/observable';
 export type { IEventObserver } from './observer/observable';

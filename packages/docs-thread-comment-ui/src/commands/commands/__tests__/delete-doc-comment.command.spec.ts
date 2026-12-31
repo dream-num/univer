@@ -15,8 +15,17 @@
  */
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
-import { CustomDecorationType, ICommandService, IPermissionService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
 import {
+    CustomDecorationType,
+    ICommandService,
+    IPermissionService,
+    IUniverInstanceService,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DocReviewService,
+    ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
     setDocumentPermissionValue,
     UniverDocsPlugin,
@@ -64,16 +73,18 @@ describe('DeleteDocCommentComment', () => {
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         commandService = injector.get(ICommandService);
         commandService.registerCommand(DeleteDocCommentComment);
+        commandService.registerCommand(ReviewDocumentRevisionCommand);
     });
 
     afterEach(() => {
         univer.dispose();
     });
 
-    it('removes the comment decoration from the document', async () => {
+    it.each(['direct', 'suggest'] as const)('removes a comment anchor in %s mode', async (mode) => {
         const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
         injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
 
+        injector.get(DocReviewService).setWriteMode(doc, mode);
         const ok = await commandService.executeCommand(DeleteDocCommentComment.id, { unitId: 'doc-1', commentId: 'c1' });
 
         expect(ok).toBe(true);

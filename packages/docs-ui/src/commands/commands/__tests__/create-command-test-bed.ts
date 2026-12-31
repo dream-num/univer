@@ -20,6 +20,7 @@ import {
     BooleanNumber,
     DisposableCollection,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+    ICommandService,
     ILogService,
     Inject,
     Injector,
@@ -33,10 +34,13 @@ import {
 } from '@univerjs/core';
 import {
     DocBlockMoveValidatorService,
+    DocReviewService,
+    DocRichTextEditController,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
+    ReviewDocumentRevisionCommand,
 } from '@univerjs/docs';
 import { DocumentViewModel, IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { BehaviorSubject, takeUntil } from 'rxjs';
@@ -116,6 +120,7 @@ export function createCommandTestBed(docData?: IDocumentData, dependencies?: Dep
 
             injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
 
+            injector.add([DocRichTextEditController]);
             injector.add([DocSelectionManagerService]);
             injector.add([DocBlockMoveValidatorService]);
             injector.add([DocMenuStyleService]);
@@ -126,14 +131,17 @@ export function createCommandTestBed(docData?: IDocumentData, dependencies?: Dep
             injector.add([DocHtmlExportService]);
 
             dependencies?.forEach((d) => injector.add(d));
+            if (!injector.has(DocReviewService)) injector.add([DocReviewService]);
         }
 
         override onReady(): void {
             this._injector.get(DocStateChangeManagerService);
+            this._injector.get(DocRichTextEditController);
         }
     }
 
     univer.registerPlugin(TestPlugin);
+    get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
 
     const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, docData || TEST_DOCUMENT_DATA_EN);
 

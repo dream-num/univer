@@ -29,7 +29,6 @@ import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
 import type { Engine } from '../engine';
 import type { Scene } from '../scene';
 import type { RenderComponentType } from './render-manager.service';
-import '../error/diagnostics';
 
 /**
  * Public interface of a {@link RenderUnit}.

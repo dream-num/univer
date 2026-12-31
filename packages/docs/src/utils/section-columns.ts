@@ -23,7 +23,6 @@ import {
     TRADITIONAL_DOCUMENT_DEFAULT_MARGIN,
     UniverError,
 } from '@univerjs/core';
-import '../error/diagnostics';
 
 export interface IEffectiveSectionPageSetup {
     pageSize: {

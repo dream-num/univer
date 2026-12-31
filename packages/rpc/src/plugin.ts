@@ -33,7 +33,6 @@ import { ChannelService, IRPCChannelService } from './services/rpc/channel.servi
 import {
     createWebWorkerMessagePortOnMain,
 } from './services/rpc/implementations/web-worker-rpc.service';
-import './error/diagnostics';
 
 /**
  * This plugin is used to register the RPC services on the main thread. It

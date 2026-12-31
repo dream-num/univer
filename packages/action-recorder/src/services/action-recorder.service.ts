@@ -28,7 +28,6 @@ import {
 import { SetSelectionsOperation } from '@univerjs/sheets';
 import { ILocalFileService } from '@univerjs/ui';
 import { BehaviorSubject } from 'rxjs';
-import '../error/diagnostics';
 
 /**
  * This service is for recording commands. What commands should be recorded can be configured by other

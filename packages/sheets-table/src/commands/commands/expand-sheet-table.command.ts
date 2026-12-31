@@ -56,7 +56,6 @@ import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 import { convertCellDataToString, getStringFromDataStream } from '../../util';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
 import { getInheritanceSource, getRowInheritanceMutations } from '../utils/table-row-inheritance';
-import '../../error/diagnostics';
 
 export interface IExpandSheetTableParams extends ISheetLocationBase {
     tableId: string;

@@ -35,7 +35,6 @@ import { ColorInput } from './ColorInput';
 import { ColorPresets } from './ColorPresets';
 import { ColorSpectrum } from './ColorSpectrum';
 import { HueSlider } from './HueSlider';
-import '../../error/diagnostics';
 
 export interface IColorPickerProps {
     format?: 'hex' | 'rgba';

@@ -40,7 +40,6 @@ import { Observable, shareReplay } from 'rxjs';
 import type { IUniverRPCNodeMainConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginMainThreadConfig, PLUGIN_CONFIG_KEY_MAIN_THREAD } from './config/config';
-import './error/diagnostics';
 
 export class UniverRPCNodeMainPlugin extends Plugin {
     static override pluginName = 'UNIVER_RPC_NODE_MAIN_PLUGIN';

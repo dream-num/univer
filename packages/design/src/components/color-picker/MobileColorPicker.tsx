@@ -39,7 +39,6 @@ import { ColorInput } from './ColorInput';
 import { ColorSpectrum } from './ColorSpectrum';
 import { HueSlider } from './HueSlider';
 import { MobileColorPresets } from './MobileColorPresets';
-import '../../error/diagnostics';
 
 const MemoizedColorSpectrum = memo(ColorSpectrum);
 const MemoizedHueSlider = memo(HueSlider);

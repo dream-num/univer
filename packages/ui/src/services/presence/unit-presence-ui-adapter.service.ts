@@ -18,7 +18,6 @@ import type { IDisposable, UniverInstanceType } from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import { createIdentifier, diagnose, Disposable, toDisposable, UniverError } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
-import '../../error/diagnostics';
 
 export interface IUnitPresencePoint {
     x: number;

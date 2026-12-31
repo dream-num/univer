@@ -31,7 +31,6 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from './DropdownMenuPrimitive';
-import '../../error/diagnostics';
 
 interface IDropdownMenuNormalItem {
     type: 'item';

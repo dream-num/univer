@@ -27,7 +27,6 @@ import { HTTPHeaders } from '../headers';
 import { HTTPStatusCode } from '../http';
 import { HTTPProgress, HTTPResponse, HTTPResponseError } from '../response';
 import { parseFetchParamsFromRequest } from './util';
-import '../../../error/diagnostics';
 
 /**
  * An HTTP implementation using Fetch API. This implementation can both run in browser and Node.js.

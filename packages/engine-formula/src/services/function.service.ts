@@ -22,7 +22,6 @@ import type { IFunctionInfo, IFunctionNames } from '../basics/function';
 import type { BaseFunction } from '../functions/base-function';
 import { FUNCTION_NAMES_TEXT } from '../functions/text/function-names';
 import { FormulaCacheService } from './formula-cache.service';
-import '../error/diagnostics';
 
 export interface IFunctionRegistration {
     readonly name: IFunctionNames;

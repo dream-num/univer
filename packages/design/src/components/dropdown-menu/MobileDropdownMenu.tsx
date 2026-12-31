@@ -22,7 +22,6 @@ import type { DropdownMenuType, IDropdownMenuProps } from './DropdownMenu';
 import { clsx } from '../../helper/clsx';
 import { MobileDropdownSurface } from '../dropdown/MobileDropdownSurface';
 import { MobileActionRow } from '../mobile-action-row/MobileActionRow';
-import '../../error/diagnostics';
 
 export type IMobileDropdownMenuProps = IDropdownMenuProps;
 

@@ -17,7 +17,6 @@
 import type { IDisposable } from '@univerjs/core';
 import { diagnose, Disposable, ILogService, Optional, toDisposable, UniverError } from '@univerjs/core';
 import { createElement, useEffect, useRef } from 'react';
-import '../error/diagnostics';
 
 type ComponentFramework = string;
 

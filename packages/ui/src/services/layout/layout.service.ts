@@ -31,7 +31,6 @@ import {
 } from '@univerjs/core';
 import { fromEvent } from 'rxjs';
 import { isEmbedBoundaryTarget } from '../../utils/embed-boundary';
-import '../../error/diagnostics';
 
 type FocusHandlerFn = (unitId: string) => void;
 

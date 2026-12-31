@@ -19,7 +19,6 @@ import { clsx, divideYClassName, KBD } from '@univerjs/design';
 import { useCallback, useEffect, useState } from 'react';
 import { IShortcutService } from '../../../services/shortcut/shortcut.service';
 import { useDependency, useObservable } from '../../../utils/di';
-import '../../../error/diagnostics';
 
 interface IRenderShortcutItem {
     title: string;

@@ -16,7 +16,6 @@
 
 import { createIdentifier, diagnose, UniverError } from '@univerjs/core';
 import { IFunctionService } from '@univerjs/engine-formula';
-import '../../error/diagnostics';
 
 export interface IRemoteRegisterFunctionService {
     registerFunctions(serializedFuncs: Array<[string, string]>): Promise<void>;

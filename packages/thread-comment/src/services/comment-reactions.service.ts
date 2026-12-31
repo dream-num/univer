@@ -19,7 +19,6 @@ import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IT
 import { ThreadCommentModel } from '../models/thread-comment.model';
 import { IThreadCommentAuthzService } from './tc-authz.service';
 import { IThreadCommentDataSourceService } from './tc-datasource.service';
-import '../error/diagnostics';
 
 export class ThreadCommentReactionService {
     constructor(

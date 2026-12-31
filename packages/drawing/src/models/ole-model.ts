@@ -17,7 +17,6 @@
 import type { IBaseAttachment, IDisposable } from '@univerjs/core';
 import { diagnose, sha256, UniverError, UniverInstanceType } from '@univerjs/core';
 import type { IImageData } from './image-model-interface';
-import '../error/diagnostics';
 
 export const OLE_RESOURCE_NAME = 'UNIVER_OLE_ATTACHMENT_PLUGIN';
 export const OLE_MAX_RESOURCE_BYTES = 50 * 1024 * 1024;

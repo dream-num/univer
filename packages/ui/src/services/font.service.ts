@@ -19,7 +19,6 @@ import { createIdentifier, diagnose, IConfigService, UniverError } from '@univer
 import { BehaviorSubject } from 'rxjs';
 import type { IUniverUIConfig } from '../config/config';
 import { UI_PLUGIN_CONFIG_KEY } from '../config/config';
-import '../error/diagnostics';
 
 export const IFontService = createIdentifier<IFontService>('univer.font-service');
 

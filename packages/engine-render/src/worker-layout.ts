@@ -48,7 +48,6 @@ import {
 import { formatNoteNumber } from './components/docs/layout/note-numbering';
 import { diffReferenceLayout } from './components/docs/layout/reference-layout-projection';
 import { DocumentViewModel } from './components/docs/view-model/document-view-model';
-import './error/diagnostics';
 
 const MAX_PAGES_PER_PUBLICATION = 4;
 const EDIT_COMPLETION_BUDGET_MS = 32;

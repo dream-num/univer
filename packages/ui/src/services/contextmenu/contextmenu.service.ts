@@ -17,7 +17,6 @@
 import type { IDisposable } from '@univerjs/core';
 import type { IMouseEvent } from '@univerjs/engine-render';
 import { createIdentifier, diagnose, Disposable, toDisposable, UniverError } from '@univerjs/core';
-import '../../error/diagnostics';
 
 export interface IContextMenuTriggerContext {
     autoFocus?: boolean;

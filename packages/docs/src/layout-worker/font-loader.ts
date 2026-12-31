@@ -17,7 +17,6 @@
 import { diagnose, Disposable, UniverError } from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render';
 import type { IDocsLayoutFontFace } from './config/config';
-import '../error/diagnostics';
 
 /** Owns the same explicitly supplied font faces in the rendering and layout realms. */
 export class DocsLayoutFontLoader extends Disposable {

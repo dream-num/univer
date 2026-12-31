@@ -25,7 +25,6 @@ import {
     defaultPluginDocsLayoutWorkerConfig,
     DOCS_LAYOUT_WORKER_PLUGIN_CONFIG_KEY,
 } from './config/config';
-import '../error/diagnostics';
 
 @DependentOn(UniverDocsPlugin)
 export class UniverDocsLayoutWorkerPlugin extends Plugin {

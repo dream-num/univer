@@ -14,4 +14,6 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export { UniverSheetsPlugin } from './plugin';

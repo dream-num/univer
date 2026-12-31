@@ -83,7 +83,6 @@ import {
     DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS,
 } from '../common/doc-layout-executor';
 import { createDocumentLayoutSnapshot } from './document-layout-snapshot';
-import '../error/diagnostics';
 
 type DocLayoutCustomRangePresentationProvider = (
     unitId: string,

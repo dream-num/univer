@@ -17,7 +17,6 @@
 import { diagnose, toDisposable, UniverError } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
 import type { BaseDataValidator } from '../validators/base-data-validator';
-import '../error/diagnostics';
 
 export enum DataValidatorRegistryScope {
     SHEET = 'sheet',

@@ -56,7 +56,6 @@ import { getEmbedBoundaryOwner, keepInteractionInsideSameEmbedBoundary } from '.
 import { useMenuHost } from '../../../utils/use-menu-host';
 import { CustomLabel } from '../../custom-label/CustomLabel';
 import { FONT_FAMILY_ITEM_COMPONENT } from '../../font-family/FontFamilyItem';
-import '../../../error/diagnostics';
 
 const TooltipWrapperContext = createContext({
     dropdownVisible: false,

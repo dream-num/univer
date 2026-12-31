@@ -132,7 +132,6 @@ import {
     rangeIntersectWithDiscreteRange,
     spilitLargeSetRangeValuesMutations,
 } from './utils';
-import '../../error/diagnostics';
 
 export const PREDEFINED_HOOK_NAME_COPY = {
     DEFAULT_COPY: 'default-copy',

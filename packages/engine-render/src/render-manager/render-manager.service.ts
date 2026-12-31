@@ -44,7 +44,6 @@ import type { IRender } from './render-unit';
 import { Engine } from '../engine';
 import { Scene } from '../scene';
 import { RenderUnit } from './render-unit';
-import '../error/diagnostics';
 
 export type RenderComponentType = SheetComponent | DocComponent | BaseObject;
 

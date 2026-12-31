@@ -30,7 +30,6 @@ import { getPointerPrefix, getSizeForDom, IsSafari, requestNewFrame } from './ba
 import { Canvas, CanvasRenderMode } from './canvas';
 import { observeClientRect } from './floating/util';
 import { ICanvasColorService } from './services/canvas-color.service';
-import './error/diagnostics';
 
 export interface IEngineOption {
     elementWidth: number;

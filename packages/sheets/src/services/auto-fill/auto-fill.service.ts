@@ -59,7 +59,6 @@ import { SetSelectionsOperation } from '../../commands/operations/selection.oper
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import AutoFillRules from './rules';
 import { AUTO_FILL_APPLY_TYPE, AUTO_FILL_HOOK_TYPE } from './type';
-import '../../error/diagnostics';
 
 const {
     chnNumberRule,

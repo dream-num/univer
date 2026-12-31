@@ -28,7 +28,6 @@ import {
     ResolveCommentMutation,
     UpdateCommentMutation,
 } from '../mutations/comment.mutation';
-import '../../error/diagnostics';
 
 type CommentWriteKind = 'resolve' | 'update';
 const latestWriteVersions = new WeakMap<IThreadComment, Record<CommentWriteKind, number>>();

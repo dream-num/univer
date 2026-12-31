@@ -43,7 +43,6 @@ import { OleCanvasRenderer } from '../views/ole/ole-canvas-renderer';
 import { OleObject } from '../views/ole/ole-object';
 import { createOleConversionProgress } from '../views/ole/OleConversionProgress';
 import { getOlePreviewRenderer } from './ole-preview-viewer';
-import '../error/diagnostics';
 
 export const OLE_NAME_COMPONENT = 'drawing.ole-name';
 export const OLE_POPUP_COMPONENT = 'drawing.ole-popup';

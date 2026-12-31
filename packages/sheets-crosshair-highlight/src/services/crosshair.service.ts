@@ -17,7 +17,6 @@
 import type { Observable } from 'rxjs';
 import { ColorKit, diagnose, Disposable, Inject, ThemeService, UniverError } from '@univerjs/core';
 import { BehaviorSubject, combineLatest, map } from 'rxjs';
-import '../error/diagnostics';
 
 export const CROSSHAIR_HIGHLIGHT_COLOR_THEME_PATHS = Array.from({ length: 16 }, (_, index) => `highlight.background.${index + 1}`);
 export const DEFAULT_CROSSHAIR_HIGHLIGHT_COLOR_THEME_PATH = CROSSHAIR_HIGHLIGHT_COLOR_THEME_PATHS[0];

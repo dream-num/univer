@@ -57,12 +57,17 @@ export { TableManager } from './models/table-manager';
 export { UniverSheetsTablePlugin } from './plugin';
 export { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from './services/table-range.service';
 export type {
+    ITableRangeBatchStepProjection,
     ITableRangeCellMove,
     ITableRangeChange,
+    ITableRangeEditBatch,
     ITableRangeEditEvent,
+    ITableRangeEditMutationGroup,
     ITableRangeEditStep,
+    ITableRangeMatch,
     ITableRangeProjection,
     ITableRangeReference,
+    ITableRangeTarget,
 } from './services/table-range.service';
 export { SheetTableService } from './services/table.service';
 export {
@@ -102,6 +107,6 @@ export {
     isManualTableFilter,
     isRecordTableFilter,
 } from './util';
-export { getMinTableRowCount, getTableBodyRange, hasTableDataRows } from './util/table-geometry';
+export { hasTableDataRows } from './util/table-geometry';
 export { validateSheetTableName } from './util/table-name';
 export type { ISheetTableNameValidationResult, SheetTableNameValidationReason } from './util/table-name';

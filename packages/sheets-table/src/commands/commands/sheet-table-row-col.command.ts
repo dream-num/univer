@@ -21,6 +21,7 @@ import type { IAddWorksheetMergeMutationParams, ISetRangeValuesMutationParams } 
 import {
     cellToRange,
     CommandType,
+    generateRandomId,
     ICommandService,
     ILogService,
     isNullCell,
@@ -51,8 +52,8 @@ import {
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import type { Table } from '../../models/table';
-import type { ITableRangeCellMove, ITableRangeEditEvent } from '../../services/table-range.service';
-import type { ITableColumnJson, ITableRangeRowColOperation } from '../../types/type';
+import type { ITableRangeCellMove, ITableRangeEditBatch } from '../../services/table-range.service';
+import type { ITableColumnJson, ITableFilterJSON, ITableRangeRowColOperation } from '../../types/type';
 import type { IMoveSheetTableMutationParams } from '../mutations/move-sheet-table.mutation';
 import { SheetsTableController } from '../../controllers/sheets-table.controller';
 import { TableManager } from '../../models/table-manager';
@@ -61,6 +62,7 @@ import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 import { MoveSheetTableMutation } from '../mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
 import { getCalculatedColumnFillMutation } from '../utils/calculated-column';
+import { buildRemovedColumnFilterMutations } from '../utils/table-filter-undo';
 
 interface ISheetTableRowColOperationCommandParams {
     tableId: string;
@@ -334,19 +336,24 @@ function buildStripMoveMutations(
     };
 }
 
-function getTableRowColMutation(target: ISheetTableRowColOperationCommandParams, rowColOperation: ITableRangeRowColOperation) {
+function getTableRowColMutation(
+    target: ISheetTableRowColOperationCommandParams,
+    rowColOperation: ITableRangeRowColOperation,
+    options?: { editId?: string; sortInfo?: ITableFilterJSON['tableSortInfo'] }
+) {
     const { unitId, subUnitId, tableId } = target;
     return {
         id: SetSheetTableMutation.id,
-        params: { unitId, subUnitId, tableId, config: { rowColOperation } },
-    };
-}
-
-function getTableRangeUpdateMutation(target: ISheetTableRowColOperationCommandParams, newRange: IRange) {
-    const { unitId, subUnitId, tableId } = target;
-    return {
-        id: SetSheetTableMutation.id,
-        params: { unitId, subUnitId, tableId, config: { updateRange: { newRange } } },
+        params: {
+            unitId,
+            subUnitId,
+            tableId,
+            config: {
+                rowColOperation,
+                ...(options && 'sortInfo' in options ? { sortInfo: options.sortInfo } : {}),
+            },
+            ...(options?.editId ? { editId: options.editId } : {}),
+        },
     };
 }
 
@@ -355,7 +362,7 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
     const insertion = resolveInsertion(accessor, axis, params);
     if (!insertion) return false;
 
-    const { table, worksheet, range, end, last, size, required, isRow } = insertion;
+    const { table, worksheet, range, last, size, required, isRow } = insertion;
     const { unitId, subUnitId, index, count = 1 } = params;
     const redos: IMutationInfo[] = [];
     const undos: IMutationInfo[] = [];
@@ -367,25 +374,27 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
         undos.push(resize(size));
     }
 
-    const undoTableMutation = isRow
-        ? getTableRangeUpdateMutation(params, { ...range })
-        : getTableRowColMutation(params, {
-            rowColType: axis,
-            index,
-            count,
-            operationType: IRangeOperationTypeEnum.Delete,
-        });
-    if (isRow) {
-        redos.push(getTableRangeUpdateMutation(params, { ...range, endRow: end + count }));
-    } else {
-        redos.push(getTableRowColMutation(params, {
-            rowColType: axis,
-            index,
-            count,
-            operationType: IRangeOperationTypeEnum.Insert,
-            columnsJson: accessor.get(TableManager).createInsertedColumns(table, count),
-        }));
-    }
+    const editId = generateRandomId();
+    const undoEditId = generateRandomId();
+    const undoTableMutation = getTableRowColMutation(params, {
+        rowColType: axis,
+        index,
+        count,
+        operationType: IRangeOperationTypeEnum.Delete,
+        ...(isRow ? {} : { startColumn: range.startColumn }),
+    }, { editId: undoEditId });
+    redos.push(getTableRowColMutation(params, {
+        rowColType: axis,
+        index,
+        count,
+        operationType: IRangeOperationTypeEnum.Insert,
+        ...(isRow
+            ? {}
+            : {
+                columnsJson: accessor.get(TableManager).createInsertedColumns(table, count),
+                startColumn: range.startColumn,
+            }),
+    }, { editId }));
 
     let cellMove: ITableRangeCellMove | undefined;
     if (last >= index) {
@@ -427,10 +436,14 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
         params: {
             unitId,
             subUnitId,
-            tableId: params.tableId,
-            edits: [{ kind: 'insert', axis: isRow ? 'row' : 'column', index, count }],
+            events: [{
+                tableId: params.tableId,
+                editId,
+                undoEditId,
+                edits: [{ kind: 'insert', axis: isRow ? 'row' : 'column', index, count }],
+            }],
             ...(cellMove ? { cellMove } : {}),
-        } satisfies ITableRangeEditEvent,
+        } satisfies ITableRangeEditBatch,
     });
     redos.push(...tableRangeIntercept.redos);
     undos.push(...tableRangeIntercept.undos);
@@ -529,13 +542,21 @@ function removeTableColumns(
 
     const tableInfo = table.getTableInfo();
     const columns: ITableColumnJson[] = [];
+    const removedRelIndexes: number[] = [];
     const gap = index - oldRange.startColumn;
     for (let i = 0; i < count; i++) {
+        removedRelIndexes.push(gap + i);
         const column = tableInfo.columns[gap + i];
         if (column) {
             columns.push(column);
         }
     }
+
+    const removedFilters = buildRemovedColumnFilterMutations(unitId, table, removedRelIndexes);
+    const oldSortInfo = table.getTableFilters().toJSON().tableSortInfo;
+    const restoredSortInfo = oldSortInfo && removedRelIndexes.includes(oldSortInfo.columnIndex) ? oldSortInfo : undefined;
+    const editId = generateRandomId();
+    const undoEditId = generateRandomId();
 
     const sheetInterceptorService = accessor.get(SheetInterceptorService);
     const interceptorCommands = sheetInterceptorService.onCommandExecute({
@@ -551,21 +572,27 @@ function removeTableColumns(
         params: {
             unitId,
             subUnitId,
-            tableId,
-            edits: [{ kind: 'remove', axis: 'column', index, count }],
+            events: [{
+                tableId,
+                editId,
+                undoEditId,
+                edits: [{ kind: 'remove', axis: 'column', index, count }],
+            }],
             ...(move.cellMove ? { cellMove: move.cellMove } : {}),
-        } satisfies ITableRangeEditEvent,
+        } satisfies ITableRangeEditBatch,
     });
 
     const redos: IMutationInfo[] = [
         ...(interceptorCommands.preRedos ?? []),
+        ...removedFilters.preRedos,
         ...(clearTail ? [clearTail.redo] : []),
         getTableRowColMutation({ unitId, subUnitId, tableId }, {
             operationType: IRangeOperationTypeEnum.Delete,
             rowColType: IRowColTypeEnum.Col,
             index,
             count,
-        }),
+            startColumn: oldRange.startColumn,
+        }, { editId }),
         ...interceptorCommands.redos,
         ...move.redos,
         ...tableRangeIntercept.redos,
@@ -578,10 +605,12 @@ function removeTableColumns(
             index,
             count,
             columnsJson: columns,
-        }),
+            startColumn: oldRange.startColumn,
+        }, { editId: undoEditId, ...(restoredSortInfo ? { sortInfo: restoredSortInfo } : {}) }),
         ...interceptorCommands.undos,
         ...move.undos,
         ...(clearTail ? [clearTail.undo] : []),
+        ...removedFilters.postUndos,
         ...tableRangeIntercept.undos,
     ];
 
@@ -687,7 +716,6 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
             return false;
         }
 
-        const oldRange = table.getRange();
         const tableTarget = { unitId, subUnitId, tableId: table.getId() };
         const tableManager = accessor.get(TableManager);
         const tables = tableManager.getTablesBySubunitId(unitId, subUnitId);
@@ -696,7 +724,7 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         const commandService = accessor.get(ICommandService);
         const sheetInterceptorService = accessor.get(SheetInterceptorService);
 
-        // Branch B2: deleting the sole physical data row clears content in place without shrinking below 1 data row.
+        // Clear the last data row in place to preserve the minimum table size.
         if (totalVisibleRows === bodyRowCount && bodyRowCount === 1) {
             if (worksheet.getMergeData().some((merge) => Rectangle.intersects(body, merge) && !Rectangle.contains(body, merge))) {
                 return false;
@@ -714,7 +742,7 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
             return executeTableMutationSequence(accessor, unitId, [clear.redo], [clear.undo]);
         }
 
-        // Branch B1: deleting all physical data rows (> 1) keeps the first data row blank and shrinks by bodyRowCount - 1.
+        // Keep the first data row blank when all records are deleted.
         if (totalVisibleRows === bodyRowCount) {
             const shrinkCount = bodyRowCount - 1;
             const keptRowRange: IRange = { ...body, startRow: body.startRow, endRow: body.startRow };
@@ -751,26 +779,42 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
                 )
                 : undefined;
 
+            const editId = generateRandomId();
+            const undoEditId = generateRandomId();
             const tableRangeIntercept = sheetInterceptorService.afterCommandExecute({
                 id: TABLE_RANGE_EDIT_INTERCEPT_ID,
                 params: {
                     unitId,
                     subUnitId,
-                    tableId: table.getId(),
-                    edits: [{ kind: 'remove', axis: 'row', index: body.startRow + 1, count: shrinkCount }],
+                    events: [{
+                        tableId: table.getId(),
+                        editId,
+                        undoEditId,
+                        edits: [{ kind: 'remove', axis: 'row', index: body.startRow + 1, count: shrinkCount }],
+                    }],
                     ...(move.cellMove ? { cellMove: move.cellMove } : {}),
-                } satisfies ITableRangeEditEvent,
+                } satisfies ITableRangeEditBatch,
             });
 
             const redos: IMutationInfo[] = [
                 ...(clearKept ? [clearKept.redo] : []),
                 ...(clearTail ? [clearTail.redo] : []),
-                getTableRangeUpdateMutation(tableTarget, { ...oldRange, endRow: oldRange.endRow - shrinkCount }),
+                getTableRowColMutation(tableTarget, {
+                    operationType: IRangeOperationTypeEnum.Delete,
+                    rowColType: IRowColTypeEnum.Row,
+                    index: body.startRow + 1,
+                    count: shrinkCount,
+                }, { editId }),
                 ...move.redos,
                 ...tableRangeIntercept.redos,
             ];
             const undos: IMutationInfo[] = [
-                getTableRangeUpdateMutation(tableTarget, { ...oldRange }),
+                getTableRowColMutation(tableTarget, {
+                    operationType: IRangeOperationTypeEnum.Insert,
+                    rowColType: IRowColTypeEnum.Row,
+                    index: body.startRow + 1,
+                    count: shrinkCount,
+                }, { editId: undoEditId }),
                 ...move.undos,
                 ...(clearTail ? [clearTail.undo] : []),
                 ...(clearKept ? [clearKept.undo] : []),
@@ -781,9 +825,8 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
             return executeTableMutationSequence(accessor, unitId, redos, undos);
         }
 
-        // Branch A: deleting a strict subset of physical data rows (including filtered-row preservation).
-        // When deleting multiple non-contiguous visible spans, preflight each span with its exact corridor
-        // before mutating, and roll back committed spans via accumulated undos if any later span fails.
+        // Remove only the selected visible rows so filtered-out records stay in the table.
+        // Check every affected range before moving cells. If a later removal fails, undo the completed ones.
         if (visibleRanges.length > 1) {
             for (const span of visibleRanges) {
                 if (!resolveRemovalStrip(
@@ -802,8 +845,16 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         }
 
         const rollbackCommittedSpans = (undos: IMutationInfo[]) => {
-            if (undos.length) {
-                sequenceExecute(undos, commandService);
+            if (!undos.length) {
+                return;
+            }
+            const rollback = sequenceExecute(undos, commandService);
+            if (!rollback.result) {
+                accessor.get(ILogService).error(
+                    '[SheetsTable] Rollback failed during multi-span row removal',
+                    undos[rollback.index]?.id,
+                    rollback.error
+                );
             }
         };
 
@@ -811,7 +862,6 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         const allUndos: IMutationInfo[] = [];
         for (const span of visibleRanges.slice().reverse()) {
             const removeRowCount = span.endRow - span.startRow + 1;
-            const currentRange = table.getRange();
             const strip = resolveRemovalStrip(
                 accessor,
                 worksheet,
@@ -843,25 +893,41 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
                 )
                 : undefined;
 
+            const editId = generateRandomId();
+            const undoEditId = generateRandomId();
             const tableRangeIntercept = sheetInterceptorService.afterCommandExecute({
                 id: TABLE_RANGE_EDIT_INTERCEPT_ID,
                 params: {
                     unitId,
                     subUnitId,
-                    tableId: table.getId(),
-                    edits: [{ kind: 'remove', axis: 'row', index: span.startRow, count: removeRowCount }],
+                    events: [{
+                        tableId: table.getId(),
+                        editId,
+                        undoEditId,
+                        edits: [{ kind: 'remove', axis: 'row', index: span.startRow, count: removeRowCount }],
+                    }],
                     ...(move.cellMove ? { cellMove: move.cellMove } : {}),
-                } satisfies ITableRangeEditEvent,
+                } satisfies ITableRangeEditBatch,
             });
 
             const spanRedos: IMutationInfo[] = [
                 ...(clearTail ? [clearTail.redo] : []),
-                getTableRangeUpdateMutation(tableTarget, { ...currentRange, endRow: currentRange.endRow - removeRowCount }),
+                getTableRowColMutation(tableTarget, {
+                    operationType: IRangeOperationTypeEnum.Delete,
+                    rowColType: IRowColTypeEnum.Row,
+                    index: span.startRow,
+                    count: removeRowCount,
+                }, { editId }),
                 ...move.redos,
                 ...tableRangeIntercept.redos,
             ];
             const spanUndos: IMutationInfo[] = [
-                getTableRangeUpdateMutation(tableTarget, { ...currentRange }),
+                getTableRowColMutation(tableTarget, {
+                    operationType: IRangeOperationTypeEnum.Insert,
+                    rowColType: IRowColTypeEnum.Row,
+                    index: span.startRow,
+                    count: removeRowCount,
+                }, { editId: undoEditId }),
                 ...move.undos,
                 ...(clearTail ? [clearTail.undo] : []),
                 ...tableRangeIntercept.undos,

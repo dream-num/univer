@@ -24,6 +24,8 @@ export interface ISetSheetTableMutationParams {
     subUnitId: string;
     tableId: string;
     config: ITableSetConfig;
+    /** Optional unique edit identifier linking non-expansion table mutations to paired chart source updates. */
+    editId?: string;
     /** Only automatic boundary edits carry the pre-expansion geometry, including on undo. */
     expansion?: { base: IRange; editId: string; explicitHeader?: boolean };
 }
@@ -38,8 +40,6 @@ export const SetSheetTableMutation: IMutation<ISetSheetTableMutationParams> = {
 
         const { unitId, tableId, config } = params;
         const tableManager = accessor.get(TableManager);
-        tableManager.setTableByConfig(unitId, tableId, config);
-
-        return true;
+        return tableManager.setTableByConfig(unitId, tableId, config);
     },
 };

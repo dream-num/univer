@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-import type { ICellData, IStyleData, Nullable, Worksheet } from '@univerjs/core';
+import type { ICellData, IRange, IStyleData, Nullable, Worksheet } from '@univerjs/core';
+import { ColorKit, DateSystem, DEFAULT_STYLES, getColorStyle, Tools } from '@univerjs/core';
 import type { SheetsTableButtonStateEnum } from '../types/enum';
-import type { ICalculatedOptions, ITableFilterItem, ITableFilterJSON, ITableRange } from '../types/type';
-import { ColorKit, DateSystem, DEFAULT_STYLES, getColorStyle } from '@univerjs/core';
+import type { ICalculatedOptions, ITableFilterItem, ITableFilterJSON, ITableRange, ITableRangeRowColOperation } from '../types/type';
 import { TABLE_FILTER_EMPTY_VALUE } from '../const';
 import { SheetsTableSortStateEnum, TableColumnFilterTypeEnum, TableConditionTypeEnum } from '../types/enum';
+import { IRangeOperationTypeEnum } from '../types/type';
 import { getTableFilterState, isColorTableFilter, isConditionFilter } from '../util';
 import { getCellValueWithConditionType, getConditionExecuteFunc, isNumberDynamicFilter } from './filter-util/condition';
 import { cloneTableRecordFilter, compileTableRecordFilter, getTableRecordValue } from './filter-util/record-filter';
@@ -79,6 +80,138 @@ export class TableFilters {
 
     setFilterOutRows(rows: Iterable<number>) {
         this._filterOutRows = new Set(rows);
+    }
+
+    addFilterOutRows(rows: Iterable<number>) {
+        for (const row of rows) {
+            this._filterOutRows.add(row);
+        }
+    }
+
+    applyRowOperation(operation: Pick<ITableRangeRowColOperation, 'operationType' | 'index' | 'count'>) {
+        if (!this._filterOutRows.size || operation.count <= 0) {
+            return;
+        }
+        const { operationType, index, count } = operation;
+        const next = new Set<number>();
+        if (operationType === IRangeOperationTypeEnum.Insert) {
+            for (const row of this._filterOutRows) {
+                next.add(row >= index ? row + count : row);
+            }
+        } else {
+            const deleteEnd = index + count - 1;
+            for (const row of this._filterOutRows) {
+                if (row >= index && row <= deleteEnd) {
+                    continue;
+                }
+                next.add(row > deleteEnd ? row - count : row);
+            }
+        }
+        this._filterOutRows = next;
+    }
+
+    shiftFilterOutRows(rowDelta: number) {
+        if (!this._filterOutRows.size || rowDelta === 0) {
+            return;
+        }
+        const next = new Set<number>();
+        for (const row of this._filterOutRows) {
+            const shifted = row + rowDelta;
+            if (shifted >= 0) {
+                next.add(shifted);
+            }
+        }
+        this._filterOutRows = next;
+    }
+
+    clampFilterOutRows(validDataRange: IRange | null) {
+        if (!this._filterOutRows.size) {
+            return;
+        }
+        if (!validDataRange) {
+            this._filterOutRows = new Set();
+            return;
+        }
+        const next = new Set<number>();
+        for (const row of this._filterOutRows) {
+            if (row >= validDataRange.startRow && row <= validDataRange.endRow) {
+                next.add(row);
+            }
+        }
+        this._filterOutRows = next;
+    }
+
+    applyColumnOperation(
+        operation: Pick<ITableRangeRowColOperation, 'operationType' | 'index' | 'count'>,
+        oldStartColumn: number
+    ) {
+        const { operationType, index, count } = operation;
+        if (count <= 0) {
+            return;
+        }
+        const relIndex = index - oldStartColumn;
+        if (operationType === IRangeOperationTypeEnum.Insert) {
+            if (relIndex <= this._tableColumnFilterList.length) {
+                this._tableColumnFilterList.splice(relIndex, 0, ...Array.from<undefined>({ length: count }));
+            }
+            if (this._tableSortInfo && this._tableSortInfo.columnIndex >= relIndex) {
+                this._tableSortInfo = {
+                    ...this._tableSortInfo,
+                    columnIndex: this._tableSortInfo.columnIndex + count,
+                };
+            }
+            return;
+        }
+
+        if (relIndex < this._tableColumnFilterList.length) {
+            this._tableColumnFilterList.splice(relIndex, count);
+        }
+        if (this._tableSortInfo) {
+            const sortCol = this._tableSortInfo.columnIndex;
+            if (sortCol >= relIndex && sortCol < relIndex + count) {
+                this._tableSortInfo = undefined;
+            } else if (sortCol >= relIndex + count) {
+                this._tableSortInfo = {
+                    ...this._tableSortInfo,
+                    columnIndex: sortCol - count,
+                };
+            }
+        }
+    }
+
+    applyColumnResize(oldRange: IRange, newRange: IRange) {
+        const overlapStart = Math.max(oldRange.startColumn, newRange.startColumn);
+        const overlapEnd = Math.min(oldRange.endColumn, newRange.endColumn);
+        if (overlapStart > overlapEnd) {
+            this._tableColumnFilterList = [];
+            this._tableSortInfo = undefined;
+            return;
+        }
+
+        const nextFilters: (ITableFilterItem | undefined)[] = [];
+        for (let i = 0; i < this._tableColumnFilterList.length; i++) {
+            const filter = this._tableColumnFilterList[i];
+            if (!filter) {
+                continue;
+            }
+            const absCol = oldRange.startColumn + i;
+            if (absCol >= overlapStart && absCol <= overlapEnd) {
+                nextFilters[absCol - newRange.startColumn] = filter;
+            }
+        }
+        this._tableColumnFilterList = nextFilters;
+
+        if (this._tableSortInfo) {
+            const absSortCol = oldRange.startColumn + this._tableSortInfo.columnIndex;
+            if (absSortCol >= overlapStart && absSortCol <= overlapEnd) {
+                this._tableSortInfo = {
+                    ...this._tableSortInfo,
+                    columnIndex: absSortCol - newRange.startColumn,
+                };
+            } else {
+                this._tableSortInfo = undefined;
+            }
+        }
     }
 
     doFilter(sheet: Worksheet, range: ITableRange, dateSystem = DateSystem.Date1900) {
@@ -187,16 +320,14 @@ export class TableFilters {
     }
 
     toJSON(): ITableFilterJSON {
-        const hasRecordFilter = this._tableColumnFilterList.some((filter) => (
-            filter?.filterType === TableColumnFilterTypeEnum.record
-        ));
         return {
-            tableColumnFilterList: hasRecordFilter
-                ? this._tableColumnFilterList.map((filter) => (
-                    filter?.filterType === TableColumnFilterTypeEnum.record ? cloneTableRecordFilter(filter) : filter
-                ))
-                : this._tableColumnFilterList,
-            tableSortInfo: this._tableSortInfo,
+            tableColumnFilterList: this._tableColumnFilterList.map((filter) => (
+                filter?.filterType === TableColumnFilterTypeEnum.record
+                    ? cloneTableRecordFilter(filter)
+                    : (filter ? Tools.deepClone(filter) : filter)
+            )),
+            tableSortInfo: this._tableSortInfo ? { ...this._tableSortInfo } : undefined,
+            cachedFilteredOut: [...this._filterOutRows].sort((a, b) => a - b),
         };
     }
 
@@ -206,10 +337,13 @@ export class TableFilters {
             this._tableColumnFilterList = [];
             filters.forEach((filter, index) => this.setColumnFilter(index, filter));
         } else {
-            this._tableColumnFilterList = filters;
+            this._tableColumnFilterList = filters.map((filter) => (filter ? Tools.deepClone(filter) : filter));
         }
-        if (json.tableSortInfo) {
-            this._tableSortInfo = json.tableSortInfo;
+        this._tableSortInfo = json.tableSortInfo ? { ...json.tableSortInfo } : undefined;
+        if (Array.isArray(json.cachedFilteredOut)) {
+            this._filterOutRows = new Set(
+                json.cachedFilteredOut.filter((row) => typeof row === 'number' && Number.isSafeInteger(row) && row >= 0)
+            );
         }
     }
 

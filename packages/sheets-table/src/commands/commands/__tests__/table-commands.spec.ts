@@ -175,12 +175,18 @@ describe('sheets-table commands', () => {
         }));
         const afterCommandExecute = vi.fn(() => ({ redos: [], undos: [] }));
         const table = {
+            getId: () => 't1',
             getDisplayName: () => 'OldName',
             getRange: () => ({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 }),
             getSubunitId: () => 's1',
             getTableStyleId: () => 'theme-old',
             isShowHeader: () => true,
             isShowFooter: () => false,
+            getTableFilterColumn: () => undefined,
+            getTableFilters: () => ({
+                getFilterOutRows: () => new Set<number>(),
+                toJSON: () => ({ tableColumnFilterList: [], cachedFilteredOut: [] }),
+            }),
         };
 
         const columnsJson = [{ id: 'new-a', displayName: 'A' }];

@@ -38,7 +38,7 @@ function layout(
 }
 
 describe('table-range-state', () => {
-    it('binds full-width, data-only, headerless, and subset references while rejecting historical 0-data-row tables', () => {
+    it('binds full-width, data-only, headerless, and subset references but leaves header-only tables unbound', () => {
         const normal = layout(r(0, 3, 0, 2));
         expect(bindTableReference(normal, 't1', r(0, 3, 0, 2))?.reference).toEqual({
             tableId: 't1',
@@ -65,7 +65,7 @@ describe('table-range-state', () => {
             includeTotals: false,
         });
 
-        // Header-only bad snapshot has 0 data rows and must degrade safely to ordinary range.
+        // A header-only table cannot supply a range for either a new or an existing reference.
         const emptySnapshot = layout(r(0, 0, 0, 2), { showHeader: true, showFooter: false });
         expect(bindTableReference(emptySnapshot, 't1', r(0, 0, 0, 2))).toBeUndefined();
         expect(getReferenceRange(

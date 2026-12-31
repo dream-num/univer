@@ -46,7 +46,7 @@ import {
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import type { ITableRangeEditEvent } from '../../../services/table-range.service';
+import type { ITableRangeEditBatch } from '../../../services/table-range.service';
 import enUS from '../../../locale/en-US';
 import { TableManager } from '../../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../../plugin';
@@ -501,7 +501,7 @@ describe('table removal', () => {
     );
 });
 
-describe('table non-empty data row invariant, neighbor protection, and plan-time edit events', () => {
+describe('table row limits, neighboring tables, and range edit events', () => {
     it('keeps a blank placeholder row when deleting all data rows, preserves styles and formula templates, and restores on undo', () => {
         const { select, run, table, seed, cell, history } = setup();
         // Table is B2:D4 (header row 1, data rows 2..3). Seed below-table row 5 and style + formula template.
@@ -677,16 +677,16 @@ describe('table non-empty data row invariant, neighbor protection, and plan-time
         expect(env.cell(5, 1)?.v).toBe('Hidden2');
     });
 
-    it('emits plan-time TABLE_RANGE_EDIT_INTERCEPT_ID with cellMove only when trailing cells actually shift', () => {
+    it('reports cellMove before a column deletion only when trailing cells will shift', () => {
         const env = setup();
-        const events: ITableRangeEditEvent[] = [];
+        const events: ITableRangeEditBatch[] = [];
         const disp = env.injector.get(SheetInterceptorService).interceptAfterCommand({
             getMutations(command) {
                 if (command.id === TABLE_RANGE_EDIT_INTERCEPT_ID) {
-                    const event = command.params as ITableRangeEditEvent;
-                    // Plan-time: table still has pre-edit layout when interceptor runs.
+                    const batch = command.params as ITableRangeEditBatch;
+                    // The interceptor needs the original table bounds to identify affected references.
                     expect(env.injector.get(TableRangeService).getTableRange(sheet.unitId, sheet.subUnitId, env.table.getRange())).toBeTruthy();
-                    events.push(event);
+                    events.push(batch);
                 }
                 return { redos: [], undos: [] };
             },
@@ -697,8 +697,14 @@ describe('table non-empty data row invariant, neighbor protection, and plan-time
         expect(env.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
         expect(events).toHaveLength(1);
         expect(events[0]).toMatchObject({
-            tableId: target.tableId,
-            edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
+            unitId: sheet.unitId,
+            subUnitId: sheet.subUnitId,
+            events: [{
+                tableId: target.tableId,
+                editId: expect.any(String),
+                undoEditId: expect.any(String),
+                edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
+            }],
             cellMove: {
                 unitId: sheet.unitId,
                 subUnitId: sheet.subUnitId,
@@ -714,27 +720,30 @@ describe('table non-empty data row invariant, neighbor protection, and plan-time
         expect(events[0]).toEqual({
             unitId: sheet.unitId,
             subUnitId: sheet.subUnitId,
-            tableId: target.tableId,
-            edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
+            events: [{
+                tableId: target.tableId,
+                editId: expect.any(String),
+                undoEditId: expect.any(String),
+                edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
+            }],
         });
     });
 
     it('rejects row/column removal when a merge intersects the removed region without tearing or leaving dangling merges', () => {
-        // 1) Vertical merge A2:A3 (rows 2..3, col 1); deleting only trailing row 3 must reject rather than tear the merge.
+        // Removing row 4 would split the vertical merge B3:B4.
         const envRowTail = setup(original, [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
         envRowTail.select({ startRow: 3, endRow: 3, startColumn: 1, endColumn: 3 });
         expect(envRowTail.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
         expect(envRowTail.table.getRange()).toEqual(original);
         expect(envRowTail.worksheet.getMergeData()).toEqual([{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
 
-        // 2) Horizontal merge cols 1..2 on row 2; deleting only col 2 must reject rather than tear the merge.
+        // Removing column C would split the horizontal merge B3:C3.
         const envColTail = setup(original, [{ startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 }]);
         expect(envColTail.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(false);
         expect(envColTail.table.getRange()).toEqual(original);
         expect(envColTail.worksheet.getMergeData()).toEqual([{ startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 }]);
 
-        // 3) Branch B1 (delete all data rows 2..3): merge strictly inside retained blank row 2 stays intact;
-        // merge crossing from row 2 into removed row 3 is rejected.
+        // Clearing all records keeps row 3 blank, so a merge contained in B3:C3 can stay.
         const keptMerge = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 };
         const envKept = setup(original, [keptMerge]);
         envKept.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
@@ -742,6 +751,7 @@ describe('table non-empty data row invariant, neighbor protection, and plan-time
         expect(envKept.table.getRange()).toEqual({ startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 });
         expect(envKept.worksheet.getMergeData()).toEqual([keptMerge]);
 
+        // A merge spanning B3:B4 crosses the boundary between the retained and removed rows.
         const envCrossB1 = setup(original, [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
         envCrossB1.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
         expect(envCrossB1.run(SheetTableRemoveRowCommand.id, target)).toBe(false);

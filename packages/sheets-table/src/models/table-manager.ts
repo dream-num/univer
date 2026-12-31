@@ -41,11 +41,80 @@ import type {
 } from '../types/type';
 import {
     IRangeOperationTypeEnum,
+    IRowColTypeEnum,
 } from '../types/type';
 import { convertCellDataToString, getColumnName } from '../util';
+import { getTableBodyRange, hasTableDataRows } from '../util/table-geometry';
 import { Table } from './table';
 import { TableColumn } from './table-column';
 import { hasTableDxfStyles } from './table-dxf';
+
+function isValidUniqueRowIndexArray(rows: unknown): rows is number[] {
+    if (!Array.isArray(rows)) {
+        return false;
+    }
+    const seen = new Set<number>();
+    for (const row of rows) {
+        if (typeof row !== 'number' || !Number.isSafeInteger(row) || row < 0 || seen.has(row)) {
+            return false;
+        }
+        seen.add(row);
+    }
+    return true;
+}
+
+function validateInsertedColumns(
+    columns: unknown,
+    expectedCount: number,
+    survivingIds: ReadonlySet<string>
+): columns is ITableColumnJson[] {
+    if (!Array.isArray(columns) || columns.length !== expectedCount) {
+        return false;
+    }
+    const seen = new Set<string>();
+    for (const column of columns) {
+        if (!column || typeof column !== 'object' || typeof column.id !== 'string' || !column.id) {
+            return false;
+        }
+        if (seen.has(column.id) || survivingIds.has(column.id)) {
+            return false;
+        }
+        seen.add(column.id);
+    }
+    return true;
+}
+
+function resolveRangeUpdateColumnExpectation(table: Table, oldRange: IRange, newRange: IRange) {
+    const overlapStart = Math.max(oldRange.startColumn, newRange.startColumn);
+    const overlapEnd = Math.min(oldRange.endColumn, newRange.endColumn);
+    if (overlapStart > overlapEnd) {
+        return {
+            expectedCount: Math.max(0, newRange.endColumn - newRange.startColumn + 1),
+            survivingIds: new Set<string>(),
+        };
+    }
+    const survivingIds = new Set<string>();
+    const columns = table.getTableInfo().columns;
+    for (let col = overlapStart; col <= overlapEnd; col++) {
+        const column = columns[col - oldRange.startColumn];
+        if (column) {
+            survivingIds.add(column.id);
+        }
+    }
+    const addLeft = Math.max(0, oldRange.startColumn - newRange.startColumn);
+    const addRight = Math.max(0, newRange.endColumn - oldRange.endColumn);
+    return {
+        expectedCount: addLeft + addRight,
+        survivingIds,
+    };
+}
+
+function resolveRangeAfterRowColOperation(oldRange: IRange, config: ITableRangeRowColOperation): IRange {
+    const delta = config.operationType === IRangeOperationTypeEnum.Insert ? config.count : -config.count;
+    return config.rowColType === IRowColTypeEnum.Row
+        ? { ...oldRange, endRow: oldRange.endRow + delta }
+        : { ...oldRange, endColumn: oldRange.endColumn + delta };
+}
 
 export class TableManager extends Disposable {
     private _tableMap: Map<string, Map<string, Table>>;
@@ -135,7 +204,12 @@ export class TableManager extends Disposable {
         if (options?.filters) {
             const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
             const worksheet = workbook?.getSheetBySheetId(subUnitId);
-            table.getTableFilters().doFilter(worksheet!, range, workbook?.getDateSystem());
+            const validDataRange = table.getValidDataRange();
+            if (worksheet && validDataRange) {
+                table.getTableFilters().doFilter(worksheet, validDataRange, workbook?.getDateSystem());
+            } else {
+                table.getTableFilters().setFilterOutRows([]);
+            }
             this._tableFilterChanged$.next({
                 unitId,
                 subUnitId,
@@ -146,12 +220,34 @@ export class TableManager extends Disposable {
         return id;
     }
 
-    addFilter(unitId: string, tableId: string, column: number, filter: ITableFilterItem | undefined) {
+    addFilter(
+        unitId: string,
+        tableId: string,
+        column: number,
+        filter: ITableFilterItem | undefined,
+        filterOutRows?: number[]
+    ) {
         const table = this.getTable(unitId, tableId);
         if (table) {
             const tableFilter = table.getTableFilters();
             tableFilter.setColumnFilter(column, filter);
             const subUnitId = table.getSubunitId();
+            const validDataRange = table.getValidDataRange();
+            if (filterOutRows !== undefined) {
+                tableFilter.setFilterOutRows(
+                    validDataRange
+                        ? filterOutRows.filter((row) => row >= validDataRange.startRow && row <= validDataRange.endRow)
+                        : []
+                );
+            } else {
+                const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+                const worksheet = workbook?.getSheetBySheetId(subUnitId);
+                if (worksheet && validDataRange) {
+                    tableFilter.doFilter(worksheet, validDataRange, workbook?.getDateSystem());
+                } else {
+                    tableFilter.setFilterOutRows([]);
+                }
+            }
             this._tableFilterChanged$.next({
                 unitId,
                 subUnitId,
@@ -297,64 +393,100 @@ export class TableManager extends Disposable {
             new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + index + 1, prefix)).toJSON());
     }
 
-    operationTableRowCol(unitId: string, tableId: string, config: ITableRangeRowColOperation) {
+    private _createColumn(definition: ITableColumnJson | undefined, fallbackIndex: number, prefix: string): TableColumn {
+        const column = new TableColumn(
+            definition?.id ?? generateRandomId(),
+            definition?.displayName ?? getColumnName(fallbackIndex, prefix)
+        );
+        if (definition) {
+            column.fromJSON(definition);
+        }
+        return column;
+    }
+
+    private _validateRowColOperation(table: Table, config: ITableRangeRowColOperation): boolean {
+        if (config.startColumn !== undefined) {
+            if (config.rowColType !== IRowColTypeEnum.Col
+                || typeof config.startColumn !== 'number'
+                || !Number.isSafeInteger(config.startColumn)
+                || config.startColumn < 0
+                || config.startColumn !== table.getRange().startColumn) {
+                return false;
+            }
+        }
+        if (config.operationType === IRangeOperationTypeEnum.Insert
+            && config.rowColType === IRowColTypeEnum.Col
+            && config.columnsJson !== undefined) {
+            const existingIds = new Set(table.getTableInfo().columns.map((column) => column.id));
+            return validateInsertedColumns(config.columnsJson, config.count, existingIds);
+        }
+        return true;
+    }
+
+    private _validateRangeUpdate(table: Table, oldRange: IRange, config: ITableRangeUpdate): boolean {
+        if (config.insertedColumns === undefined) {
+            return true;
+        }
+        const { expectedCount, survivingIds } = resolveRangeUpdateColumnExpectation(table, oldRange, config.newRange);
+        return validateInsertedColumns(config.insertedColumns, expectedCount, survivingIds);
+    }
+
+    operationTableRowCol(unitId: string, tableId: string, config: ITableRangeRowColOperation, emitEvent = true): boolean {
         const table = this.getTableById(unitId, tableId);
-        if (!table) return;
+        if (!table || !this._validateRowColOperation(table, config)) return false;
         const { operationType, rowColType, index, count, columnsJson } = config;
         const oldRange = table.getRange();
-        const newRange = { ...oldRange };
+        const newRange = resolveRangeAfterRowColOperation(oldRange, config);
         if (operationType === IRangeOperationTypeEnum.Insert) {
-            if (rowColType === 'row') {
-                newRange.endRow += count;
-            } else if (rowColType === 'column') {
-                newRange.endColumn += count;
-
+            if (rowColType === IRowColTypeEnum.Col) {
+                const prefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
                 for (let i = 0; i < count; i++) {
                     // There is no need to enforce column name uniqueness.
-                    const definition = columnsJson?.[i];
-                    const column = new TableColumn(
-                        definition?.id ?? generateRandomId(),
-                        definition?.displayName ?? getColumnName(
-                            table.getColumnsCount() + 1 + i,
-                            this._localeService.t<LocaleKey>('sheets-table.columnPrefix')
-                        )
-                    );
-                    if (definition) {
-                        column.fromJSON(definition);
-                    }
+                    const column = this._createColumn(columnsJson?.[i], table.getColumnsCount() + 1 + i, prefix);
                     const columnIndex = index + i - oldRange.startColumn;
                     table.insertColumn(columnIndex, column);
                 }
             }
-        } else {
-            if (rowColType === 'row') {
-                newRange.endRow -= count;
-            } else if (rowColType === 'column') {
-                newRange.endColumn -= count;
-                // Remove columns from the end to avoid index shifting
-                for (let i = count - 1; i >= 0; i--) {
-                    const columnIndex = index + i - oldRange.startColumn;
-                    table.removeColumn(columnIndex);
-                }
+        } else if (rowColType === IRowColTypeEnum.Col) {
+            // Remove columns from the end to avoid index shifting
+            for (let i = count - 1; i >= 0; i--) {
+                const columnIndex = index + i - oldRange.startColumn;
+                table.removeColumn(columnIndex);
             }
         }
 
         table.setRange(newRange);
-        this._tableRangeChanged$.next({
-            unitId,
-            subUnitId: table.getSubunitId(),
-            tableId,
-            range: newRange,
-            oldRange,
-        });
+        const filters = table.getTableFilters();
+        if (rowColType === IRowColTypeEnum.Row) {
+            filters.applyRowOperation(config);
+            filters.clampFilterOutRows(table.getValidDataRange());
+        } else if (rowColType === IRowColTypeEnum.Col) {
+            filters.applyColumnOperation(config, oldRange.startColumn);
+        }
+
+        if (emitEvent) {
+            this._tableRangeChanged$.next({
+                unitId,
+                subUnitId: table.getSubunitId(),
+                tableId,
+                range: newRange,
+                oldRange,
+            });
+        }
+        return true;
     }
 
-    updateTableRange(unitId: string, tableId: string, config: ITableRangeUpdate) {
+    updateTableRange(unitId: string, tableId: string, config: ITableRangeUpdate, emitEvent = true): boolean {
         const table = this.getTableById(unitId, tableId);
-        if (!table) return;
+        if (!table) return false;
         const oldRange = table.getRange();
+        if (!this._validateRangeUpdate(table, oldRange, config)) {
+            return false;
+        }
         const newRange = config.newRange;
-        if (newRange.startColumn !== oldRange.startColumn || newRange.endColumn !== oldRange.endColumn) {
+        const insertedColumns = config.insertedColumns;
+        const columnsChanged = newRange.startColumn !== oldRange.startColumn || newRange.endColumn !== oldRange.endColumn;
+        if (columnsChanged) {
             const columnPrefix = this._localeService.t<LocaleKey>('sheets-table.columnPrefix');
             const overlapStart = Math.max(oldRange.startColumn, newRange.startColumn);
             const overlapEnd = Math.min(oldRange.endColumn, newRange.endColumn);
@@ -365,7 +497,7 @@ export class TableManager extends Disposable {
                     table.removeColumn(table.getColumnsCount() - 1);
                 }
                 for (let i = 0; i < newColCount; i++) {
-                    table.insertColumn(i, new TableColumn(generateRandomId(), getColumnName(i + 1, columnPrefix)));
+                    table.insertColumn(i, this._createColumn(insertedColumns?.[i], i + 1, columnPrefix));
                 }
             } else {
                 const removeLeft = overlapStart - oldRange.startColumn;
@@ -376,25 +508,37 @@ export class TableManager extends Disposable {
                 for (let i = 0; i < removeRight; i++) {
                     table.removeColumn(table.getColumnsCount() - 1);
                 }
-                const addLeft = oldRange.startColumn - newRange.startColumn;
+                const addLeft = Math.max(0, oldRange.startColumn - newRange.startColumn);
                 for (let i = 0; i < addLeft; i++) {
-                    table.insertColumn(i, new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + 1, columnPrefix)));
+                    table.insertColumn(i, this._createColumn(insertedColumns?.[i], table.getColumnsCount() + 1, columnPrefix));
                 }
-                const addRight = newRange.endColumn - oldRange.endColumn;
+                const addRight = Math.max(0, newRange.endColumn - oldRange.endColumn);
                 for (let i = 0; i < addRight; i++) {
-                    table.insertColumn(table.getColumnsCount(), new TableColumn(generateRandomId(), getColumnName(table.getColumnsCount() + 1, columnPrefix)));
+                    table.insertColumn(
+                        table.getColumnsCount(),
+                        this._createColumn(insertedColumns?.[addLeft + i], table.getColumnsCount() + 1, columnPrefix)
+                    );
                 }
             }
         }
 
         table.setRange(newRange);
-        this._tableRangeChanged$.next({
-            unitId,
-            subUnitId: table.getSubunitId(),
-            tableId,
-            range: newRange,
-            oldRange,
-        });
+        const filters = table.getTableFilters();
+        if (columnsChanged) {
+            filters.applyColumnResize(oldRange, newRange);
+        }
+        filters.clampFilterOutRows(table.getValidDataRange());
+
+        if (emitEvent) {
+            this._tableRangeChanged$.next({
+                unitId,
+                subUnitId: table.getSubunitId(),
+                tableId,
+                range: newRange,
+                oldRange,
+            });
+        }
+        return true;
     }
 
     moveTable(unitId: string, tableId: string, subUnitId: string, range: ITableRange) {
@@ -404,8 +548,12 @@ export class TableManager extends Disposable {
         }
         const oldRange = table.getRange();
         const oldSubUnitId = table.getSubunitId();
+        const rowDelta = range.startRow - oldRange.startRow;
         table.setSubunitId(subUnitId);
         table.setRange({ ...range });
+        const filters = table.getTableFilters();
+        filters.shiftFilterOutRows(rowDelta);
+        filters.clampFilterOutRows(table.getValidDataRange());
         this._tableRangeChanged$.next({
             unitId,
             subUnitId,
@@ -414,18 +562,37 @@ export class TableManager extends Disposable {
             range: { ...range },
             oldRange,
         });
-        this._tableFilterChanged$.next({ unitId, subUnitId, oldSubUnitId, tableId });
     }
 
-    setTableByConfig(unitId: string, tableId: string, config: ITableSetConfig) {
-        const unitMap = this._tableMap.get(unitId);
-        const table = unitMap?.get(tableId);
-        if (!table) {
-            return;
+    private _validateSetTableConfig(table: Table, oldRange: IRange, config: ITableSetConfig): boolean {
+        const { updateRange, rowColOperation, options, restoredFilterOutRows } = config;
+        if (rowColOperation && !this._validateRowColOperation(table, rowColOperation)) {
+            return false;
         }
-        const subUnitId = table.getSubunitId();
-        const { name, updateRange, rowColOperation, theme, sortInfo, options, filterButtons } = config;
-        const rowVisibilityChanged = options && table.setRowVisibility(options);
+        const rangeAfterRowCol = rowColOperation ? resolveRangeAfterRowColOperation(oldRange, rowColOperation) : oldRange;
+        if (updateRange && !this._validateRangeUpdate(table, rangeAfterRowCol, updateRange)) {
+            return false;
+        }
+        if (restoredFilterOutRows === undefined) {
+            return true;
+        }
+        if (!isValidUniqueRowIndexArray(restoredFilterOutRows)) {
+            return false;
+        }
+        if (!restoredFilterOutRows.length) {
+            return true;
+        }
+        const finalRange = updateRange ? updateRange.newRange : rangeAfterRowCol;
+        const finalShowHeader = options?.showHeader ?? table.isShowHeader();
+        const finalShowFooter = options?.showFooter ?? table.isShowFooter();
+        if (!hasTableDataRows(finalRange, finalShowHeader, finalShowFooter)) {
+            return false;
+        }
+        const finalBody = getTableBodyRange(finalRange, finalShowHeader, finalShowFooter);
+        return restoredFilterOutRows.every((row) => row >= finalBody.startRow && row <= finalBody.endRow);
+    }
+
+    private _applyTableColumnMetadata(table: Table, config: ITableSetConfig): void {
         if (config.calculatedColumn) {
             const column = table.getColumn(config.calculatedColumn.columnId);
             if (column) {
@@ -433,52 +600,62 @@ export class TableManager extends Disposable {
                 column.formulaIsArray = config.calculatedColumn.formulaIsArray;
             }
         }
-        if (filterButtons) {
-            if (filterButtons.showAutoFilter !== undefined) {
-                table.setShowAutoFilter(filterButtons.showAutoFilter);
+        if (config.filterButtons) {
+            if (config.filterButtons.showAutoFilter !== undefined) {
+                table.setShowAutoFilter(config.filterButtons.showAutoFilter);
             }
-            for (const [columnId, visible] of Object.entries(filterButtons.columns ?? {})) {
+            for (const [columnId, visible] of Object.entries(config.filterButtons.columns ?? {})) {
                 const column = table.getColumn(columnId);
                 if (column) {
                     column.showFilterButton = visible;
                 }
             }
         }
+    }
+
+    setTableByConfig(unitId: string, tableId: string, config: ITableSetConfig): boolean {
+        const table = this._tableMap.get(unitId)?.get(tableId);
+        if (!table) {
+            return false;
+        }
+        const oldRange = table.getRange();
+        // Validate column definitions and restored row indexes before changing any table state.
+        if (!this._validateSetTableConfig(table, oldRange, config)) {
+            return false;
+        }
+
+        const { name, updateRange, rowColOperation, theme, sortInfo, options, restoredFilterOutRows } = config;
+        const subUnitId = table.getSubunitId();
+        const rowVisibilityChanged = Boolean(options && table.setRowVisibility(options));
+        this._applyTableColumnMetadata(table, config);
         if (name) {
             const oldTableName = table.getDisplayName();
             table.setDisplayName(name);
-            this._tableNameChanged$.next({
-                unitId,
-                subUnitId,
-                tableId,
-                tableName: name,
-                oldTableName,
-            });
+            this._tableNameChanged$.next({ unitId, subUnitId, tableId, tableName: name, oldTableName });
         }
         if (rowColOperation) {
-            this.operationTableRowCol(unitId, tableId, rowColOperation);
+            this.operationTableRowCol(unitId, tableId, rowColOperation, false);
         }
         if (updateRange) {
-            this.updateTableRange(unitId, tableId, updateRange);
+            this.updateTableRange(unitId, tableId, updateRange, false);
         } else if (!rowColOperation && rowVisibilityChanged) {
-            // Structured references use the data rows even when the outer bounds stay the same.
-            this.updateTableRange(unitId, tableId, { newRange: table.getRange() });
+            table.getTableFilters().clampFilterOutRows(table.getValidDataRange());
+        }
+        if (restoredFilterOutRows?.length) {
+            table.getTableFilters().addFilterOutRows(restoredFilterOutRows);
+        }
+        if (rowColOperation || updateRange || rowVisibilityChanged || restoredFilterOutRows?.length) {
+            this._tableRangeChanged$.next({ unitId, subUnitId: table.getSubunitId(), tableId, range: table.getRange(), oldRange });
         }
         if (theme) {
             const oldTheme = table.getTableStyleId() ?? 'default';
             table.setTableStyleId(theme);
-            this._tableThemeChanged$.next({
-                unitId,
-                subUnitId,
-                tableId,
-                theme,
-                oldTheme,
-            });
+            this._tableThemeChanged$.next({ unitId, subUnitId, tableId, theme, oldTheme });
         }
-
         if ('sortInfo' in config) {
             table.getTableFilters().setSortInfo(sortInfo);
         }
+        return true;
     }
 
     toJSON(unitId: string): ITableResource {
@@ -501,7 +678,7 @@ export class TableManager extends Disposable {
                     });
                     result[subUnitId] = {
                         tables: [] as ITableJson[],
-                        tableFilteredOutRows: Array.from(tableFilteredOutRows),
+                        tableFilteredOutRows: Array.from(tableFilteredOutRows).sort((a, b) => a - b),
                     };
                 }
                 result[subUnitId].tables.push(table.toJSON());
@@ -542,7 +719,20 @@ export class TableManager extends Disposable {
                     const tableFilter = tableInstance.getTableFilters();
                     tableFilter.fromJSON(table.filters);
                     const validDataRange = tableInstance.getValidDataRange();
-                    if (Array.isArray(cachedFilteredOutRows)) {
+                    const hasPerTableCache = Object.prototype.hasOwnProperty.call(table.filters, 'cachedFilteredOut')
+                        && table.filters.cachedFilteredOut !== undefined;
+                    if (hasPerTableCache) {
+                        tableFilter.setFilterOutRows(
+                            validDataRange && Array.isArray(table.filters.cachedFilteredOut)
+                                ? table.filters.cachedFilteredOut.filter((row) => (
+                                    typeof row === 'number'
+                                    && Number.isSafeInteger(row)
+                                    && row >= validDataRange.startRow
+                                    && row <= validDataRange.endRow
+                                ))
+                                : []
+                        );
+                    } else if (Array.isArray(cachedFilteredOutRows)) {
                         tableFilter.setFilterOutRows(
                             validDataRange
                                 ? cachedFilteredOutRows.filter((row) => row >= validDataRange.startRow && row <= validDataRange.endRow)

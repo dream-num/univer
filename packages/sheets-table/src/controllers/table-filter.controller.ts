@@ -86,37 +86,24 @@ export class TableFilterController extends Disposable {
     }
 
     registerFilterChangeEvent() {
-        this.disposeWithMe(this._tableManager.tableDelete$.subscribe(({ unitId, subUnitId }) => {
+        const refresh = (unitId: string, subUnitId: string, oldSubUnitId?: string) => {
             this._refreshTableFilteredOutRows(unitId, subUnitId);
             this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, subUnitId);
+            if (oldSubUnitId && oldSubUnitId !== subUnitId) {
+                this._refreshTableFilteredOutRows(unitId, oldSubUnitId);
+                this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, oldSubUnitId);
+            }
+        };
+
+        this.disposeWithMe(this._tableManager.tableDelete$.subscribe(({ unitId, subUnitId }) => {
+            refresh(unitId, subUnitId);
         }));
-        this.disposeWithMe(
-            this._tableManager.tableFilterChanged$.subscribe((event) => {
-                const { unitId, subUnitId, tableId, oldSubUnitId } = event;
-                const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
-                const worksheet = workbook?.getSheetBySheetId(subUnitId);
-                const table = this._tableManager.getTable(unitId, tableId);
-                if (!worksheet || !table) {
-                    return;
-                }
-
-                const tableFilter = table.getTableFilters();
-                const dataRange = table.getValidDataRange();
-                if (dataRange) {
-                    tableFilter.doFilter(worksheet, dataRange, workbook?.getDateSystem());
-                } else {
-                    tableFilter.setFilterOutRows([]);
-                }
-
-                this._refreshTableFilteredOutRows(unitId, subUnitId);
-
-                this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, subUnitId);
-                if (oldSubUnitId && oldSubUnitId !== subUnitId) {
-                    this._refreshTableFilteredOutRows(unitId, oldSubUnitId);
-                    this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, oldSubUnitId);
-                }
-            })
-        );
+        this.disposeWithMe(this._tableManager.tableRangeChanged$.subscribe(({ unitId, subUnitId, oldSubUnitId }) => {
+            refresh(unitId, subUnitId, oldSubUnitId);
+        }));
+        this.disposeWithMe(this._tableManager.tableFilterChanged$.subscribe(({ unitId, subUnitId, oldSubUnitId }) => {
+            refresh(unitId, subUnitId, oldSubUnitId);
+        }));
     }
 
     private _refreshTableFilteredOutRows(unitId: string, subUnitId: string): void {

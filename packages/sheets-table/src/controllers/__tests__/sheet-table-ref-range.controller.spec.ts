@@ -212,7 +212,7 @@ describe('SheetTableRefRangeController', () => {
         expect(injector.get(TableManager).getTable(unitId, 'table')).toBeUndefined();
     });
 
-    it('never deadlocks row deletions when a legacy 0-data-row table snapshot exists on the sheet', async () => {
+    it('allows deleting a worksheet row below a header-only table', async () => {
         const { commands, injector, worksheet } = await createTableTestBed({ startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 });
         injector.get(TableManager).addTable(unitId, subUnitId, 'LegacyEmpty', { startRow: 5, endRow: 5, startColumn: 0, endColumn: 1 }, ['A', 'B'], 'bad');
         const rowsBefore = worksheet.getRowCount();

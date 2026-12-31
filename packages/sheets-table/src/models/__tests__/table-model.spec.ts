@@ -200,7 +200,7 @@ describe('Table model', () => {
         expect(table.hasDataRows()).toBe(true);
         expect(table.getValidDataRange()).toEqual({ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 });
 
-        // Header-only historical bad snapshot safely reports no valid data range.
+        // A header-only range has no data rows.
         table.setRange({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 });
         expect(table.hasDataRows()).toBe(false);
         expect(table.getValidDataRange()).toBeNull();
@@ -267,6 +267,7 @@ describe('TableFilters', () => {
                 },
             ],
             tableSortInfo: { columnIndex: 0, sortState: SheetsTableSortStateEnum.Asc },
+            cachedFilteredOut: [1],
         });
 
         filters.setColumnFilter(0, undefined);

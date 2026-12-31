@@ -47,7 +47,7 @@ import {
 } from '@univerjs/sheets';
 import type { LocaleKey } from '../../locale/types';
 import type { Table } from '../../models/table';
-import type { ITableRangeEditEvent } from '../../services/table-range.service';
+import type { ITableRangeEditBatch } from '../../services/table-range.service';
 import type { ITableColumnJson, ITableSetConfig } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
 import { TABLE_RANGE_EDIT_INTERCEPT_ID } from '../../services/table-range.service';
@@ -340,11 +340,14 @@ export const ExpandSheetTableCommand: ICommand<IExpandSheetTableParams> = {
             params: {
                 unitId,
                 subUnitId: params.subUnitId,
-                tableId,
-                edits: [row > range.endRow
-                    ? { kind: 'insert', axis: 'row', index: row, count: 1 }
-                    : { kind: 'insert', axis: 'column', index: col, count: 1 }],
-            } satisfies ITableRangeEditEvent,
+                events: [{
+                    tableId,
+                    editId: params.redoUndoId,
+                    edits: [row > range.endRow
+                        ? { kind: 'insert', axis: 'row', index: row, count: 1 }
+                        : { kind: 'insert', axis: 'column', index: col, count: 1 }],
+                }],
+            } satisfies ITableRangeEditBatch,
         });
         const { result, index, error } = sequenceExecute(redos, commands);
         if (!result) {
@@ -371,10 +374,21 @@ export const ExpandSheetTableCommand: ICommand<IExpandSheetTableParams> = {
             const chartRes = sequenceExecute(tableRangeIntercept.redos, commands);
             if (!chartRes.result) {
                 accessor.get(ILogService).error(ExpandSheetTableCommand.id, tableRangeIntercept.redos[chartRes.index]?.id, chartRes.error);
-            } else {
-                redos.push(...tableRangeIntercept.redos);
-                undos.push(...tableRangeIntercept.undos);
+                const committedChartUndos = chartRes.index > 0
+                    ? tableRangeIntercept.undos.slice(0, Math.min(chartRes.index, tableRangeIntercept.undos.length))
+                    : [];
+                const rollback = sequenceExecute([...undos, ...committedChartUndos], commands);
+                if (!rollback.result) {
+                    accessor.get(ILogService).error(
+                        `${ExpandSheetTableCommand.id} rollback failed`,
+                        [...undos, ...committedChartUndos][rollback.index]?.id,
+                        rollback.error
+                    );
+                }
+                return false;
             }
+            redos.push(...tableRangeIntercept.redos);
+            undos.push(...tableRangeIntercept.undos);
         }
         accessor.get(IUndoRedoService).pushUndoRedo({ unitID: unitId, redoMutations: redos, undoMutations: undos });
         return true;

@@ -368,7 +368,7 @@ describe('SheetTableMoveController', () => {
         });
 
         const commands = injector.get(ICommandService);
-        // Same-sheet move: handled by MoveRangeCommand's own interceptor, never emits TABLE_RANGE_EDIT_INTERCEPT_ID.
+        // MoveRangeCommand already updates references within the same sheet.
         const sameSheetTarget = { startRow: 5, endRow: 8, startColumn: 4, endColumn: 5 };
         expect(await commands.executeCommand(MoveRangeCommand.id, {
             fromRange: SOURCE_RANGE,
@@ -376,7 +376,7 @@ describe('SheetTableMoveController', () => {
         })).toBe(true);
         expect(events).toEqual([]);
 
-        // Cross-sheet move: emits a single plan-time TABLE_RANGE_EDIT_INTERCEPT_ID move step.
+        // A cross-sheet move reports the source sheet and destination range in one batch.
         const crossSheetTarget = { startRow: 2, endRow: 5, startColumn: 3, endColumn: 4 };
         expect(await commands.executeCommand(MoveRangeCommand.id, {
             fromRange: sameSheetTarget,
@@ -386,8 +386,12 @@ describe('SheetTableMoveController', () => {
         expect(events).toEqual([{
             unitId: 'test',
             subUnitId: 'sheet1',
-            tableId,
-            edits: [{ kind: 'move', toSubUnitId: 'sheet2', toRange: crossSheetTarget }],
+            events: [{
+                tableId,
+                editId: expect.any(String),
+                undoEditId: expect.any(String),
+                edits: [{ kind: 'move', toSubUnitId: 'sheet2', toRange: crossSheetTarget }],
+            }],
         }]);
 
         // Excluded table is skipped by SheetTableMoveController during getMoveRangeCommandMutations.

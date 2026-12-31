@@ -120,7 +120,7 @@ export function bindTableReference(
     source: IRange
 ): ITableBindingMatch | undefined {
     const { range: bounds, bodyRange: body, showHeader, showFooter, subUnitId } = layout;
-    // Historical 0-data-row snapshots safely degrade to ordinary ranges.
+    // Without a data row there is no table body to bind to, so the source remains an ordinary range.
     if (!hasTableDataRows(bounds, showHeader, showFooter)
         || !Rectangle.contains(bounds, source)
         || (source.startRow !== bounds.startRow && source.startRow !== body.startRow)
@@ -199,7 +199,7 @@ function applyColumnSpanState(
     return { ...state, sheetId: afterLayout.subUnitId, startOffset, endOffset };
 }
 
-function applyLayoutStep(layout: ITableLayout, step: ITableRangeEditStep): ITableLayout {
+export function applyLayoutStep(layout: ITableLayout, step: ITableRangeEditStep): ITableLayout {
     switch (step.kind) {
         case 'insert':
         case 'remove': {
@@ -227,11 +227,11 @@ function applyStepToState(
     state: ReferenceState,
     beforeLayout: ITableLayout,
     afterLayout: ITableLayout,
-    step: ITableRangeEditStep
+    step: ITableRangeEditStep,
+    fallbackRange: IRange
 ): ReferenceState {
     if (state.kind !== 'table') return state;
-    const beforeProjected = getReferenceRange(state, beforeLayout);
-    if (!beforeProjected) return { kind: 'invalid' };
+    const degradeRange = getReferenceRange(state, beforeLayout)?.range ?? fallbackRange;
 
     switch (step.kind) {
         case 'visibility':
@@ -239,7 +239,7 @@ function applyStepToState(
         case 'move': {
             const afterColCount = afterLayout.range.endColumn - afterLayout.range.startColumn + 1;
             if (state.scope === 'subset' && state.endOffset >= afterColCount) {
-                return { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: beforeProjected.range };
+                return { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: degradeRange };
             }
             return nextBoundState(state, beforeLayout, afterLayout, true);
         }
@@ -250,7 +250,7 @@ function applyStepToState(
             const absStart = beforeLayout.range.startColumn + state.startOffset;
             const absEnd = beforeLayout.range.startColumn + state.endOffset;
             if (absStart < afterLayout.range.startColumn || absEnd > afterLayout.range.endColumn) {
-                return { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: beforeProjected.range };
+                return { kind: 'ordinary', sheetId: afterLayout.subUnitId, range: degradeRange };
             }
             return applyColumnSpanState(
                 state,
@@ -296,6 +296,7 @@ export function projectTableReferenceEdits(
 
     let currentState: ReferenceState = initialState;
     let currentLayout: ITableLayout = beforeLayout;
+    let lastValidRange: IRange = beforeProjected.range;
     let rowIndex: number | undefined;
     let columnIndex: number | undefined;
 
@@ -308,9 +309,13 @@ export function projectTableReferenceEdits(
                 columnIndex = step.index;
             }
         }
-        currentState = applyStepToState(currentState, currentLayout, nextLayout, step);
+        currentState = applyStepToState(currentState, currentLayout, nextLayout, step, lastValidRange);
         currentLayout = nextLayout;
         if (currentState.kind === 'invalid') break;
+        const stepProjected = getReferenceRange(currentState, currentLayout);
+        if (stepProjected) {
+            lastValidRange = stepProjected.range;
+        }
     }
 
     const afterProjected = getReferenceRange(currentState, currentLayout);

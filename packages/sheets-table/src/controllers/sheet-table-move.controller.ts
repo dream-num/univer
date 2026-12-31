@@ -19,6 +19,7 @@ import type { IMoveRangeCommandParams } from '@univerjs/sheets';
 import {
     Disposable,
     ErrorService,
+    generateRandomId,
     Inject,
     Injector,
     IUniverInstanceService,
@@ -32,7 +33,7 @@ import {
     SheetInterceptorService,
 } from '@univerjs/sheets';
 import type { LocaleKey } from '../locale/types';
-import type { ITableRangeEditEvent } from '../services/table-range.service';
+import type { ITableRangeEditBatch, ITableRangeEditEvent } from '../services/table-range.service';
 import { MoveSheetTableMutation } from '../commands/mutations/move-sheet-table.mutation';
 import { TableManager } from '../models/table-manager';
 import { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from '../services/table-range.service';
@@ -133,6 +134,7 @@ export class SheetTableMoveController extends Disposable {
         const crossSheet = target.subUnitId !== source.subUnitId;
         const tables = this._tableManager.getTablesBySubunitId(source.unitId, source.subUnitId);
 
+        const crossSheetEvents: ITableRangeEditEvent[] = [];
         for (const table of tables) {
             const range = table.getRange();
             if (!Rectangle.contains(params.fromRange, range) || this._tableRangeService.isExcludedFromMove(table.getId())) {
@@ -144,6 +146,8 @@ export class SheetTableMoveController extends Disposable {
                 startColumn: range.startColumn + columnOffset,
                 endColumn: range.endColumn + columnOffset,
             };
+            const editId = crossSheet ? generateRandomId() : undefined;
+            const undoEditId = crossSheet ? generateRandomId() : undefined;
             redos.push({
                 id: MoveSheetTableMutation.id,
                 params: {
@@ -151,6 +155,7 @@ export class SheetTableMoveController extends Disposable {
                     tableId: table.getId(),
                     subUnitId: target.subUnitId,
                     range: toRange,
+                    ...(editId ? { editId } : {}),
                 },
             });
             undos.push({
@@ -165,21 +170,30 @@ export class SheetTableMoveController extends Disposable {
                         formula: column.formula,
                         formulaIsArray: column.formulaIsArray,
                     })),
+                    ...(undoEditId ? { editId: undoEditId } : {}),
                 },
             });
             if (crossSheet) {
-                const tableRangeIntercept = this._sheetInterceptorService.afterCommandExecute({
-                    id: TABLE_RANGE_EDIT_INTERCEPT_ID,
-                    params: {
-                        unitId: source.unitId,
-                        subUnitId: source.subUnitId,
-                        tableId: table.getId(),
-                        edits: [{ kind: 'move', toSubUnitId: target.subUnitId, toRange }],
-                    } satisfies ITableRangeEditEvent,
+                crossSheetEvents.push({
+                    tableId: table.getId(),
+                    editId,
+                    undoEditId,
+                    edits: [{ kind: 'move', toSubUnitId: target.subUnitId, toRange }],
                 });
-                redos.push(...tableRangeIntercept.redos);
-                undos.push(...tableRangeIntercept.undos);
             }
+        }
+
+        if (crossSheetEvents.length) {
+            const tableRangeIntercept = this._sheetInterceptorService.afterCommandExecute({
+                id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+                params: {
+                    unitId: source.unitId,
+                    subUnitId: source.subUnitId,
+                    events: crossSheetEvents,
+                } satisfies ITableRangeEditBatch,
+            });
+            redos.push(...tableRangeIntercept.redos);
+            undos.push(...tableRangeIntercept.undos);
         }
 
         return { redos, undos };

@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'عمود',
         tablePrefix: 'جدول',
         moveTableOverlapError: 'يتداخل نطاق الوجهة مع جدول آخر.',
+        removeAllDataRowsError: 'لا يمكن حذف جميع صفوف البيانات في الجدول.',
         tableNameError: 'لا يمكن أن يحتوي اسم الجدول على مسافات، ولا يمكن أن يبدأ برقم، ولا يمكن أن يكون مطابقًا لاسم جدول موجود',
     },
 };

@@ -23,7 +23,6 @@ import type {
     Workbook,
 } from '@univerjs/core';
 import { CommandType, IUniverInstanceService, ObjectMatrix, UniverInstanceType } from '@univerjs/core';
-import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 
 export interface IMoveRangeMutationParams {
     unitId: string;
@@ -40,7 +39,7 @@ export interface IMoveRangeMutationParams {
 }
 
 export const MoveRangeMutation: IMutation<IMoveRangeMutationParams, boolean> = {
-    id: SheetStructuralMutationId.MoveRange,
+    id: 'sheet.mutation.move-range',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const { from, to } = params;

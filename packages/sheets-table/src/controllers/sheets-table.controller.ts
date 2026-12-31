@@ -288,16 +288,20 @@ export class SheetsTableController extends Disposable {
                         const redos: IMutationInfo[] = [];
                         const undos: IMutationInfo[] = [];
 
+                        const reservedNames = new Set<string>();
+
                         tables.forEach((table) => {
                             const tableJson = table.toJSON();
                             const tableId = generateRandomId();
+                            const tableName = this._tableManager.getUniqueTableName(unitId, tableJson.name, reservedNames);
+                            reservedNames.add(tableName);
 
                             redos.push({
                                 id: AddSheetTableMutation.id,
                                 params: {
                                     unitId,
                                     subUnitId: targetSubUnitId,
-                                    name: tableJson.name,
+                                    name: tableName,
                                     range: {
                                         ...tableJson.range,
                                         sheetId: targetSubUnitId,

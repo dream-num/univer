@@ -62,6 +62,7 @@ import { SheetsTableThemeController } from './controllers/sheet-table-theme.cont
 import { SheetsTableController } from './controllers/sheets-table.controller';
 import { TableFilterController } from './controllers/table-filter.controller';
 import { TableManager } from './models/table-manager';
+import { TableRangeService } from './services/table-range.service';
 import { SheetTableService } from './services/table.service';
 
 @DependentOn(UniverSheetsPlugin)
@@ -92,6 +93,7 @@ export class UniverSheetsTablePlugin extends Plugin {
     override onStarting(): void {
         registerDependencies(this._injector, [
             [TableManager],
+            [TableRangeService],
             [SheetsTableThemeController],
             [SheetsTableController],
             [SheetTableService],

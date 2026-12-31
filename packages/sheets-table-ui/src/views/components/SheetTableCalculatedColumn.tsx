@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../locale/types';
 import { ICommandService, LocaleService } from '@univerjs/core';
 import { Button, FormLayout, Input, Select } from '@univerjs/design';
 import { SetSheetTableCommand, TableManager } from '@univerjs/sheets-table';
 import { useDependency } from '@univerjs/ui';
 import { useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
 
 interface ISheetTableCalculatedColumnProps {
     unitId: string;
@@ -35,7 +35,7 @@ export function SheetTableCalculatedColumn({ unitId, tableId }: ISheetTableCalcu
     const [columnId, setColumnId] = useState(columns[0]?.id ?? '');
     const [formula, setFormula] = useState(columns[0]?.formula ?? '');
     const [result, setResult] = useState<boolean>();
-    const range = table?.getTableFilterRange();
+    const range = table?.getValidDataRange();
 
     const apply = (value: string) => {
         try {
@@ -79,7 +79,7 @@ export function SheetTableCalculatedColumn({ unitId, tableId }: ISheetTableCalcu
                 {localeService.t<LocaleKey>('sheets-table-ui.columnFormulaHint', String(Math.max(0, (range?.endRow ?? -1) - (range?.startRow ?? 0) + 1)))}
             </p>
             <div className="univer-flex univer-flex-wrap univer-gap-2">
-                <Button disabled={!columnId || !formula.trim()} onClick={() => apply(formula)}>
+                <Button disabled={!range || !columnId || !formula.trim()} onClick={() => apply(formula)}>
                     {localeService.t<LocaleKey>('sheets-table-ui.applyColumnFormula')}
                 </Button>
                 <Button disabled={!table?.getColumn(columnId)?.formula} onClick={() => apply('')}>

@@ -31,6 +31,7 @@ import { AddSheetTableMutation } from '../../mutations/add-sheet-table.mutation'
 import { DeleteSheetTableMutation } from '../../mutations/delete-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../mutations/set-sheet-table.mutation';
 import { SetSheetTableFilterMutation } from '../../mutations/set-table-filter.mutation';
+import { AddSheetTableCommand } from '../add-sheet-table.command';
 import { AddTableThemeCommand } from '../add-table-theme.command';
 import { DeleteSheetTableCommand } from '../delete-sheet-table.command';
 import { RemoveTableThemeCommand } from '../remove-table-theme.command';
@@ -136,6 +137,8 @@ describe('sheets-table commands', () => {
             getRange: () => ({ startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }),
             getSubunitId: () => 's1',
             getTableStyleId: () => 'theme-1',
+            isShowHeader: () => true,
+            isShowFooter: () => false,
         };
 
         const accessor = createAccessor([
@@ -170,11 +173,14 @@ describe('sheets-table commands', () => {
             preUndos: [{ id: 'formula.undo.before', params: { phase: 'pre' } }],
             undos: [{ id: 'formula.undo.after', params: { phase: 'post' } }],
         }));
+        const afterCommandExecute = vi.fn(() => ({ redos: [], undos: [] }));
         const table = {
             getDisplayName: () => 'OldName',
             getRange: () => ({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 }),
             getSubunitId: () => 's1',
             getTableStyleId: () => 'theme-old',
+            isShowHeader: () => true,
+            isShowFooter: () => false,
         };
 
         const columnsJson = [{ id: 'new-a', displayName: 'A' }];
@@ -186,8 +192,48 @@ describe('sheets-table commands', () => {
             [ICommandService, { syncExecuteCommand }],
             [IUndoRedoService, { pushUndoRedo }],
             [ILogService, { warn: vi.fn() }],
-            [SheetInterceptorService, { onCommandExecute }],
+            [SheetInterceptorService, { onCommandExecute, afterCommandExecute }],
         ]);
+
+        // Combining rowColOperation + updateRange is rejected so no invalid intermediate layout is emitted.
+        expect(SetSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            tableId: 't1',
+            rowColOperation: {
+                operationType: IRangeOperationTypeEnum.Delete,
+                rowColType: IRowColTypeEnum.Row,
+                index: 2,
+                count: 2,
+            },
+            updateRange: {
+                newRange: { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 },
+            },
+        })).toBe(false);
+        expect(syncExecuteCommand).not.toHaveBeenCalled();
+
+        // Reject shrinking or enabling footer/header when it leaves 0 physical data rows.
+        expect(SetSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            tableId: 't1',
+            updateRange: { newRange: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 3 } },
+        })).toBe(false);
+        expect(SetSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            tableId: 't1',
+            updateRange: { newRange: { startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 } },
+            options: { showFooter: true },
+        })).toBe(false);
+        expect(AddSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 },
+        })).toBe(false);
+        expect(AddSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 },
+            options: { showHeader: true, showFooter: true },
+        })).toBe(false);
 
         const result = SetSheetTableCommand.handler(accessor, {
             unitId: 'u1',
@@ -198,9 +244,6 @@ describe('sheets-table commands', () => {
                 rowColType: IRowColTypeEnum.Col,
                 index: 2,
                 count: 1,
-            },
-            updateRange: {
-                newRange: { startRow: 1, endRow: 6, startColumn: 1, endColumn: 4 },
             },
             theme: 'theme-new',
         });

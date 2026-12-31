@@ -151,19 +151,8 @@ export interface ITableAddedEvent {
     tableStyleId?: string;
 }
 
-export interface ITableRowEdit {
-    operationType: IRangeOperationTypeEnum;
-    /** Absolute worksheet row of the row insertion or deletion. */
-    index: number;
-    count: number;
-    /** Whether the same edit also emits a strip MoveRangeMutation shifting trailing cells. */
-    shiftsCells?: boolean;
-}
-
 export interface ITableRangeUpdate {
     newRange: IRange;
-    /** Descriptive row edit hint for reference listeners; never mutates table geometry directly. */
-    rowEdit?: ITableRowEdit;
 }
 
 export enum IRangeOperationTypeEnum {
@@ -182,8 +171,6 @@ export interface ITableRangeRowColOperation {
     index: number;
     count: number;
     columnsJson?: ITableColumnJson[];
-    /** Whether the same edit also emits a strip MoveRangeMutation shifting trailing cells. */
-    shiftsCells?: boolean;
 }
 
 /** Changes button visibility without clearing existing filter criteria. */
@@ -223,39 +210,9 @@ export interface ITableNameChangedEvent extends ITableBaseEvent {
 }
 
 export interface ITableRangeChangedEvent extends ITableBaseEvent {
-    /** The worksheet mutation already moves cell references along with this Table. */
-    fromWorksheet?: boolean;
-    /** Absolute worksheet row of an insertion or deletion inside the range. */
-    rowIndex?: number;
-    /** Absolute worksheet column of an insertion or deletion inside the range. */
-    columnIndex?: number;
     range: ITableRange;
     oldRange: ITableRange;
     oldSubUnitId?: string;
-}
-
-export interface ITableLayout {
-    subUnitId: string;
-    range: ITableRange;
-    bodyRange: IRange;
-    showHeader: boolean;
-    showFooter: boolean;
-}
-
-export type TableEdit =
-    | { type: 'add' }
-    | { type: 'delete' }
-    | { type: 'move'; fromWorksheet?: boolean }
-    | { type: 'resize' }
-    | { type: 'visibility' }
-    | { type: 'insert' | 'remove'; axis: 'row' | 'column'; index: number; count: number; shiftsCells?: boolean };
-
-export interface ITableChange {
-    unitId: string;
-    tableId: string;
-    before?: ITableLayout;
-    after?: ITableLayout;
-    edit: TableEdit;
 }
 
 export interface ITableThemeChangedEvent extends ITableBaseEvent {
@@ -309,6 +266,7 @@ export interface ITableInfo {
     meta: TableMetaType;
     columns: ITableColumnJson[];
     showHeader: boolean;
+    showFooter: boolean;
     showAutoFilter: boolean;
 }
 

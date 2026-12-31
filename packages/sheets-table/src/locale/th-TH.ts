@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'คอลัมน์',
         tablePrefix: 'ตาราง',
         moveTableOverlapError: 'ปลายทางทับซ้อนกับตารางอื่น',
+        removeAllDataRowsError: 'ไม่สามารถลบแถวข้อมูลทั้งหมดของตารางได้',
         tableNameError: 'ชื่อตารางต้องไม่มีช่องว่าง ต้องไม่ขึ้นต้นด้วยตัวเลข และต้องไม่ซ้ำกับชื่อตารางที่มีอยู่',
     },
 };

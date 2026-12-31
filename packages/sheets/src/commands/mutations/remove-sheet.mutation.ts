@@ -20,7 +20,6 @@ import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 /**
@@ -55,7 +54,7 @@ export const RemoveSheetUndoMutationFactory = (
 };
 
 export const RemoveSheetMutation: IMutation<IRemoveSheetMutationParams, boolean> = {
-    id: SheetStructuralMutationId.RemoveSheet,
+    id: 'sheet.mutation.remove-sheet',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const univerInstanceService = accessor.get(IUniverInstanceService);

@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
+import type { IRange } from '@univerjs/core';
 import { generateRandomId } from '@univerjs/core';
 import type { ITableColumnJson, ITableFilterItem, ITableInfo, ITableJson, ITableOptions, ITableRange, TableMetaType } from '../types/type';
 import { tableThemeConfig } from '../controllers/table-theme.factory';
+import { getTableBodyRange, hasTableDataRows } from '../util/table-geometry';
 import { TableColumn } from './table-column';
 import { isImportedTableWithoutTheme } from './table-dxf';
 import { TableFilters } from './table-filter';
@@ -101,18 +103,15 @@ export class Table {
     }
 
     getTableFilterRange() {
-        const tableRange = this.getRange();
-        const showHeader = this.isShowHeader();
-        const isShowFooter = this.isShowFooter();
-        const { startRow, startColumn, endRow, endColumn } = tableRange;
-        const start = showHeader ? startRow + 1 : startRow;
-        const end = isShowFooter ? endRow - 1 : endRow;
-        return {
-            startRow: start,
-            startColumn,
-            endRow: end,
-            endColumn,
-        };
+        return getTableBodyRange(this.getRange(), this.isShowHeader(), this.isShowFooter());
+    }
+
+    hasDataRows(): boolean {
+        return hasTableDataRows(this.getRange(), this.isShowHeader(), this.isShowFooter());
+    }
+
+    getValidDataRange(): IRange | null {
+        return this.hasDataRows() ? this.getTableFilterRange() : null;
     }
 
     setColumns(columns: ITableColumnJson[]) {
@@ -244,6 +243,7 @@ export class Table {
             range: this.getRangeInfo(),
             meta: this.tableMeta,
             showHeader: this._showHeader,
+            showFooter: this._showFooter,
             showAutoFilter: this._showAutoFilter,
             columns: this._columnOrder.map((columnId) => this._columns.get(columnId)!.toJSON()),
         };
@@ -292,7 +292,7 @@ export class Table {
         this.tableMeta = json.meta;
         this._tableStyleId = json.options.tableStyleId || '';
         this._showHeader = json.options.showHeader ?? true;
-        this._showFooter = json.options.showFooter ?? true;
+        this._showFooter = json.options.showFooter ?? false;
         this._showAutoFilter = json.options.showAutoFilter ?? true;
         this._columns.clear();
         this._columnOrder = [];
@@ -312,7 +312,7 @@ export class Table {
         this._name = '';
         this._tableStyleId = '';
         this._showHeader = true;
-        this._showFooter = true;
+        this._showFooter = false;
         this._showAutoFilter = true;
         // @ts-ignore
         delete this._range;

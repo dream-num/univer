@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Columna',
         tablePrefix: 'Tabla',
         moveTableOverlapError: 'El destino se superpone con otra tabla.',
+        removeAllDataRowsError: 'No se pueden eliminar todas las filas de datos de una tabla.',
         tableNameError: 'El nombre de la tabla no puede contener espacios, no puede comenzar con un número y no puede ser idéntico a un nombre de tabla existente',
     },
 };

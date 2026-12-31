@@ -41,6 +41,7 @@ import {
     ReorderRangeCommand,
     ReorderRangeMutation,
     SetRangeThemeMutation,
+    SetRangeValuesMutation,
     SetWorksheetColumnCountMutation,
     SheetInterceptorService,
     SheetRangeThemeModel,
@@ -67,6 +68,7 @@ import {
     TableConditionTypeEnum,
     TableManager,
     TableNumberCompareTypeEnum,
+    TableRangeService,
     TableStringCompareTypeEnum,
 } from '@univerjs/sheets-table';
 import { IMarkSelectionService, SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
@@ -487,6 +489,7 @@ function createTestBed(data = createWorkbookData()): ITestBed {
         override onStarting(): void {
             const dependencies: Dependency[] = [
                 [TableManager],
+                [TableRangeService],
                 [IUIPartsService, { useClass: UIPartsService }],
                 [SheetTableService],
                 [SheetsTableUiService],
@@ -596,6 +599,7 @@ function createTestBed(data = createWorkbookData()): ITestBed {
         SetSheetTableFilterMutation,
         SetSheetTableSortStateCommand,
         SetWorksheetColumnCountMutation,
+        SetRangeValuesMutation,
         MoveRangeMutation,
         ReorderRangeCommand,
         ReorderRangeMutation,

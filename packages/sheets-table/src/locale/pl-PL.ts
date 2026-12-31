@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Kolumna',
         tablePrefix: 'Tabela',
         moveTableOverlapError: 'Zakres docelowy nakłada się na inną tabelę.',
+        removeAllDataRowsError: 'Nie można usunąć wszystkich wierszy danych tabeli.',
         tableNameError: 'Nazwa tabeli nie może zawierać spacji, nie może zaczynać się od cyfry i nie może być identyczna z istniejącą nazwą tabeli',
     },
 };

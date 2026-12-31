@@ -33,24 +33,21 @@ import {
     LocaleType,
     LogLevel,
     Plugin,
-    Rectangle,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IInsertColMutationParams } from '../../../basics';
 import type { IMoveRangeCommandParams } from '../../../commands/commands/move-range.command';
-import type { ITableRangeChange, ITableRangeProvider } from '../ref-range.service';
 import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../__tests__/util';
 import { MoveRangeCommand } from '../../../commands/commands/move-range.command';
 import { ReorderRangeCommand } from '../../../commands/commands/reorder-range.command';
-import { InsertColMutation, InsertRowMutation } from '../../../commands/mutations/insert-row-col.mutation';
+import { InsertColMutation } from '../../../commands/mutations/insert-row-col.mutation';
 import { MoveRangeMutation } from '../../../commands/mutations/move-range.mutation';
 import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
 import { SheetsSelectionsService } from '../../selections/selection.service';
 import { SheetInterceptorService } from '../../sheet-interceptor/sheet-interceptor.service';
 import { RefRangeService } from '../ref-range.service';
-import { adjustRangeOnMutation } from '../util';
 
 const TEST_WORKBOOK_DATA: IWorkbookData = {
     id: 'test',
@@ -108,7 +105,6 @@ export function createRefRangeTestBed() {
 
     ([
         InsertColMutation,
-        InsertRowMutation,
     ] as ICommand[]).forEach((command) => commandService.registerCommand(command));
 
     univer.registerPlugin(TestPlugin);
@@ -179,216 +175,6 @@ describe('test "RefRangeService"', () => {
 
         afterEach(() => {
             univer.dispose();
-        });
-
-        it('forwards the Table row position and avoids counting the same worksheet insertion twice', async () => {
-            const before = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
-            const after = { ...before, endRow: 5 };
-            const change = { before, after, subUnitId: 'sheet1', rowIndex: 3 };
-            const changed = vi.fn();
-            let pushTableChange: (event: ITableRangeChange) => void;
-            let current: Nullable<IRange> = null;
-            let sheetId = '';
-            let notify: Parameters<ITableRangeProvider['createSession']>[3]['onNotify'] | undefined;
-            let pendingTable: ITableRangeChange | undefined;
-            let pendingSheet: Nullable<IRange> | undefined;
-
-            const provider = refRangeService.registerTableRangeProvider({
-                getTableRange: (_unitId, _sheetId, range) => ({ range, hasHeader: true, headerVisible: true, dataEndRow: range.endRow }),
-                createSession: (_unitId, initialSheetId, initialRange, hooks) => {
-                    sheetId = initialSheetId;
-                    current = { ...initialRange };
-                    notify = hooks.onNotify;
-                    pushTableChange = (event) => {
-                        pendingTable = event;
-                        hooks.onPendingChange();
-                    };
-                    return {
-                        getSnapshot: () => ({ subUnitId: sheetId, range: current }),
-                        getInitialNotification: () => undefined,
-                        dispose: vi.fn(),
-                    };
-                },
-                onSheetMutation(_unitId, mutation) {
-                    if (!current) return false;
-                    const next = adjustRangeOnMutation(current, mutation);
-                    if (next && !Rectangle.equals(next, current)) {
-                        pendingSheet = next;
-                    }
-                    return true;
-                },
-                flush() {
-                    if (!current || !notify) return;
-                    if (pendingTable) {
-                        const event = pendingTable;
-                        pendingTable = undefined;
-                        pendingSheet = undefined;
-                        current = event.after;
-                        notify({ before: event.before, after: event.after, subUnitId: event.subUnitId, change: event });
-                        return;
-                    }
-                    if (pendingSheet !== undefined) {
-                        const prev = current;
-                        const next = pendingSheet;
-                        pendingSheet = undefined;
-                        current = next;
-                        notify({ before: prev, after: next, subUnitId: sheetId });
-                    }
-                },
-            });
-            const watcher = refRangeService.watchTableRange('test', 'sheet1', before, changed);
-            const insert = () => commandService.syncExecuteCommand(InsertRowMutation.id, {
-                unitId: 'test',
-                subUnitId: 'sheet1',
-                range: { startRow: 3, endRow: 3, startColumn: 0, endColumn: 9 },
-            });
-            pushTableChange!(change);
-            expect(insert()).toBe(true);
-            await Promise.resolve();
-            expect(changed).toHaveBeenCalledExactlyOnceWith(before, after, change);
-            expect(insert()).toBe(true);
-            await Promise.resolve();
-            expect(changed).toHaveBeenLastCalledWith(after, { ...after, endRow: 6 });
-            watcher.dispose();
-            provider.dispose();
-        });
-
-        it('keeps ordinary reference tracking active while a Table provider loads and unloads', () => {
-            const range = { startRow: 0, startColumn: 1, endColumn: 3, endRow: 2 };
-            const changed = vi.fn();
-            const ordinary = vi.fn();
-            const insert = () => commandService.syncExecuteCommand(InsertColMutation.id, {
-                unitId: 'test',
-                subUnitId: 'sheet1',
-                range: { startRow: 0, endRow: 9, startColumn: 2, endColumn: 2 },
-            });
-            const watcher = refRangeService.watchTableRange('test', 'sheet1', range, changed);
-            refRangeService.watchRange('test', 'sheet1', range, ordinary);
-            expect(insert()).toBeTruthy();
-            const expanded = { ...range, endColumn: 4 };
-            const dispose = vi.fn();
-            let snapshot: () => { subUnitId: string; range: Nullable<IRange> };
-            let current: Nullable<IRange> = null;
-            let activeSheet = '';
-            let notify: Parameters<ITableRangeProvider['createSession']>[3]['onNotify'] | undefined;
-            const pending: Array<{ before: IRange; after: Nullable<IRange>; subUnitId: string }> = [];
-            const createSession = vi.fn<ITableRangeProvider['createSession']>((_unitId, sheetId, initialRange, hooks) => {
-                activeSheet = sheetId;
-                current = { ...initialRange };
-                notify = hooks.onNotify;
-                snapshot = () => ({ subUnitId: activeSheet, range: current });
-                return {
-                    getSnapshot: snapshot,
-                    getInitialNotification: () => undefined,
-                    dispose,
-                };
-            });
-            const provider = refRangeService.registerTableRangeProvider({
-                getTableRange: () => undefined,
-                createSession,
-                onSheetMutation(_unitId, mutation) {
-                    if (!current) return false;
-                    const next = adjustRangeOnMutation(current, mutation);
-                    if (next && Rectangle.equals(next, current)) return false;
-                    pending.push({ before: current, after: next, subUnitId: activeSheet });
-                    current = next;
-                    return false;
-                },
-                flush() {
-                    if (!notify) return;
-                    for (const item of pending.splice(0)) {
-                        notify(item);
-                    }
-                },
-            });
-            expect(createSession).toHaveBeenCalledWith('test', 'sheet1', expanded, expect.any(Object));
-            expect(snapshot!().range).toEqual(expanded);
-            expect(insert()).toBeTruthy();
-            const wider = { ...expanded, endColumn: 5 };
-            expect(snapshot!().range).toEqual(wider);
-            expect(changed).toHaveBeenLastCalledWith(expanded, wider);
-            expect(ordinary).toHaveBeenCalledTimes(2);
-            provider.dispose();
-            expect(dispose).toHaveBeenCalledTimes(1);
-            expect(insert()).toBeTruthy();
-            expect(changed).toHaveBeenLastCalledWith(wider, { ...wider, endColumn: 6 });
-            watcher.dispose();
-            expect(insert()).toBeTruthy();
-            expect(changed).toHaveBeenCalledTimes(3);
-            expect(ordinary).toHaveBeenCalledTimes(4);
-        });
-
-        it('delivers each structural mutation once to the Table provider regardless of watcher count', async () => {
-            const onSheetMutation = vi.fn(() => true);
-            const flush = vi.fn();
-            const provider = refRangeService.registerTableRangeProvider({
-                getTableRange: () => undefined,
-                createSession: (_unitId, sheetId, initialRange) => ({
-                    getSnapshot: () => ({ subUnitId: sheetId, range: initialRange }),
-                    getInitialNotification: () => undefined,
-                    dispose: () => {},
-                }),
-                onSheetMutation,
-                flush,
-            });
-
-            const w1 = refRangeService.watchTableRange('test', 'sheet1', { startRow: 0, endRow: 2, startColumn: 1, endColumn: 2 }, vi.fn());
-            const w2 = refRangeService.watchTableRange('test', 'sheet1', { startRow: 4, endRow: 6, startColumn: 1, endColumn: 2 }, vi.fn());
-            expect(commandService.syncExecuteCommand(InsertColMutation.id, {
-                unitId: 'test',
-                subUnitId: 'sheet1',
-                range: { startRow: 0, endRow: 9, startColumn: 2, endColumn: 2 },
-            }, { fromCollab: true })).toBeTruthy();
-            expect(onSheetMutation).toHaveBeenCalledTimes(1);
-            await Promise.resolve();
-            expect(flush).toHaveBeenCalledExactlyOnceWith('test');
-
-            w1.dispose();
-            w2.dispose();
-            provider.dispose();
-        });
-
-        it('keeps TableRangeWatcher alive on emptyBody null notifications and disposes only on terminal invalidation', () => {
-            const before = { startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 };
-            const restored = { startRow: 2, endRow: 4, startColumn: 1, endColumn: 1 };
-            const changed = vi.fn();
-            const sessionDispose = vi.fn();
-            let notify: Parameters<ITableRangeProvider['createSession']>[3]['onNotify'] | undefined;
-
-            const provider = refRangeService.registerTableRangeProvider({
-                getTableRange: () => undefined,
-                createSession: (_unitId, sheetId, initialRange, hooks) => {
-                    notify = hooks.onNotify;
-                    return {
-                        getSnapshot: () => ({ subUnitId: sheetId, range: initialRange }),
-                        getInitialNotification: () => undefined,
-                        dispose: sessionDispose,
-                    };
-                },
-                onSheetMutation: () => false,
-                flush: () => {},
-            });
-
-            const watcher = refRangeService.watchTableRange('test', 'sheet1', before, changed);
-            const emptyChange: ITableRangeChange = { before, after: null, subUnitId: 'sheet1', hasHeader: false, previousHasHeader: false, emptyBody: true };
-            notify!({ before, after: null, subUnitId: 'sheet1', change: emptyChange });
-            expect(sessionDispose).not.toHaveBeenCalled();
-            expect(changed).toHaveBeenCalledExactlyOnceWith(before, null, emptyChange);
-
-            const recoverChange: ITableRangeChange = { before: null, after: restored, subUnitId: 'sheet1', hasHeader: false, previousHasHeader: false };
-            notify!({ before: null, after: restored, subUnitId: 'sheet1', change: recoverChange });
-            expect(sessionDispose).not.toHaveBeenCalled();
-            expect(changed).toHaveBeenLastCalledWith(null, restored, recoverChange);
-
-            // Terminal invalidation (after: null without emptyBody) disposes the watcher and ignores subsequent events.
-            notify!({ before: restored, after: null, subUnitId: 'sheet1' });
-            expect(sessionDispose).toHaveBeenCalledTimes(1);
-            expect(changed).toHaveBeenLastCalledWith(restored, null);
-            notify!({ before: null, after: restored, subUnitId: 'sheet1', change: recoverChange });
-            expect(changed).toHaveBeenCalledTimes(3);
-
-            watcher.dispose();
-            provider.dispose();
         });
 
         it('should emit updated range when a mutation happens', () => {

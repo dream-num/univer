@@ -95,8 +95,8 @@ export class SheetsTableUiService extends Disposable {
                 matrix.forValue((row, col, _value) => {
                     const cellRange = cellToRange(row, col);
                     const overlapTable = tables.find((table) => {
-                        const tableRange = table.getTableFilterRange();
-                        return Rectangle.intersects(tableRange, cellRange);
+                        const tableRange = table.getValidDataRange();
+                        return tableRange ? Rectangle.intersects(tableRange, cellRange) : false;
                     });
                     if (overlapTable) {
                         const colIndex = col - overlapTable.getRange().startColumn;
@@ -258,7 +258,10 @@ export class SheetsTableUiService extends Disposable {
         );
         const cellFillColors = new Map<string | null, boolean>();
         const cellTextColors = new Map<string | null, boolean>();
-        const tableRange = table.getTableFilterRange();
+        const tableRange = table.getValidDataRange();
+        if (!tableRange) {
+            return emptyResult;
+        }
         const column = tableRange.startColumn + columnIndex;
         const filteredRowsByOtherColumns = this._getFilteredRowsByOtherColumns(
             worksheet,
@@ -295,7 +298,10 @@ export class SheetsTableUiService extends Disposable {
         if (this._itemsCache.has(cacheKey)) {
             return this._itemsCache.get(cacheKey) || { data: [], itemsCountMap: new Map(), allItemsCount: 0 };
         }
-        const tableRange = table.getTableFilterRange();
+        const tableRange = table.getValidDataRange();
+        if (!tableRange) {
+            return { data: [], itemsCountMap: new Map(), allItemsCount: 0 };
+        }
         const { startRow, endRow, startColumn } = tableRange;
         const column = startColumn + columnIndex;
         const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
@@ -361,7 +367,10 @@ export class SheetsTableUiService extends Disposable {
             return filteredRows;
         }
 
-        const tableRange = table.getTableFilterRange();
+        const tableRange = table.getValidDataRange();
+        if (!tableRange) {
+            return filteredRows;
+        }
         const tableFilters = table.getTableFilters();
         for (let column = tableRange.startColumn; column <= tableRange.endColumn; column++) {
             const currentColumnIndex = column - tableRange.startColumn;

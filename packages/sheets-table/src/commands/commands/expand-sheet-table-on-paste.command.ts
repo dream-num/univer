@@ -50,10 +50,13 @@ import {
     getSheetCommandTarget,
     MoveRangeMutation,
     SetRangeValuesMutation,
+    SheetInterceptorService,
 } from '@univerjs/sheets';
 import type { Table } from '../../models/table';
+import type { ITableRangeEditEvent, ITableRangeEditStep } from '../../services/table-range.service';
 import type { IExpandSheetTableParams } from './expand-sheet-table.command';
 import { TableManager } from '../../models/table-manager';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID } from '../../services/table-range.service';
 import { getInheritanceSource, getRowInheritanceMutations } from '../utils/table-row-inheritance';
 import {
     canExtend,
@@ -87,7 +90,8 @@ function continuous({ rows, cols }: IDiscreteRange) {
 function pasteCandidate(table: Table, target: IRange) {
     const { startRow, startColumn, endRow, endColumn } = target;
     const range = table.getRange();
-    const data = table.getTableFilterRange();
+    const data = table.getValidDataRange();
+    if (!data) return false;
     const inside = startRow >= data.startRow && startRow <= data.endRow && startColumn >= data.startColumn && startColumn <= data.endColumn;
     const below = startRow === range.endRow + 1 && startColumn >= range.startColumn && endColumn <= range.endColumn;
     const beside = startColumn === range.endColumn + 1 && startRow >= range.startRow && endRow <= range.endRow;
@@ -229,13 +233,39 @@ function prepareExpansionMutations(
     const columns = coverage.right && allowed(cols)
         ? prepareColumns(accessor, sheet, table, { ...base, range: { ...range, endRow } }, cols.endColumn, coverage.values)
         : undefined;
-    if (!down) return columns;
-    if (columns && !allowed({ ...cols, startRow: rows.startRow, endRow })) return;
-    const rowMutations = prepareRows(accessor, sheet, table, base, rows, coverage, fill);
-    if (!rowMutations || !columns) return rowMutations;
+    let plan: { redos: IMutationInfo[]; undos: IMutationInfo[] } | undefined;
+    const edits: ITableRangeEditStep[] = [];
+    if (!down) {
+        if (!columns) return;
+        plan = columns;
+        edits.push({ kind: 'insert', axis: 'column', index: cols.startColumn, count: cols.endColumn - cols.startColumn + 1 });
+    } else {
+        if (columns && !allowed({ ...cols, startRow: rows.startRow, endRow })) return;
+        const rowMutations = prepareRows(accessor, sheet, table, base, rows, coverage, fill);
+        if (!rowMutations) return;
+        edits.push({ kind: 'insert', axis: 'row', index: rows.startRow, count: rows.endRow - rows.startRow + 1 });
+        if (columns) {
+            edits.push({ kind: 'insert', axis: 'column', index: cols.startColumn, count: cols.endColumn - cols.startColumn + 1 });
+            plan = {
+                redos: [...rowMutations.redos, ...columns.redos],
+                undos: [...columns.undos, ...rowMutations.undos],
+            };
+        } else {
+            plan = rowMutations;
+        }
+    }
+    const tableRangeIntercept = accessor.get(SheetInterceptorService).afterCommandExecute({
+        id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+        params: {
+            unitId: base.unitId,
+            subUnitId: base.subUnitId,
+            tableId: base.tableId,
+            edits,
+        } satisfies ITableRangeEditEvent,
+    });
     return {
-        redos: [...rowMutations.redos, ...columns.redos],
-        undos: [...columns.undos, ...rowMutations.undos],
+        redos: [...plan.redos, ...tableRangeIntercept.redos],
+        undos: [...plan.undos, ...tableRangeIntercept.undos],
     };
 }
 
@@ -249,7 +279,10 @@ export function prepareTableFill(accessor: IAccessor, location: IAutoFillLocatio
     const right = direction === Direction.RIGHT && dest.startColumn === src.endColumn + 1
         && dest.startRow === src.startRow && dest.endRow === src.endRow;
     if (!down && !right) return;
-    const table = accessor.get(TableManager).getTablesBySubunitId(unitId, subUnitId).find((t) => Rectangle.contains(t.getTableFilterRange(), src));
+    const table = accessor.get(TableManager).getTablesBySubunitId(unitId, subUnitId).find((t) => {
+        const data = t.getValidDataRange();
+        return data ? Rectangle.contains(data, src) : false;
+    });
     if (!table || Rectangle.contains(table.getRange(), dest)) return;
     const sheet = getSheetCommandTarget(accessor.get(IUniverInstanceService), location)?.worksheet;
     if (sheet) return prepareExpansionMutations(accessor, sheet, table, dest, [{ matrix: cells, isPatch: false }], location);

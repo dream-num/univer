@@ -16,7 +16,7 @@
 
 /* eslint-disable max-lines-per-function */
 
-import type { IAccessor, ICommand, IMutationInfo, IRange, Worksheet } from '@univerjs/core';
+import type { IAccessor, ICellData, ICommand, IMutationInfo, IObjectMatrixPrimitiveType, IRange, Nullable, Worksheet } from '@univerjs/core';
 import type { IAddWorksheetMergeMutationParams, ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
     cellToRange,
@@ -37,8 +37,8 @@ import {
     AddWorksheetMergeMutation,
     checkRangesEditablePermission,
     getMoveRangeCommandMutations,
-    getMoveRangeUndoRedoMutations,
     getSheetCommandTarget,
+    getVisibleRanges,
     MoveRangeMutation,
     RemoveWorksheetMergeMutation,
     SelectionMoveType,
@@ -50,10 +50,13 @@ import {
     SheetInterceptorService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
-import type { ITableColumnJson, ITableRangeRowColOperation, ITableRowEdit } from '../../types/type';
+import type { Table } from '../../models/table';
+import type { ITableRangeCellMove, ITableRangeEditEvent } from '../../services/table-range.service';
+import type { ITableColumnJson, ITableRangeRowColOperation } from '../../types/type';
 import type { IMoveSheetTableMutationParams } from '../mutations/move-sheet-table.mutation';
 import { SheetsTableController } from '../../controllers/sheets-table.controller';
 import { TableManager } from '../../models/table-manager';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from '../../services/table-range.service';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 import { MoveSheetTableMutation } from '../mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
@@ -122,12 +125,50 @@ function getLastCellToMove(worksheet: Worksheet, strip: IRange, isRow: boolean) 
     return last;
 }
 
-function isEmptyRow(worksheet: Worksheet, row: number, range: IRange) {
+function hasCellContent(cell: Nullable<ICellData>): boolean {
+    return !isNullCell(cell) || Boolean(cell?.ref || cell?.custom);
+}
+
+function isEmptyRow(worksheet: Worksheet, row: number, range: IRange): boolean {
     for (let col = range.startColumn; col <= range.endColumn; col++) {
-        const cell = worksheet.getCellRaw(row, col);
-        if (!isNullCell(cell) || cell?.ref) return false;
+        if (hasCellContent(worksheet.getCellRaw(row, col))) return false;
     }
     return true;
+}
+
+function buildClearCellsMutation(
+    accessor: IAccessor,
+    worksheet: Worksheet,
+    ranges: readonly IRange[],
+    unitId: string,
+    subUnitId: string,
+    clearAll: boolean
+): { redo: IMutationInfo; undo: IMutationInfo } | undefined {
+    const cellValue: IObjectMatrixPrimitiveType<Nullable<ICellData>> = {};
+    let hasWrites = false;
+    for (const range of ranges) {
+        for (let row = range.startRow; row <= range.endRow; row++) {
+            for (let col = range.startColumn; col <= range.endColumn; col++) {
+                const cell = worksheet.getCellRaw(row, col);
+                if (!cell) continue;
+                if (!clearAll && !hasCellContent(cell)) continue;
+                cellValue[row] ??= {};
+                cellValue[row][col] = clearAll
+                    ? null
+                    : { v: null, t: null, p: null, f: null, si: null, ref: null, ft: null, fd: null, custom: null };
+                hasWrites = true;
+            }
+        }
+    }
+    if (!hasWrites) return undefined;
+    const redoParams: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue };
+    return {
+        redo: { id: SetRangeValuesMutation.id, params: redoParams },
+        undo: {
+            id: SetRangeValuesMutation.id,
+            params: SetRangeValuesUndoMutationFactory(accessor, redoParams),
+        },
+    };
 }
 
 function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: ISheetTableInsertRowAtCommandParams) {
@@ -180,10 +221,10 @@ function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: IS
     return { table, worksheet, range, end, last, size, required, isRow };
 }
 
-function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowColOperationCommandParams, mergeId: string) {
+function getStripMoves(mutations: IMutationInfo[], target: ISheetTableRowColOperationCommandParams, mergeId: string) {
     const seen = new Set<IRange>();
     return mutations.filter(({ id, params }) => {
-        // Moving from the first column can cover the whole table. Its anchor must stay in place.
+        // Moving from the first column/row can cover the whole table. Its anchor must stay in place.
         if (id === MoveSheetTableMutation.id) {
             const move = params as IMoveSheetTableMutationParams;
             return move.unitId !== target.unitId || move.tableId !== target.tableId;
@@ -200,6 +241,94 @@ function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowCol
     });
 }
 
+function resolveRemovalStrip(
+    accessor: IAccessor,
+    worksheet: Worksheet,
+    tables: readonly Table[],
+    table: Table,
+    axis: IRowColTypeEnum,
+    moveStart: number,
+    removeCount: number,
+    clearOrRemovedRanges: readonly IRange[]
+): { fromRange?: IRange; toRange?: IRange } | false {
+    const isRow = axis === IRowColTypeEnum.Row;
+    const oldRange = table.getRange();
+    const unitId = worksheet.getUnitId();
+    const subUnitId = worksheet.getSheetId();
+    const strip = isRow
+        ? { ...oldRange, startRow: moveStart, endRow: MAX_ROW_COUNT - 1 }
+        : { ...oldRange, startColumn: moveStart, endColumn: MAX_COLUMN_COUNT - 1 };
+
+    let last = getLastCellToMove(worksheet, strip, isRow);
+    const includeStripRange = (other: IRange) => {
+        if (!Rectangle.intersects(strip, other)) return true;
+        if (!Rectangle.contains(strip, other)) return false;
+        last = Math.max(last, isRow ? other.endRow : other.endColumn);
+        return true;
+    };
+
+    const merges = worksheet.getMergeData();
+    if (!merges.every(includeStripRange)) return false;
+    if (!tables.every((other) => other === table || includeStripRange(other.getRange()))) return false;
+
+    // Reject merges partially crossing the removed/cleared region outside the table's cross-axis span.
+    const crossBand = isRow
+        ? { ...oldRange, startRow: 0, endRow: MAX_ROW_COUNT - 1 }
+        : { ...oldRange, startColumn: 0, endColumn: MAX_COLUMN_COUNT - 1 };
+    for (const removed of clearOrRemovedRanges) {
+        if (merges.some((merge) => Rectangle.intersects(removed, merge) && !Rectangle.contains(crossBand, merge))) {
+            return false;
+        }
+    }
+
+    const fromRange = last >= moveStart
+        ? (isRow
+            ? { ...oldRange, startRow: moveStart, endRow: last }
+            : { ...oldRange, startColumn: moveStart, endColumn: last })
+        : undefined;
+    const toRange = fromRange
+        ? (isRow
+            ? { ...oldRange, startRow: moveStart - removeCount, endRow: last - removeCount }
+            : { ...oldRange, startColumn: moveStart - removeCount, endColumn: last - removeCount })
+        : undefined;
+
+    const affected = [...clearOrRemovedRanges, ...(fromRange && toRange ? [fromRange, toRange] : [])];
+    if (affected.length && !checkRangesEditablePermission(accessor, unitId, subUnitId, affected)) {
+        return false;
+    }
+
+    return { fromRange, toRange };
+}
+
+function buildStripMoveMutations(
+    accessor: IAccessor,
+    target: ISheetTableRowColOperationCommandParams,
+    fromRange: IRange | undefined,
+    toRange: IRange | undefined
+): { redos: IMutationInfo[]; undos: IMutationInfo[]; cellMove?: ITableRangeCellMove } | false {
+    if (!fromRange || !toRange) {
+        return { redos: [], undos: [] };
+    }
+    const { unitId, subUnitId, tableId } = target;
+    const tableRangeService = accessor.get(TableRangeService);
+    const move = tableRangeService.withExcludedMoveTable(tableId, () => getMoveRangeCommandMutations(
+        accessor,
+        { fromUnitId: unitId, fromSubUnitId: subUnitId, toSubUnitId: subUnitId, fromRange, toRange },
+        { includeSelection: false, includeAutoHeight: false }
+    ));
+    if (!move) {
+        return false;
+    }
+    const redos = getStripMoves(move.redos, target, RemoveWorksheetMergeMutation.id);
+    const undos = getStripMoves(move.undos, target, AddWorksheetMergeMutation.id);
+    const hasMoveRange = redos.some((mutation) => mutation.id === MoveRangeMutation.id);
+    return {
+        redos,
+        undos,
+        cellMove: hasMoveRange ? { unitId, subUnitId, fromRange, toRange } : undefined,
+    };
+}
+
 function getTableRowColMutation(target: ISheetTableRowColOperationCommandParams, rowColOperation: ITableRangeRowColOperation) {
     const { unitId, subUnitId, tableId } = target;
     return {
@@ -208,11 +337,11 @@ function getTableRowColMutation(target: ISheetTableRowColOperationCommandParams,
     };
 }
 
-function getTableRangeUpdateMutation(target: ISheetTableRowColOperationCommandParams, newRange: IRange, rowEdit: ITableRowEdit) {
+function getTableRangeUpdateMutation(target: ISheetTableRowColOperationCommandParams, newRange: IRange) {
     const { unitId, subUnitId, tableId } = target;
     return {
         id: SetSheetTableMutation.id,
-        params: { unitId, subUnitId, tableId, config: { updateRange: { newRange, rowEdit } } },
+        params: { unitId, subUnitId, tableId, config: { updateRange: { newRange } } },
     };
 }
 
@@ -233,37 +362,27 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
         undos.push(resize(size));
     }
 
-    const shiftsCells = last >= index;
     const undoTableMutation = isRow
-        ? getTableRangeUpdateMutation(
-            params,
-            { ...range },
-            { operationType: IRangeOperationTypeEnum.Delete, index, count, shiftsCells }
-        )
+        ? getTableRangeUpdateMutation(params, { ...range })
         : getTableRowColMutation(params, {
             rowColType: axis,
             index,
             count,
-            shiftsCells,
             operationType: IRangeOperationTypeEnum.Delete,
         });
     if (isRow) {
-        redos.push(getTableRangeUpdateMutation(
-            params,
-            { ...range, endRow: end + count },
-            { operationType: IRangeOperationTypeEnum.Insert, index, count, shiftsCells }
-        ));
+        redos.push(getTableRangeUpdateMutation(params, { ...range, endRow: end + count }));
     } else {
         redos.push(getTableRowColMutation(params, {
             rowColType: axis,
             index,
             count,
-            shiftsCells,
             operationType: IRangeOperationTypeEnum.Insert,
             columnsJson: accessor.get(TableManager).createInsertedColumns(table, count),
         }));
     }
 
+    let cellMove: ITableRangeCellMove | undefined;
     if (last >= index) {
         const fromRange = isRow
             ? { ...range, startRow: index, endRow: last }
@@ -271,14 +390,11 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
         const toRange = isRow
             ? { ...range, startRow: index + count, endRow: last + count }
             : { ...range, startColumn: index + count, endColumn: last + count };
-        const move = getMoveRangeCommandMutations(
-            accessor,
-            { fromUnitId: unitId, fromSubUnitId: subUnitId, toSubUnitId: subUnitId, fromRange, toRange },
-            { includeSelection: false, includeAutoHeight: false }
-        );
+        const move = buildStripMoveMutations(accessor, params, fromRange, toRange);
         if (!move) return false;
-        redos.push(...getInsertionMoves(move.redos, params, RemoveWorksheetMergeMutation.id));
-        undos.unshift(...getInsertionMoves(move.undos, params, AddWorksheetMergeMutation.id));
+        cellMove = move.cellMove;
+        redos.push(...move.redos);
+        undos.unshift(...move.undos);
     }
     // Keep SetSheetTableMutation ahead of MoveRangeMutation on undo, matching all other Table row/col commands.
     undos.unshift(undoTableMutation);
@@ -299,25 +415,170 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
                 params: SetRangeValuesUndoMutationFactory(accessor, formula.params as ISetRangeValuesMutationParams),
             });
         }
+    }
 
-        if (params.fromTab) {
-            const columns = worksheet.getColumnManager().getVisibleCols(range.startColumn, range.endColumn);
-            if (!columns.length) return false;
-            const selection = { unitId, subUnitId, type: SelectionMoveType.MOVE_END, reveal: true };
-            const select = (row: number, column: number) => {
-                const cell = { ...cellToRange(row, column), rangeType: RANGE_TYPE.NORMAL };
-                // Any merge at the destination moves below the inserted row.
-                const primary = { ...cell, actualRow: row, actualColumn: column, isMerged: false, isMergedMainCell: false };
-                return { id: SetSelectionsOperation.id, params: { ...selection, selections: [{ range: cell, primary }] } };
-            };
-            // Filtered rows can put the last visible cell above the physical end of the table.
-            const selections = accessor.get(SheetsSelectionsService).getWorkbookSelections(unitId);
-            const origin = selections.getSelectionsOfWorksheet(subUnitId)[0]?.range;
-            const previousRow = origin && Rectangle.contains(range, origin) ? origin.startRow : index - 1;
-            redos.push(select(index, columns[0].startColumn));
-            undos.push(select(previousRow, columns[columns.length - 1].endColumn));
+    const tableRangeIntercept = accessor.get(SheetInterceptorService).afterCommandExecute({
+        id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+        params: {
+            unitId,
+            subUnitId,
+            tableId: params.tableId,
+            edits: [{ kind: 'insert', axis: isRow ? 'row' : 'column', index, count }],
+            ...(cellMove ? { cellMove } : {}),
+        } satisfies ITableRangeEditEvent,
+    });
+    redos.push(...tableRangeIntercept.redos);
+    undos.push(...tableRangeIntercept.undos);
+
+    if (isRow && params.fromTab) {
+        const columns = worksheet.getColumnManager().getVisibleCols(range.startColumn, range.endColumn);
+        if (!columns.length) return false;
+        const selection = { unitId, subUnitId, type: SelectionMoveType.MOVE_END, reveal: true };
+        const select = (row: number, column: number) => {
+            const cell = { ...cellToRange(row, column), rangeType: RANGE_TYPE.NORMAL };
+            // Any merge at the destination moves below the inserted row.
+            const primary = { ...cell, actualRow: row, actualColumn: column, isMerged: false, isMergedMainCell: false };
+            return { id: SetSelectionsOperation.id, params: { ...selection, selections: [{ range: cell, primary }] } };
+        };
+        // Filtered rows can put the last visible cell above the physical end of the table.
+        const selections = accessor.get(SheetsSelectionsService).getWorkbookSelections(unitId);
+        const origin = selections.getSelectionsOfWorksheet(subUnitId)[0]?.range;
+        const previousRow = origin && Rectangle.contains(range, origin) ? origin.startRow : index - 1;
+        redos.push(select(index, columns[0].startColumn));
+        undos.push(select(previousRow, columns[columns.length - 1].endColumn));
+    }
+
+    const commands = accessor.get(ICommandService);
+    if (![...redos, ...undos].every(({ id }) => commands.hasCommand(id))) return false;
+    return executeTableMutationSequence(accessor, unitId, redos, undos);
+}
+
+function removeTableColumns(
+    accessor: IAccessor,
+    commandId: string,
+    params: ISheetTableInsertAtCommandParams,
+    rawInterceptorParams: object
+): boolean {
+    const { unitId, subUnitId, tableId, index, count = 1 } = params;
+    if (!Number.isInteger(count) || count <= 0 || !Number.isInteger(index)) {
+        return false;
+    }
+
+    const target = getSheetCommandTarget(accessor.get(IUniverInstanceService), { unitId, subUnitId });
+    if (!target) {
+        return false;
+    }
+
+    const tableManager = accessor.get(TableManager);
+    const table = tableManager.getTableById(unitId, tableId);
+    if (!table || table.getSubunitId() !== subUnitId) {
+        return false;
+    }
+
+    const oldRange = table.getRange();
+    if (
+        index < oldRange.startColumn
+        || index + count - 1 > oldRange.endColumn
+        || count >= oldRange.endColumn - oldRange.startColumn + 1
+    ) {
+        return false;
+    }
+
+    const removedRange: IRange = {
+        startRow: oldRange.startRow,
+        endRow: oldRange.endRow,
+        startColumn: index,
+        endColumn: index + count - 1,
+    };
+    const tables = tableManager.getTablesBySubunitId(unitId, subUnitId);
+    const strip = resolveRemovalStrip(
+        accessor,
+        target.worksheet,
+        tables,
+        table,
+        IRowColTypeEnum.Col,
+        index + count,
+        count,
+        [removedRange]
+    );
+    if (!strip) {
+        return false;
+    }
+
+    const move = buildStripMoveMutations(accessor, { unitId, subUnitId, tableId }, strip.fromRange, strip.toRange);
+    if (!move) {
+        return false;
+    }
+
+    const tailClearStart = strip.toRange ? Math.max(index, strip.toRange.endColumn + 1) : index;
+    const clearTail = tailClearStart <= index + count - 1
+        ? buildClearCellsMutation(
+            accessor,
+            target.worksheet,
+            [{ startRow: oldRange.startRow, endRow: oldRange.endRow, startColumn: tailClearStart, endColumn: index + count - 1 }],
+            unitId,
+            subUnitId,
+            true
+        )
+        : undefined;
+
+    const tableInfo = table.getTableInfo();
+    const columns: ITableColumnJson[] = [];
+    const gap = index - oldRange.startColumn;
+    for (let i = 0; i < count; i++) {
+        const column = tableInfo.columns[gap + i];
+        if (column) {
+            columns.push(column);
         }
     }
+
+    const sheetInterceptorService = accessor.get(SheetInterceptorService);
+    const interceptorCommands = sheetInterceptorService.onCommandExecute({
+        id: commandId,
+        params: {
+            ...rawInterceptorParams,
+            tableName: tableInfo.name,
+            removedColumnNames: columns.map((column) => column.displayName),
+        },
+    });
+    const tableRangeIntercept = sheetInterceptorService.afterCommandExecute({
+        id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+        params: {
+            unitId,
+            subUnitId,
+            tableId,
+            edits: [{ kind: 'remove', axis: 'column', index, count }],
+            ...(move.cellMove ? { cellMove: move.cellMove } : {}),
+        } satisfies ITableRangeEditEvent,
+    });
+
+    const redos: IMutationInfo[] = [
+        ...(interceptorCommands.preRedos ?? []),
+        ...(clearTail ? [clearTail.redo] : []),
+        getTableRowColMutation({ unitId, subUnitId, tableId }, {
+            operationType: IRangeOperationTypeEnum.Delete,
+            rowColType: IRowColTypeEnum.Col,
+            index,
+            count,
+        }),
+        ...interceptorCommands.redos,
+        ...move.redos,
+        ...tableRangeIntercept.redos,
+    ];
+    const undos: IMutationInfo[] = [
+        ...(interceptorCommands.preUndos ?? []),
+        getTableRowColMutation({ unitId, subUnitId, tableId }, {
+            operationType: IRangeOperationTypeEnum.Insert,
+            rowColType: IRowColTypeEnum.Col,
+            index,
+            count,
+            columnsJson: columns,
+        }),
+        ...interceptorCommands.undos,
+        ...move.undos,
+        ...(clearTail ? [clearTail.undo] : []),
+        ...tableRangeIntercept.undos,
+    ];
 
     const commands = accessor.get(ICommandService);
     if (![...redos, ...undos].every(({ id }) => commands.hasCommand(id))) return false;
@@ -377,127 +638,7 @@ export const SheetTableRemoveColumnAtCommand: ICommand<ISheetTableInsertAtComman
         if (!params) {
             return false;
         }
-
-        const { unitId, subUnitId, tableId, index, count = 1 } = params;
-        if (count <= 0) {
-            return false;
-        }
-
-        const univerInstanceService = accessor.get(IUniverInstanceService);
-        const target = getSheetCommandTarget(univerInstanceService, { unitId, subUnitId });
-        if (!target) {
-            return false;
-        }
-
-        const table = accessor.get(TableManager).getTableById(unitId, tableId);
-        if (!table || table.getSubunitId() !== subUnitId) {
-            return false;
-        }
-
-        const oldRange = table.getRange();
-        if (index < oldRange.startColumn || index + count - 1 > oldRange.endColumn || count >= oldRange.endColumn - oldRange.startColumn + 1) {
-            return false;
-        }
-
-        const tableInfo = table.getTableInfo();
-        const columns: ITableColumnJson[] = [];
-        const gap = index - oldRange.startColumn;
-        for (let i = 0; i < count; i++) {
-            const column = tableInfo.columns[gap + i];
-            if (column) {
-                columns.push(column);
-            }
-        }
-
-        const sheetInterceptorService = accessor.get(SheetInterceptorService);
-        const interceptorCommands = sheetInterceptorService.onCommandExecute({
-            id: SheetTableRemoveColumnAtCommand.id,
-            params: {
-                ...params,
-                tableName: tableInfo.name,
-                removedColumnNames: columns.map((column) => column.displayName),
-            },
-        });
-
-        const colContentIndex = target.worksheet.getCellMatrix().getDataRange().endColumn;
-        const moveRangeMutations = index + count <= colContentIndex
-            ? getMoveRangeUndoRedoMutations(
-                accessor,
-                {
-                    unitId,
-                    subUnitId,
-                    range: {
-                        startRow: oldRange.startRow,
-                        endRow: oldRange.endRow,
-                        startColumn: index + count,
-                        endColumn: colContentIndex,
-                    },
-                },
-                {
-                    unitId,
-                    subUnitId,
-                    range: {
-                        startRow: oldRange.startRow,
-                        endRow: oldRange.endRow,
-                        startColumn: index,
-                        endColumn: colContentIndex - count,
-                    },
-                }
-            )
-            : undefined;
-        const redoShiftsCells = Boolean(moveRangeMutations?.redos.some((m) => m.id === MoveRangeMutation.id));
-        const undoShiftsCells = Boolean(moveRangeMutations?.undos.some((m) => m.id === MoveRangeMutation.id));
-
-        const redos: IMutationInfo[] = [
-            ...(interceptorCommands.preRedos ?? []),
-            {
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId,
-                    config: {
-                        rowColOperation: {
-                            operationType: IRangeOperationTypeEnum.Delete,
-                            rowColType: IRowColTypeEnum.Col,
-                            index,
-                            count,
-                            shiftsCells: redoShiftsCells,
-                        },
-                    },
-                },
-            },
-            ...interceptorCommands.redos,
-        ];
-        const undos: IMutationInfo[] = [
-            ...(interceptorCommands.preUndos ?? []),
-            {
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId,
-                    config: {
-                        rowColOperation: {
-                            operationType: IRangeOperationTypeEnum.Insert,
-                            rowColType: IRowColTypeEnum.Col,
-                            index,
-                            count,
-                            columnsJson: columns,
-                            shiftsCells: undoShiftsCells,
-                        },
-                    },
-                },
-            },
-            ...interceptorCommands.undos,
-        ];
-
-        if (moveRangeMutations) {
-            redos.push(...moveRangeMutations.redos);
-            undos.push(...moveRangeMutations.undos);
-        }
-
-        return executeTableMutationSequence(accessor, unitId, redos, undos);
+        return removeTableColumns(accessor, SheetTableRemoveColumnAtCommand.id, params, params);
     },
 };
 
@@ -514,7 +655,7 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         if (!target) {
             return false;
         }
-        const { unitId, subUnitId } = target;
+        const { unitId, subUnitId, worksheet } = target;
         const sheetsSelectionsService = accessor.get(SheetsSelectionsService);
         const selections = sheetsSelectionsService.getCurrentSelections();
         if (!selections.length || selections.length > 1) {
@@ -525,70 +666,203 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         const sheetsTableController = accessor.get(SheetsTableController);
         const table = sheetsTableController.getContainerTableWithRange(unitId, subUnitId, range);
         if (!table) return false;
-        const removeRowCount = range.endRow - range.startRow + 1;
-        const redos: IMutationInfo[] = [];
-        const undos: IMutationInfo[] = [];
+
+        const body = table.getValidDataRange();
+        if (!body || range.startRow < body.startRow || range.endRow > body.endRow) {
+            return false;
+        }
+
+        const visibleRanges = getVisibleRanges(
+            [{ ...range, startColumn: body.startColumn, endColumn: body.endColumn }],
+            accessor,
+            unitId,
+            subUnitId
+        );
+        if (!visibleRanges.length) {
+            return false;
+        }
 
         const oldRange = table.getRange();
         const tableTarget = { unitId, subUnitId, tableId: table.getId() };
-        const worksheet = target.worksheet;
-        const rowContentIndex = worksheet.getCellMatrix().getDataRange().endRow;
-        const moveRangeMutations = getMoveRangeUndoRedoMutations(
-            accessor,
-            {
-                unitId,
-                subUnitId,
-                range: {
-                    startRow: range.endRow + 1,
-                    endRow: rowContentIndex,
-                    startColumn: oldRange.startColumn,
-                    endColumn: oldRange.endColumn,
-                },
-            },
-            {
-                unitId,
-                subUnitId,
-                range: {
-                    startRow: range.startRow,
-                    endRow: rowContentIndex - removeRowCount,
-                    startColumn: oldRange.startColumn,
-                    endColumn: oldRange.endColumn,
-                },
+        const tableManager = accessor.get(TableManager);
+        const tables = tableManager.getTablesBySubunitId(unitId, subUnitId);
+        const bodyRowCount = body.endRow - body.startRow + 1;
+        const totalVisibleRows = visibleRanges.reduce((sum, span) => sum + (span.endRow - span.startRow + 1), 0);
+        const commandService = accessor.get(ICommandService);
+        const sheetInterceptorService = accessor.get(SheetInterceptorService);
+
+        // Branch B2: deleting the sole physical data row clears content in place without shrinking below 1 data row.
+        if (totalVisibleRows === bodyRowCount && bodyRowCount === 1) {
+            if (!checkRangesEditablePermission(accessor, unitId, subUnitId, [body])) {
+                return false;
             }
-        );
-        const redoShiftsCells = Boolean(moveRangeMutations?.redos.some((m) => m.id === MoveRangeMutation.id));
-        const undoShiftsCells = Boolean(moveRangeMutations?.undos.some((m) => m.id === MoveRangeMutation.id));
-
-        redos.push(getTableRangeUpdateMutation(
-            tableTarget,
-            { ...oldRange, endRow: oldRange.endRow - removeRowCount },
-            { operationType: IRangeOperationTypeEnum.Delete, index: range.startRow, count: removeRowCount, shiftsCells: redoShiftsCells }
-        ));
-        undos.push(getTableRangeUpdateMutation(
-            tableTarget,
-            { ...oldRange },
-            { operationType: IRangeOperationTypeEnum.Insert, index: range.startRow, count: removeRowCount, shiftsCells: undoShiftsCells }
-        ));
-
-        if (moveRangeMutations) {
-            redos.push(...moveRangeMutations.redos);
-            undos.push(...moveRangeMutations.undos);
+            if (isEmptyRow(worksheet, body.startRow, body)) {
+                return true;
+            }
+            const clear = buildClearCellsMutation(accessor, worksheet, [body], unitId, subUnitId, false);
+            if (!clear) {
+                return true;
+            }
+            return executeTableMutationSequence(accessor, unitId, [clear.redo], [clear.undo]);
         }
 
-        const commandService = accessor.get(ICommandService);
-        const res = sequenceExecute(redos, commandService);
-        if (res.result) {
-            const undoRedoService = accessor.get(IUndoRedoService);
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undos,
-                redoMutations: redos,
+        // Branch B1: deleting all physical data rows (> 1) keeps the first data row blank and shrinks by bodyRowCount - 1.
+        if (totalVisibleRows === bodyRowCount) {
+            const shrinkCount = bodyRowCount - 1;
+            const keptRowRange: IRange = { ...body, startRow: body.startRow, endRow: body.startRow };
+            const removedTailRange: IRange = { ...body, startRow: body.startRow + 1, endRow: body.endRow };
+            const strip = resolveRemovalStrip(
+                accessor,
+                worksheet,
+                tables,
+                table,
+                IRowColTypeEnum.Row,
+                body.endRow + 1,
+                shrinkCount,
+                [keptRowRange, removedTailRange]
+            );
+            if (!strip) {
+                return false;
+            }
+            const move = buildStripMoveMutations(accessor, tableTarget, strip.fromRange, strip.toRange);
+            if (!move) {
+                return false;
+            }
+
+            const clearKept = buildClearCellsMutation(accessor, worksheet, [keptRowRange], unitId, subUnitId, false);
+            const tailClearStart = strip.toRange ? Math.max(body.startRow + 1, strip.toRange.endRow + 1) : body.startRow + 1;
+            const clearTail = tailClearStart <= body.endRow
+                ? buildClearCellsMutation(
+                    accessor,
+                    worksheet,
+                    [{ ...body, startRow: tailClearStart, endRow: body.endRow }],
+                    unitId,
+                    subUnitId,
+                    true
+                )
+                : undefined;
+
+            const tableRangeIntercept = sheetInterceptorService.afterCommandExecute({
+                id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+                params: {
+                    unitId,
+                    subUnitId,
+                    tableId: table.getId(),
+                    edits: [{ kind: 'remove', axis: 'row', index: body.startRow + 1, count: shrinkCount }],
+                    ...(move.cellMove ? { cellMove: move.cellMove } : {}),
+                } satisfies ITableRangeEditEvent,
             });
 
-            return true;
+            const redos: IMutationInfo[] = [
+                ...(clearKept ? [clearKept.redo] : []),
+                ...(clearTail ? [clearTail.redo] : []),
+                getTableRangeUpdateMutation(tableTarget, { ...oldRange, endRow: oldRange.endRow - shrinkCount }),
+                ...move.redos,
+                ...tableRangeIntercept.redos,
+            ];
+            const undos: IMutationInfo[] = [
+                getTableRangeUpdateMutation(tableTarget, { ...oldRange }),
+                ...move.undos,
+                ...(clearTail ? [clearTail.undo] : []),
+                ...(clearKept ? [clearKept.undo] : []),
+                ...tableRangeIntercept.undos,
+            ];
+
+            if (![...redos, ...undos].every(({ id }) => commandService.hasCommand(id))) return false;
+            return executeTableMutationSequence(accessor, unitId, redos, undos);
         }
 
-        return false;
+        // Branch A: deleting a strict subset of physical data rows (including filtered-row preservation).
+        // Preflight the full corridor before applying any span so rejections never partially mutate the sheet.
+        const firstStart = visibleRanges[0].startRow;
+        const preflightStrip = resolveRemovalStrip(
+            accessor,
+            worksheet,
+            tables,
+            table,
+            IRowColTypeEnum.Row,
+            firstStart + 1,
+            1,
+            visibleRanges
+        );
+        if (!preflightStrip) {
+            return false;
+        }
+
+        const allRedos: IMutationInfo[] = [];
+        const allUndos: IMutationInfo[] = [];
+        for (const span of visibleRanges.slice().reverse()) {
+            const removeRowCount = span.endRow - span.startRow + 1;
+            const currentRange = table.getRange();
+            const strip = resolveRemovalStrip(
+                accessor,
+                worksheet,
+                tables,
+                table,
+                IRowColTypeEnum.Row,
+                span.endRow + 1,
+                removeRowCount,
+                [span]
+            );
+            if (!strip) {
+                return false;
+            }
+            const move = buildStripMoveMutations(accessor, tableTarget, strip.fromRange, strip.toRange);
+            if (!move) {
+                return false;
+            }
+            const tailClearStart = strip.toRange ? Math.max(span.startRow, strip.toRange.endRow + 1) : span.startRow;
+            const clearTail = tailClearStart <= span.endRow
+                ? buildClearCellsMutation(
+                    accessor,
+                    worksheet,
+                    [{ ...body, startRow: tailClearStart, endRow: span.endRow }],
+                    unitId,
+                    subUnitId,
+                    true
+                )
+                : undefined;
+
+            const tableRangeIntercept = sheetInterceptorService.afterCommandExecute({
+                id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+                params: {
+                    unitId,
+                    subUnitId,
+                    tableId: table.getId(),
+                    edits: [{ kind: 'remove', axis: 'row', index: span.startRow, count: removeRowCount }],
+                    ...(move.cellMove ? { cellMove: move.cellMove } : {}),
+                } satisfies ITableRangeEditEvent,
+            });
+
+            const spanRedos: IMutationInfo[] = [
+                ...(clearTail ? [clearTail.redo] : []),
+                getTableRangeUpdateMutation(tableTarget, { ...currentRange, endRow: currentRange.endRow - removeRowCount }),
+                ...move.redos,
+                ...tableRangeIntercept.redos,
+            ];
+            const spanUndos: IMutationInfo[] = [
+                getTableRangeUpdateMutation(tableTarget, { ...currentRange }),
+                ...move.undos,
+                ...(clearTail ? [clearTail.undo] : []),
+                ...tableRangeIntercept.undos,
+            ];
+
+            if (![...spanRedos, ...spanUndos].every(({ id }) => commandService.hasCommand(id))) return false;
+            const res = sequenceExecute(spanRedos, commandService);
+            if (!res.result) {
+                accessor.get(ILogService).error('[SheetsTable] Mutation failed', spanRedos[res.index]?.id, res.error);
+                return false;
+            }
+            allRedos.push(...spanRedos);
+            allUndos.unshift(...spanUndos);
+        }
+
+        accessor.get(IUndoRedoService).pushUndoRedo({
+            unitID: unitId,
+            undoMutations: allUndos,
+            redoMutations: allRedos,
+        });
+        return true;
     },
 };
 
@@ -599,132 +873,31 @@ export const SheetTableRemoveColCommand: ICommand<ISheetTableRowColOperationComm
         if (!params) {
             return false;
         }
-        const univerInstanceService = accessor.get(IUniverInstanceService);
-        const target = getSheetCommandTarget(univerInstanceService, params);
+        const target = getSheetCommandTarget(accessor.get(IUniverInstanceService), params);
         if (!target) {
             return false;
         }
-        const { workbook, unitId, subUnitId } = target;
-        const tableManager = accessor.get(TableManager);
-        const sheetsSelectionsService = accessor.get(SheetsSelectionsService);
-        const selections = sheetsSelectionsService.getCurrentSelections();
+        const { unitId, subUnitId } = target;
+        const selections = accessor.get(SheetsSelectionsService).getCurrentSelections();
         if (!selections.length || selections.length > 1) {
             return false;
         }
-        const selection = selections[0];
-        const range = selection.range;
-        const sheetsTableController = accessor.get(SheetsTableController);
-        const table = sheetsTableController.getContainerTableWithRange(unitId, subUnitId, range);
-        if (!table) return false;
-        const removeColCount = range.endColumn - range.startColumn + 1;
-        const redos: IMutationInfo[] = [];
-        const undos: IMutationInfo[] = [];
-        const oldRange = table.getRange();
-        const worksheet = target.worksheet;
-        const colContentIndex = worksheet.getCellMatrix().getDataRange().endColumn;
-        const moveRangeMutations = getMoveRangeUndoRedoMutations(
+        const { range } = selections[0];
+        const table = accessor.get(SheetsTableController).getContainerTableWithRange(unitId, subUnitId, range);
+        if (!table) {
+            return false;
+        }
+        return removeTableColumns(
             accessor,
+            SheetTableRemoveColCommand.id,
             {
                 unitId,
                 subUnitId,
-                range: {
-                    startRow: oldRange.startRow,
-                    endRow: oldRange.endRow,
-                    startColumn: range.endColumn + 1,
-                    endColumn: colContentIndex,
-                },
+                tableId: table.getId(),
+                index: range.startColumn,
+                count: range.endColumn - range.startColumn + 1,
             },
-            {
-                unitId,
-                subUnitId,
-                range: {
-                    startRow: oldRange.startRow,
-                    endRow: oldRange.endRow,
-                    startColumn: range.startColumn,
-                    endColumn: colContentIndex - removeColCount,
-                },
-            }
+            params
         );
-        const redoShiftsCells = Boolean(moveRangeMutations?.redos.some((m) => m.id === MoveRangeMutation.id));
-        const undoShiftsCells = Boolean(moveRangeMutations?.undos.some((m) => m.id === MoveRangeMutation.id));
-
-        redos.push({
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId: table.getId(),
-                config: {
-                    rowColOperation: {
-                        operationType: IRangeOperationTypeEnum.Delete,
-                        rowColType: IRowColTypeEnum.Col,
-                        index: range.startColumn,
-                        count: removeColCount,
-                        shiftsCells: redoShiftsCells,
-                    },
-                },
-            },
-        });
-
-        const tableInfo = table.getTableInfo();
-        const columns: ITableColumnJson[] = [];
-        const gap = range.startColumn - oldRange.startColumn;
-        for (let i = 0; i < removeColCount; i++) {
-            const column = tableInfo.columns[gap + i];
-            if (column) {
-                columns.push(column);
-            }
-        }
-        const sheetInterceptorService = accessor.get(SheetInterceptorService);
-        const interceptorCommands = sheetInterceptorService.onCommandExecute({
-            id: SheetTableRemoveColCommand.id,
-            params: {
-                ...params,
-                tableName: tableInfo.name,
-                removedColumnNames: columns.map((column) => column.displayName),
-            },
-        });
-        redos.unshift(...(interceptorCommands.preRedos ?? []));
-        redos.push(...interceptorCommands.redos);
-        undos.unshift(...(interceptorCommands.preUndos ?? []));
-        undos.push({
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId: table.getId(),
-                config: {
-                    rowColOperation: {
-                        operationType: IRangeOperationTypeEnum.Insert,
-                        rowColType: IRowColTypeEnum.Col,
-                        index: range.startColumn,
-                        count: removeColCount,
-                        columnsJson: columns,
-                        shiftsCells: undoShiftsCells,
-                    },
-                },
-            },
-        });
-        undos.push(...interceptorCommands.undos);
-
-        if (moveRangeMutations) {
-            redos.push(...moveRangeMutations.redos);
-            undos.push(...moveRangeMutations.undos);
-        }
-
-        const commandService = accessor.get(ICommandService);
-        const res = sequenceExecute(redos, commandService);
-        if (res.result) {
-            const undoRedoService = accessor.get(IUndoRedoService);
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undos,
-                redoMutations: redos,
-            });
-
-            return true;
-        }
-
-        return false;
     },
 };

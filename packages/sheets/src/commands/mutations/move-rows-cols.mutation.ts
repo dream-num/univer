@@ -16,7 +16,6 @@
 
 import type { IAccessor, IMutation, IRange, Workbook } from '@univerjs/core';
 import { CommandType, IUniverInstanceService, moveMatrixArray, Rectangle, UniverInstanceType } from '@univerjs/core';
-import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 
 export interface IMoveRowsMutationParams {
     unitId: string;
@@ -70,7 +69,7 @@ export function MoveRowsMutationUndoFactory(
 }
 
 export const MoveRowsMutation: IMutation<IMoveRowsMutationParams> = {
-    id: SheetStructuralMutationId.MoveRows,
+    id: 'sheet.mutation.move-rows',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const { unitId, subUnitId, sourceRange, targetRange } = params;
@@ -151,7 +150,7 @@ export function MoveColsMutationUndoFactory(
 }
 
 export const MoveColsMutation: IMutation<IMoveColumnsMutationParams> = {
-    id: SheetStructuralMutationId.MoveCols,
+    id: 'sheet.mutation.move-columns',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const { unitId, subUnitId, sourceRange, targetRange } = params;

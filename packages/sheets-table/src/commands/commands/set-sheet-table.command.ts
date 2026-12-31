@@ -35,10 +35,13 @@ import {
     WorkbookEditablePermission,
 } from '@univerjs/sheets';
 import type { LocaleKey } from '../../locale/types';
+import type { ITableRangeEditEvent, ITableRangeEditStep } from '../../services/table-range.service';
 import type { ITableSetConfig } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
-import { IRangeOperationTypeEnum } from '../../types/type';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID } from '../../services/table-range.service';
+import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 import { getExistingNamesSet } from '../../util';
+import { hasTableDataRows } from '../../util/table-geometry';
 import { validateSheetTableName } from '../../util/table-name';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
 import { getCalculatedColumnFillMutation } from '../utils/calculated-column';
@@ -65,6 +68,47 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
             return false;
         }
 
+        // Reject conflicting rowColOperation + updateRange combinations so tableRangeChanged$
+        // never broadcasts an invalid intermediate layout before applying the second change.
+        if (rowColOperation && updateRange) {
+            return false;
+        }
+
+        const oldRange = table.getRange();
+        const finalShowHeader = options?.showHeader ?? table.isShowHeader();
+        const finalShowFooter = options?.showFooter ?? table.isShowFooter();
+        let finalRange = oldRange;
+        if (rowColOperation) {
+            const { operationType, rowColType, index, count } = rowColOperation;
+            if (!Number.isInteger(count) || count <= 0 || !Number.isInteger(index)) {
+                return false;
+            }
+            if (rowColType === IRowColTypeEnum.Row) {
+                finalRange = {
+                    ...oldRange,
+                    endRow: oldRange.endRow + (operationType === IRangeOperationTypeEnum.Insert ? count : -count),
+                };
+            } else if (rowColType === IRowColTypeEnum.Col) {
+                if (operationType === IRangeOperationTypeEnum.Insert) {
+                    if (index < oldRange.startColumn || index > oldRange.endColumn + 1) {
+                        return false;
+                    }
+                    finalRange = { ...oldRange, endColumn: oldRange.endColumn + count };
+                } else {
+                    if (index < oldRange.startColumn || index + count - 1 > oldRange.endColumn) {
+                        return false;
+                    }
+                    finalRange = { ...oldRange, endColumn: oldRange.endColumn - count };
+                }
+            }
+        } else if (updateRange) {
+            finalRange = updateRange.newRange;
+        }
+
+        if ((options || rowColOperation || updateRange) && !hasTableDataRows(finalRange, finalShowHeader, finalShowFooter)) {
+            return false;
+        }
+
         const cellRedos: IMutationInfo[] = [];
         const cellUndos: IMutationInfo[] = [];
         const oldTableConfig: ITableSetConfig = {};
@@ -79,7 +123,10 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
             if (updateRange || rowColOperation) {
                 return false;
             }
-            const range = table.getTableFilterRange();
+            const range = table.getValidDataRange();
+            if (!range) {
+                return false;
+            }
             const columnIndex = table.getTableInfo().columns.findIndex((item) => item.id === columnId);
             const sheetColumn = range.startColumn + columnIndex;
             const editRange = { ...range, startColumn: sheetColumn, endColumn: sheetColumn };
@@ -164,25 +211,8 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
         }
 
         if (updateRange) {
-            const oldRange = table.getRange();
-            const inverseRowEdit = updateRange.rowEdit
-                ? {
-                    operationType: updateRange.rowEdit.operationType === IRangeOperationTypeEnum.Insert
-                        ? IRangeOperationTypeEnum.Delete
-                        : IRangeOperationTypeEnum.Insert,
-                    index: updateRange.rowEdit.index,
-                    count: updateRange.rowEdit.count,
-                    ...(updateRange.rowEdit.shiftsCells !== undefined ? { shiftsCells: updateRange.rowEdit.shiftsCells } : {}),
-                }
-                : undefined;
-            oldTableConfig.updateRange = {
-                newRange: oldRange,
-                ...(inverseRowEdit ? { rowEdit: inverseRowEdit } : {}),
-            };
-            newTableConfig.updateRange = {
-                newRange: updateRange.newRange,
-                ...(updateRange.rowEdit ? { rowEdit: { ...updateRange.rowEdit } } : {}),
-            };
+            oldTableConfig.updateRange = { newRange: oldRange };
+            newTableConfig.updateRange = { newRange: updateRange.newRange };
         }
 
         if (options) {
@@ -219,17 +249,48 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
                 oldTableName: oldTableConfig.name,
             },
         });
+        const tableRangeEdits: ITableRangeEditStep[] = [];
+        if (options && (options.showHeader !== undefined || options.showFooter !== undefined)) {
+            tableRangeEdits.push({
+                kind: 'visibility',
+                ...(options.showHeader !== undefined ? { showHeader: options.showHeader } : {}),
+                ...(options.showFooter !== undefined ? { showFooter: options.showFooter } : {}),
+            });
+        }
+        if (rowColOperation) {
+            tableRangeEdits.push({
+                kind: rowColOperation.operationType === IRangeOperationTypeEnum.Insert ? 'insert' : 'remove',
+                axis: rowColOperation.rowColType === IRowColTypeEnum.Row ? 'row' : 'column',
+                index: rowColOperation.index,
+                count: rowColOperation.count,
+            });
+        } else if (updateRange) {
+            tableRangeEdits.push({ kind: 'resize', newRange: updateRange.newRange });
+        }
+        const tableRangeIntercept = tableRangeEdits.length > 0
+            ? sheetInterceptorService.afterCommandExecute({
+                id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+                params: {
+                    unitId,
+                    subUnitId: table.getSubunitId(),
+                    tableId,
+                    edits: tableRangeEdits,
+                } satisfies ITableRangeEditEvent,
+            })
+            : { redos: [], undos: [] };
         const redos = [
             ...(interceptorCommands.preRedos ?? []),
             { id: SetSheetTableMutation.id, params: redoParams },
             ...cellRedos,
             ...interceptorCommands.redos,
+            ...tableRangeIntercept.redos,
         ];
         const undos = [
             ...(interceptorCommands.preUndos ?? []),
             { id: SetSheetTableMutation.id, params: undoParams },
             ...cellUndos,
             ...interceptorCommands.undos,
+            ...tableRangeIntercept.undos,
         ];
 
         const commandService = accessor.get(ICommandService);

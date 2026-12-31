@@ -16,7 +16,6 @@
 
 import type {
     IDisposable,
-    IExecutionOptions,
     IMutationInfo,
     IRange,
     IUndoRedoCommandInfosByInterceptor,
@@ -46,80 +45,18 @@ import type { IRemoveRowColCommandInterceptParams } from '../../commands/command
 import type { IReorderRangeCommandParams } from '../../commands/commands/reorder-range.command';
 import type { IMoveRangeMutationParams } from '../../commands/mutations/move-range.mutation';
 import type { ISheetCommandSharedParams } from '../../commands/utils/interface';
-import type { TableRangeCallback } from './table-range-watcher';
 import type { EffectRefRangeParams } from './type';
 import { getSheetCommandTarget } from '../../commands/commands/utils/target-util';
 import { MoveRangeMutation } from '../../commands/mutations/move-range.mutation';
 import { RemoveSheetMutation } from '../../commands/mutations/remove-sheet.mutation';
 import { SheetsSelectionsService } from '../selections/selection.service';
 import { SheetInterceptorService } from '../sheet-interceptor/sheet-interceptor.service';
-import { TableRangeCoordinator } from './table-range-watcher';
 import { EffectRefRangId } from './type';
 import { adjustRangeOnMutation, getEffectedRangesOnMutation } from './util';
 
 type RefRangCallback = (params: EffectRefRangeParams) => IUndoRedoCommandInfosByInterceptor;
 
 export type WatchRangeCallback = (before: IRange, after: Nullable<IRange>) => void;
-
-/** The stored source can include a totals row beyond the last observation. */
-export interface ITableRangeReference {
-    range: IRange;
-    /** The Table may show a header even when the reference starts at its first data row. */
-    headerVisible: boolean;
-    hasHeader: boolean;
-    dataEndRow: number;
-}
-
-export interface ITableRangeChange {
-    /** Null when recovering from a live data-only empty-body Table binding. */
-    before: Nullable<IRange>;
-    /** Null when a live data-only Table binding temporarily has no data rows (`emptyBody: true`). */
-    after: Nullable<IRange>;
-    subUnitId: string;
-    hasHeader?: boolean;
-    /** Defined for edits to an existing binding, absent when attaching or detaching a Table. */
-    previousHasHeader?: boolean;
-    /** Whether the watched source covered every column before the change. */
-    isFullWidth?: boolean;
-    /** Absolute position of an inserted or removed Table row, if any. */
-    rowIndex?: number;
-    /** Absolute position of an inserted or removed Table column, if any. */
-    columnIndex?: number;
-    /** Worksheet-driven translation of the Table anchor. */
-    fromWorksheet?: boolean;
-    /** A previously bound Table still exists but has no data rows. */
-    emptyBody?: boolean;
-}
-
-export interface ITableRangeNotification {
-    before: Nullable<IRange>;
-    after: Nullable<IRange>;
-    subUnitId: string;
-    change?: ITableRangeChange;
-}
-
-export interface ITableRangeSessionHooks {
-    isInBatch: () => boolean;
-    onPendingChange: () => void;
-    onNotify: (notification: ITableRangeNotification) => void;
-}
-
-export interface ITableRangeSession extends IDisposable {
-    getSnapshot(): { subUnitId: string; range: Nullable<IRange> };
-    getInitialNotification(): ITableRangeNotification | undefined;
-}
-
-export interface ITableRangeProvider {
-    getTableRange(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined;
-    createSession(
-        unitId: string,
-        subUnitId: string,
-        range: IRange,
-        hooks: ITableRangeSessionHooks
-    ): ITableRangeSession;
-    onSheetMutation(unitId: string, mutation: IMutationInfo<ISheetCommandSharedParams>, options?: IExecutionOptions): boolean;
-    flush(unitId?: string): void;
-}
 
 const MERGE_REDO = createInterceptorKey<IMutationInfo[], null>('MERGE_REDO');
 const MERGE_UNDO = createInterceptorKey<IMutationInfo[], null>('MERGE_UNDO');
@@ -235,30 +172,6 @@ export class RefRangeService extends Disposable {
             registerToService.dispose();
             teardownWatching.dispose();
         });
-    }
-
-    private _tableRangeCoordinator?: TableRangeCoordinator;
-
-    private _getTableRangeCoordinator(): TableRangeCoordinator {
-        if (!this._tableRangeCoordinator) {
-            const coordinator = new TableRangeCoordinator(this._commandService);
-            this._tableRangeCoordinator = coordinator;
-            this.disposeWithMe(coordinator);
-        }
-        return this._tableRangeCoordinator;
-    }
-
-    registerTableRangeProvider(provider: ITableRangeProvider): IDisposable {
-        return this._getTableRangeCoordinator().registerProvider(provider);
-    }
-
-    getTableRange(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined {
-        return this._tableRangeCoordinator?.getTableRange(unitId, subUnitId, range);
-    }
-
-    /** The provider owns bound geometry. Worksheet changes remain the fallback for ordinary references. */
-    watchTableRange(unitId: string, subUnitId: string, range: IRange, callback: TableRangeCallback): IDisposable {
-        return this._getTableRangeCoordinator().watch(unitId, subUnitId, range, callback);
     }
 
     private _refRangeManagerMap = new Map<string, Map<string, Set<RefRangCallback>>>();

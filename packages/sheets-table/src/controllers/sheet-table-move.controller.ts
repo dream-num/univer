@@ -16,7 +16,6 @@
 
 import type { IMutationInfo, Worksheet } from '@univerjs/core';
 import type { IMoveRangeCommandParams } from '@univerjs/sheets';
-import type { LocaleKey } from '../locale/types';
 import {
     Disposable,
     ErrorService,
@@ -32,12 +31,16 @@ import {
     MoveRangeCommand,
     SheetInterceptorService,
 } from '@univerjs/sheets';
+import type { LocaleKey } from '../locale/types';
+import type { ITableRangeEditEvent } from '../services/table-range.service';
 import { MoveSheetTableMutation } from '../commands/mutations/move-sheet-table.mutation';
 import { TableManager } from '../models/table-manager';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from '../services/table-range.service';
 
 export class SheetTableMoveController extends Disposable {
     constructor(
         @Inject(TableManager) private readonly _tableManager: TableManager,
+        @Inject(TableRangeService) private readonly _tableRangeService: TableRangeService,
         @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(Injector) private readonly _injector: Injector,
@@ -127,25 +130,27 @@ export class SheetTableMoveController extends Disposable {
 
         const rowOffset = params.toRange.startRow - params.fromRange.startRow;
         const columnOffset = params.toRange.startColumn - params.fromRange.startColumn;
+        const crossSheet = target.subUnitId !== source.subUnitId;
         const tables = this._tableManager.getTablesBySubunitId(source.unitId, source.subUnitId);
 
         for (const table of tables) {
             const range = table.getRange();
-            if (!Rectangle.contains(params.fromRange, range)) {
+            if (!Rectangle.contains(params.fromRange, range) || this._tableRangeService.isExcludedFromMove(table.getId())) {
                 continue;
             }
+            const toRange = {
+                startRow: range.startRow + rowOffset,
+                endRow: range.endRow + rowOffset,
+                startColumn: range.startColumn + columnOffset,
+                endColumn: range.endColumn + columnOffset,
+            };
             redos.push({
                 id: MoveSheetTableMutation.id,
                 params: {
                     unitId: source.unitId,
                     tableId: table.getId(),
                     subUnitId: target.subUnitId,
-                    range: {
-                        startRow: range.startRow + rowOffset,
-                        endRow: range.endRow + rowOffset,
-                        startColumn: range.startColumn + columnOffset,
-                        endColumn: range.endColumn + columnOffset,
-                    },
+                    range: toRange,
                 },
             });
             undos.push({
@@ -162,6 +167,19 @@ export class SheetTableMoveController extends Disposable {
                     })),
                 },
             });
+            if (crossSheet) {
+                const tableRangeIntercept = this._sheetInterceptorService.afterCommandExecute({
+                    id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+                    params: {
+                        unitId: source.unitId,
+                        subUnitId: source.subUnitId,
+                        tableId: table.getId(),
+                        edits: [{ kind: 'move', toSubUnitId: target.subUnitId, toRange }],
+                    } satisfies ITableRangeEditEvent,
+                });
+                redos.push(...tableRangeIntercept.redos);
+                undos.push(...tableRangeIntercept.undos);
+            }
         }
 
         return { redos, undos };

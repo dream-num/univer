@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Columna',
         tablePrefix: 'Taula',
         moveTableOverlapError: 'La destinació se superposa amb una altra taula.',
+        removeAllDataRowsError: 'No es poden suprimir totes les files de dades d\'una taula.',
         tableNameError: 'El nom de la taula no pot contenir espais, no pot començar amb un número i no pot ser idèntic a un nom de taula existent',
     },
 };

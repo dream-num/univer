@@ -22,7 +22,6 @@ import type {
     IRemoveColMutationParams,
     IRemoveRowsMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { SheetStructuralMutationId } from '../../basics/const/sheet-structural-mutation-id';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 export const InsertRowMutationUndoFactory = (
@@ -42,7 +41,7 @@ export const InsertRowMutationUndoFactory = (
 };
 
 export const InsertRowMutation: IMutation<IInsertRowMutationParams> = {
-    id: SheetStructuralMutationId.InsertRow,
+    id: 'sheet.mutation.insert-row',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
@@ -90,7 +89,7 @@ export const InsertColMutationUndoFactory = (
 };
 
 export const InsertColMutation: IMutation<IInsertColMutationParams> = {
-    id: SheetStructuralMutationId.InsertCol,
+    id: 'sheet.mutation.insert-col',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
         const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);

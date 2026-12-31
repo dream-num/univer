@@ -119,7 +119,8 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
         () => tableUiService.getTableFilterColors(unitId, subUnitId, tableId, columnIndex)
     );
     const tableRange = currentTable.getRange();
-    const canSort = sortService.canSort({ unitId, subUnitId, range: currentTable.getTableFilterRange() });
+    const filterRange = currentTable.getValidDataRange();
+    const canSort = Boolean(filterRange && sortService.canSort({ unitId, subUnitId, range: filterRange }));
     const canDeleteColumn = tableRange.endColumn > tableRange.startColumn;
     const absoluteColumn = tableFilterPanelInfo.column;
     const editable = permissionService.getPermissionPoint(new WorkbookEditablePermission(unitId).id)?.value;
@@ -129,7 +130,10 @@ function MobileSheetTableFilterPanelContent(props: IMobileSheetTableFilterPanelC
     }
 
     async function applySort(ascending: boolean) {
-        const range = currentTable.getTableFilterRange();
+        const range = currentTable.getValidDataRange();
+        if (!range) {
+            return;
+        }
         const undoRedoGroup = undoRedoService.beginUndoRedoGroup(unitId, generateRandomId(), 'append');
         try {
             const success = await commandService.executeCommand<ISortRangeCommandParams>(SortRangeCommand.id, {

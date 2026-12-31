@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Cột',
         tablePrefix: 'Bảng',
         moveTableOverlapError: 'Vùng đích chồng lấp với một bảng khác.',
+        removeAllDataRowsError: 'Không thể xóa tất cả các hàng dữ liệu của bảng.',
         tableNameError: 'Tên bảng không thể chứa khoảng trắng, không được bắt đầu bằng số và không được trùng với tên bảng đã có',
     },
 };

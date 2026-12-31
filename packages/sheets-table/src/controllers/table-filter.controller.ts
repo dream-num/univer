@@ -101,7 +101,12 @@ export class TableFilterController extends Disposable {
                 }
 
                 const tableFilter = table.getTableFilters();
-                tableFilter.doFilter(worksheet, table.getTableFilterRange(), workbook?.getDateSystem());
+                const dataRange = table.getValidDataRange();
+                if (dataRange) {
+                    tableFilter.doFilter(worksheet, dataRange, workbook?.getDateSystem());
+                } else {
+                    tableFilter.setFilterOutRows([]);
+                }
 
                 this._refreshTableFilteredOutRows(unitId, subUnitId);
 

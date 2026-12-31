@@ -612,7 +612,6 @@ export {
 } from './services/permission/worksheet-permission/utils';
 export { WorksheetPermissionService } from './services/permission/worksheet-permission/worksheet-permission.service';
 export { SheetRangeThemeService } from './services/range-theme.service';
-export type { ITableRangeChange, ITableRangeProvider, ITableRangeReference } from './services/ref-range/ref-range.service';
 export { RefRangeService } from './services/ref-range/ref-range.service';
 export type { EffectRefRangeParams, IOperator } from './services/ref-range/type';
 export { EffectRefRangId, OperatorType } from './services/ref-range/type';

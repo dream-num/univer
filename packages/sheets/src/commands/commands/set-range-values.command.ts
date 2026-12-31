@@ -105,9 +105,10 @@ export const SetRangeValuesCommand: ICommand = {
         };
         // User formula replacement starts fresh; internal reference mutations retain their type.
         new ObjectMatrix(setRangeValuesMutationRedoParams.cellValue).forValue((row, col, cell) => {
-            if (cell?.f !== undefined && cell.f !== worksheet.getCell(row, col)?.f) {
+            if (cell?.f !== undefined && cell.f !== worksheet.getCellRaw(row, col)?.f) {
                 cell.ft ??= null;
                 cell.fd ??= null;
+                cell.ref ??= null;
             }
         });
         const setRangeValuesMutationUndoParams = SetRangeValuesUndoMutationFactory(accessor, setRangeValuesMutationRedoParams);

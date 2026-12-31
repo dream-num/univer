@@ -267,4 +267,28 @@ it('restores calculated-column templates when pasting into an empty single-row p
     expect(sheet.getCellRaw(2, 1)?.v).toBe(9);
     expect(sheet.getCellRaw(2, 3)?.v).toBe(999);
     expect(sheet.getCellRaw(2, 3)?.f ?? null).toBeNull();
+
+    undo();
+    expect(sheet.getCellRaw(2, 1)?.v ?? null).toBeNull();
+    expect(sheet.getCellRaw(2, 3)?.v ?? null).toBeNull();
+
+    // Plain-text paste writes only the top-left anchor cell: selecting cols 1..3 and pasting "9" still restores col 3 formula.
+    expect(await clipboard.legacyPaste(undefined, '9', undefined, undefined, {
+        ...target,
+        range: { startRow: 2, endRow: 2, startColumn: 1, endColumn: 3 },
+    })).toBe(true);
+    expect(sheet.getCellRaw(2, 1)?.v).toBe(9);
+    expect(sheet.getCellRaw(2, 3)?.f).toBe('=B3*2');
+
+    undo();
+    expect(sheet.getCellRaw(2, 1)?.v ?? null).toBeNull();
+    expect(sheet.getCellRaw(2, 3)?.f ?? null).toBeNull();
+
+    // Selecting header + placeholder row (rows 1..2) and pasting plain text writes only row 1 (header), so row 2 stays blank.
+    expect(await clipboard.legacyPaste(undefined, 'NewHeader', undefined, undefined, {
+        ...target,
+        range: { startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 },
+    })).toBe(true);
+    expect(sheet.getCellRaw(2, 1)?.v ?? null).toBeNull();
+    expect(sheet.getCellRaw(2, 3)?.f ?? null).toBeNull();
 });

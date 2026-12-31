@@ -718,4 +718,68 @@ describe('table non-empty data row invariant, neighbor protection, and plan-time
             edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
         });
     });
+
+    it('rejects row/column removal when a merge intersects the removed region without tearing or leaving dangling merges', () => {
+        // 1) Vertical merge A2:A3 (rows 2..3, col 1); deleting only trailing row 3 must reject rather than tear the merge.
+        const envRowTail = setup(original, [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
+        envRowTail.select({ startRow: 3, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(envRowTail.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(envRowTail.table.getRange()).toEqual(original);
+        expect(envRowTail.worksheet.getMergeData()).toEqual([{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
+
+        // 2) Horizontal merge cols 1..2 on row 2; deleting only col 2 must reject rather than tear the merge.
+        const envColTail = setup(original, [{ startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 }]);
+        expect(envColTail.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(false);
+        expect(envColTail.table.getRange()).toEqual(original);
+        expect(envColTail.worksheet.getMergeData()).toEqual([{ startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 }]);
+
+        // 3) Branch B1 (delete all data rows 2..3): merge strictly inside retained blank row 2 stays intact;
+        // merge crossing from row 2 into removed row 3 is rejected.
+        const keptMerge = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 };
+        const envKept = setup(original, [keptMerge]);
+        envKept.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(envKept.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(envKept.table.getRange()).toEqual({ startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(envKept.worksheet.getMergeData()).toEqual([keptMerge]);
+
+        const envCrossB1 = setup(original, [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
+        envCrossB1.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(envCrossB1.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(envCrossB1.table.getRange()).toEqual(original);
+    });
+
+    it('rolls back earlier committed spans cleanly if a later span fails during filtered multi-span row removal', () => {
+        const tall = { startRow: 1, endRow: 5, startColumn: 1, endColumn: 3 };
+        const env = setup(tall);
+        env.seed(2, 1, { v: 'Vis1' });
+        env.seed(3, 1, { v: 'Hidden1' });
+        env.seed(4, 1, { v: 'Vis2' });
+        env.seed(5, 1, { v: 'Hidden2' });
+
+        const filterDisp = env.injector.get(SheetInterceptorService).interceptRowFiltered({
+            handler: (filtered, location, next) => filtered || location.row === 3 || location.row === 5 || next(false),
+        });
+        onTestFinished(() => filterDisp.dispose());
+
+        // Inject an unregistered mutation only on the second (upper) span so the first span commits then fails on the second.
+        let calls = 0;
+        const failSecondDisp = env.injector.get(SheetInterceptorService).interceptAfterCommand({
+            getMutations(command) {
+                if (command.id === TABLE_RANGE_EDIT_INTERCEPT_ID && ++calls === 2) {
+                    return { redos: [{ id: 'test.unregistered.mutation', params: {} }], undos: [] };
+                }
+                return { redos: [], undos: [] };
+            },
+        });
+        onTestFinished(() => failSecondDisp.dispose());
+
+        env.select({ startRow: 2, endRow: 5, startColumn: 1, endColumn: 3 });
+        expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(env.table.getRange()).toEqual(tall);
+        expect(env.cell(2, 1)?.v).toBe('Vis1');
+        expect(env.cell(3, 1)?.v).toBe('Hidden1');
+        expect(env.cell(4, 1)?.v).toBe('Vis2');
+        expect(env.cell(5, 1)?.v).toBe('Hidden2');
+        expect(env.history.pitchTopUndoElement()).toBeFalsy();
+    });
 });

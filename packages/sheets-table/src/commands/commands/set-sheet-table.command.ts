@@ -84,10 +84,17 @@ export const SetSheetTableCommand: ICommand<ISetSheetTableCommandParams> = {
                 return false;
             }
             if (rowColType === IRowColTypeEnum.Row) {
-                finalRange = {
-                    ...oldRange,
-                    endRow: oldRange.endRow + (operationType === IRangeOperationTypeEnum.Insert ? count : -count),
-                };
+                if (operationType === IRangeOperationTypeEnum.Insert) {
+                    if (index < oldRange.startRow || index > oldRange.endRow + 1) {
+                        return false;
+                    }
+                    finalRange = { ...oldRange, endRow: oldRange.endRow + count };
+                } else {
+                    if (index < oldRange.startRow || index + count - 1 > oldRange.endRow) {
+                        return false;
+                    }
+                    finalRange = { ...oldRange, endRow: oldRange.endRow - count };
+                }
             } else if (rowColType === IRowColTypeEnum.Col) {
                 if (operationType === IRangeOperationTypeEnum.Insert) {
                     if (index < oldRange.startColumn || index > oldRange.endColumn + 1) {

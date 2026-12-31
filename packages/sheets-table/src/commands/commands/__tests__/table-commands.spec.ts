@@ -235,6 +235,39 @@ describe('sheets-table commands', () => {
             options: { showHeader: true, showFooter: true },
         })).toBe(false);
 
+        // Reject out-of-bounds rowColOperation(Row) indexes for both insert and delete (table range is rows 1..4).
+        expect(SetSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            tableId: 't1',
+            rowColOperation: {
+                operationType: IRangeOperationTypeEnum.Insert,
+                rowColType: IRowColTypeEnum.Row,
+                index: 0,
+                count: 1,
+            },
+        })).toBe(false);
+        expect(SetSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            tableId: 't1',
+            rowColOperation: {
+                operationType: IRangeOperationTypeEnum.Insert,
+                rowColType: IRowColTypeEnum.Row,
+                index: 6,
+                count: 1,
+            },
+        })).toBe(false);
+        expect(SetSheetTableCommand.handler(accessor, {
+            unitId: 'u1',
+            tableId: 't1',
+            rowColOperation: {
+                operationType: IRangeOperationTypeEnum.Delete,
+                rowColType: IRowColTypeEnum.Row,
+                index: 4,
+                count: 2,
+            },
+        })).toBe(false);
+        expect(syncExecuteCommand).not.toHaveBeenCalled();
+
         const result = SetSheetTableCommand.handler(accessor, {
             unitId: 'u1',
             tableId: 't1',

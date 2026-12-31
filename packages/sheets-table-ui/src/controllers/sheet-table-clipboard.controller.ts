@@ -83,17 +83,17 @@ export class SheetTableClipboardController extends Disposable {
                 if (isNonValuePasteType(payload.pasteType) || !text) {
                     return { redos: [], undos: [] };
                 }
+                // SheetClipboardController._onPastePlainText writes exclusively to the top-left anchor cell.
+                const anchorRow = pasteTo.range.rows[0];
+                const anchorCol = pasteTo.range.cols[0];
+                if (anchorRow === undefined || anchorCol === undefined) {
+                    return { redos: [], undos: [] };
+                }
                 return collectPlaceholderFills(pasteTo, (row, startColumn, endColumn) => {
-                    if (!pasteTo.range.rows.includes(row)) return undefined;
-                    const writtenColumns = new Set<number>();
-                    for (const absCol of pasteTo.range.cols) {
-                        if (absCol >= startColumn && absCol <= endColumn) {
-                            writtenColumns.add(absCol);
-                        }
+                    if (anchorRow !== row || anchorCol < startColumn || anchorCol > endColumn) {
+                        return undefined;
                     }
-                    return writtenColumns.size > 0
-                        ? { writtenColumns, hasNonEmptyWrite: true }
-                        : undefined;
+                    return { writtenColumns: new Set([anchorCol]), hasNonEmptyWrite: true };
                 });
             },
             onPasteCells: (_pasteFrom, pasteTo, data, payload) => {

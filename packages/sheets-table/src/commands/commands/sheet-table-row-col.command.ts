@@ -249,7 +249,8 @@ function resolveRemovalStrip(
     axis: IRowColTypeEnum,
     moveStart: number,
     removeCount: number,
-    clearOrRemovedRanges: readonly IRange[]
+    removedRanges: readonly IRange[],
+    clearedOnlyRanges: readonly IRange[] = []
 ): { fromRange?: IRange; toRange?: IRange } | false {
     const isRow = axis === IRowColTypeEnum.Row;
     const oldRange = table.getRange();
@@ -271,12 +272,16 @@ function resolveRemovalStrip(
     if (!merges.every(includeStripRange)) return false;
     if (!tables.every((other) => other === table || includeStripRange(other.getRange()))) return false;
 
-    // Reject merges partially crossing the removed/cleared region outside the table's cross-axis span.
-    const crossBand = isRow
-        ? { ...oldRange, startRow: 0, endRow: MAX_ROW_COUNT - 1 }
-        : { ...oldRange, startColumn: 0, endColumn: MAX_COLUMN_COUNT - 1 };
-    for (const removed of clearOrRemovedRanges) {
-        if (merges.some((merge) => Rectangle.intersects(removed, merge) && !Rectangle.contains(crossBand, merge))) {
+    // Physically removed rows/cols do not emit RemoveWorksheetMergeMutation, so reject any intersecting merge
+    // (prevents tearing merges from the trailing edge or leaving dangling merges after shrink).
+    for (const removed of removedRanges) {
+        if (merges.some((merge) => Rectangle.intersects(removed, merge))) {
+            return false;
+        }
+    }
+    // Clear-only ranges (e.g. retained blank placeholder row) preserve contained merges but reject partial crosses.
+    for (const cleared of clearedOnlyRanges) {
+        if (merges.some((merge) => Rectangle.intersects(cleared, merge) && !Rectangle.contains(cleared, merge))) {
             return false;
         }
     }
@@ -292,7 +297,7 @@ function resolveRemovalStrip(
             : { ...oldRange, startColumn: moveStart - removeCount, endColumn: last - removeCount })
         : undefined;
 
-    const affected = [...clearOrRemovedRanges, ...(fromRange && toRange ? [fromRange, toRange] : [])];
+    const affected = [...removedRanges, ...clearedOnlyRanges, ...(fromRange && toRange ? [fromRange, toRange] : [])];
     if (affected.length && !checkRangesEditablePermission(accessor, unitId, subUnitId, affected)) {
         return false;
     }
@@ -693,6 +698,9 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
 
         // Branch B2: deleting the sole physical data row clears content in place without shrinking below 1 data row.
         if (totalVisibleRows === bodyRowCount && bodyRowCount === 1) {
+            if (worksheet.getMergeData().some((merge) => Rectangle.intersects(body, merge) && !Rectangle.contains(body, merge))) {
+                return false;
+            }
             if (!checkRangesEditablePermission(accessor, unitId, subUnitId, [body])) {
                 return false;
             }
@@ -719,7 +727,8 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
                 IRowColTypeEnum.Row,
                 body.endRow + 1,
                 shrinkCount,
-                [keptRowRange, removedTailRange]
+                [removedTailRange],
+                [keptRowRange]
             );
             if (!strip) {
                 return false;
@@ -773,21 +782,30 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         }
 
         // Branch A: deleting a strict subset of physical data rows (including filtered-row preservation).
-        // Preflight the full corridor before applying any span so rejections never partially mutate the sheet.
-        const firstStart = visibleRanges[0].startRow;
-        const preflightStrip = resolveRemovalStrip(
-            accessor,
-            worksheet,
-            tables,
-            table,
-            IRowColTypeEnum.Row,
-            firstStart + 1,
-            1,
-            visibleRanges
-        );
-        if (!preflightStrip) {
-            return false;
+        // When deleting multiple non-contiguous visible spans, preflight each span with its exact corridor
+        // before mutating, and roll back committed spans via accumulated undos if any later span fails.
+        if (visibleRanges.length > 1) {
+            for (const span of visibleRanges) {
+                if (!resolveRemovalStrip(
+                    accessor,
+                    worksheet,
+                    tables,
+                    table,
+                    IRowColTypeEnum.Row,
+                    span.endRow + 1,
+                    span.endRow - span.startRow + 1,
+                    [span]
+                )) {
+                    return false;
+                }
+            }
         }
+
+        const rollbackCommittedSpans = (undos: IMutationInfo[]) => {
+            if (undos.length) {
+                sequenceExecute(undos, commandService);
+            }
+        };
 
         const allRedos: IMutationInfo[] = [];
         const allUndos: IMutationInfo[] = [];
@@ -805,10 +823,12 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
                 [span]
             );
             if (!strip) {
+                rollbackCommittedSpans(allUndos);
                 return false;
             }
             const move = buildStripMoveMutations(accessor, tableTarget, strip.fromRange, strip.toRange);
             if (!move) {
+                rollbackCommittedSpans(allUndos);
                 return false;
             }
             const tailClearStart = strip.toRange ? Math.max(span.startRow, strip.toRange.endRow + 1) : span.startRow;
@@ -847,10 +867,14 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
                 ...tableRangeIntercept.undos,
             ];
 
-            if (![...spanRedos, ...spanUndos].every(({ id }) => commandService.hasCommand(id))) return false;
+            if (![...spanRedos, ...spanUndos].every(({ id }) => commandService.hasCommand(id))) {
+                rollbackCommittedSpans(allUndos);
+                return false;
+            }
             const res = sequenceExecute(spanRedos, commandService);
             if (!res.result) {
                 accessor.get(ILogService).error('[SheetsTable] Mutation failed', spanRedos[res.index]?.id, res.error);
+                rollbackCommittedSpans(allUndos);
                 return false;
             }
             allRedos.push(...spanRedos);

@@ -30,8 +30,21 @@ import {
 } from '@univerjs/core';
 import { BehaviorSubject, takeUntil } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
-import type { IDocStateChangeInfo, IDocStateChangeParams } from './doc-state-emit.service';
+import type { IDocStateChangeInfo, IDocStateChangeParams, IHistoryCreatedSdtLock } from './doc-state-emit.service';
+import { DocSelectionManagerService } from './doc-selection-manager.service';
 import { DocStateEmitService } from './doc-state-emit.service';
+
+function mergeHistoryCreatedSdtLocks(
+    cacheStates: readonly IDocStateChangeParams[]
+): IHistoryCreatedSdtLock[] | undefined {
+    const merged = new Map<string, IHistoryCreatedSdtLock>();
+    for (const state of cacheStates) {
+        for (const entry of state.undoState.createdLockedSdts ?? []) {
+            merged.set(`${entry.segmentId}\0${entry.rangeId}`, entry);
+        }
+    }
+    return merged.size > 0 ? Array.from(merged.values()) : undefined;
+}
 
 type ChangeStateCacheType = 'history' | 'collaboration';
 
@@ -57,15 +70,18 @@ export class DocStateChangeManagerService extends RxDisposable {
     private _historyStateCache: Map<string, IDocStateChangeParams[]> = new Map();
     // This cache used for collaboration state compose.
     private _changeStateCache: Map<string, IDocStateChangeParams[]> = new Map();
-    private _historyTimer: Nullable<ReturnType<typeof setTimeout>> = null;
-    private _changeStateCacheTimer: Nullable<ReturnType<typeof setTimeout>> = null;
+    private readonly _debounceTimers: Record<ChangeStateCacheType, Map<string, ReturnType<typeof setTimeout>>> = {
+        history: new Map(),
+        collaboration: new Map(),
+    };
 
     constructor(
         @Optional(IUndoRedoService) private _undoRedoService: Nullable<IUndoRedoService>,
         @ICommandService private readonly _commandService: ICommandService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DocStateEmitService) private readonly _docStateEmitService: DocStateEmitService,
-        @Optional(IDocStateChangeInterceptorService) private readonly _docStateChangeInterceptorService?: IDocStateChangeInterceptorService
+        @Optional(IDocStateChangeInterceptorService) private readonly _docStateChangeInterceptorService?: IDocStateChangeInterceptorService,
+        @Optional(DocSelectionManagerService) private readonly _selections?: DocSelectionManagerService
     ) {
         super();
 
@@ -74,13 +90,9 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     override dispose(): void {
-        if (this._historyTimer != null) {
-            clearTimeout(this._historyTimer);
-            this._historyTimer = null;
-        }
-        if (this._changeStateCacheTimer != null) {
-            clearTimeout(this._changeStateCacheTimer);
-            this._changeStateCacheTimer = null;
+        for (const timers of Object.values(this._debounceTimers)) {
+            timers.forEach((timer) => clearTimeout(timer));
+            timers.clear();
         }
         this._historyStateCache.clear();
         this._changeStateCache.clear();
@@ -101,6 +113,7 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     clearHistory(unitId: string): void {
+        this._cancelDebounce(unitId, 'history');
         this._historyStateCache.delete(unitId);
     }
 
@@ -116,6 +129,15 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     private _initialize() {
+        this._univerInstanceService.getTypeOfUnitDisposed$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)
+            .pipe(takeUntil(this.dispose$))
+            .subscribe((unit) => {
+                const unitId = unit.getUnitId();
+                this.clearHistory(unitId);
+                this._cancelDebounce(unitId, 'collaboration');
+                this._changeStateCache.delete(unitId);
+            });
+
         this.disposeWithMe(
             this._commandService.beforeCommandExecuted((command) => {
                 if (command.id === UndoCommandId || command.id === RedoCommandId) {
@@ -124,10 +146,7 @@ export class DocStateChangeManagerService extends RxDisposable {
                         return;
                     }
 
-                    const unitId = univerDoc.getUnitId();
-
-                    this._pushHistory(unitId);
-                    this._emitChangeState(unitId);
+                    this.flushPendingChanges(univerDoc.getUnitId());
                 }
             })
         );
@@ -173,43 +192,59 @@ export class DocStateChangeManagerService extends RxDisposable {
             : this._emitChangeState.bind(this);
 
         const pendingStates = stateCache.get(unitId);
-        // Switching segments ends the current debounce group so body, header, and footer edits keep separate history entries.
-        if (pendingStates?.length && pendingStates[pendingStates.length - 1].segmentId !== changeState.segmentId) {
+        const prevState = pendingStates?.[pendingStates.length - 1];
+        // Break debounce groups across discrete non-debounced edits, segment boundaries,
+        // or selection-suppression changes so undo/redo metadata stays symmetric.
+        if (
+            prevState != null && (
+                !debounce ||
+                prevState.segmentId !== changeState.segmentId ||
+                Boolean(prevState.redoState.noNeedSetTextRange) !== Boolean(changeState.redoState.noNeedSetTextRange)
+            )
+        ) {
             cb(unitId);
         }
 
-        if (stateCache.has(unitId)) {
-            const cacheStates = stateCache.get(unitId);
-
-            cacheStates?.push(changeState);
+        // A local history item can restore the cursor even for a command with no explicit
+        // selection. Keep this projection out of the mutation event and shared changeset.
+        const states = stateCache.get(unitId) ?? [];
+        const { undoState } = changeState;
+        if (type === 'history' && states.length === 0 && undoState.textRanges == null &&
+            !undoState.noNeedSetTextRange && this._selections) {
+            const previous = this._selections.getSelectionForUndo(unitId);
+            states.push({
+                ...changeState,
+                undoState: {
+                    ...undoState,
+                    textRanges: previous.prevTextRanges,
+                    options: previous.prevOptions,
+                    isEditing: previous.prevIsEditing,
+                },
+            });
         } else {
-            stateCache.set(unitId, [changeState]);
+            states.push(changeState);
         }
+        stateCache.set(unitId, states);
 
         if (debounce) {
-            if (type === 'history') {
-                if (this._historyTimer) {
-                    clearTimeout(this._historyTimer);
-                }
-
-                this._historyTimer = setTimeout(() => {
-                    cb(unitId);
-                }, DEBOUNCE_DELAY);
-            } else {
-                if (this._changeStateCacheTimer) {
-                    clearTimeout(this._changeStateCacheTimer);
-                }
-
-                this._changeStateCacheTimer = setTimeout(() => {
-                    cb(unitId);
-                }, DEBOUNCE_DELAY);
-            }
+            this._cancelDebounce(unitId, type);
+            this._debounceTimers[type].set(unitId, setTimeout(() => cb(unitId), DEBOUNCE_DELAY));
         } else {
             cb(unitId);
         }
     }
 
+    private _cancelDebounce(unitId: string, type: ChangeStateCacheType): void {
+        const timers = this._debounceTimers[type];
+        const timer = timers.get(unitId);
+        if (timer != null) {
+            clearTimeout(timer);
+            timers.delete(unitId);
+        }
+    }
+
     private _pushHistory(unitId: string) {
+        this._cancelDebounce(unitId, 'history');
         const undoRedoService = this._undoRedoService;
         const cacheStates = this._historyStateCache.get(unitId);
 
@@ -223,6 +258,7 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         const firstState = cacheStates[0];
         const lastState = cacheStates[len - 1];
+        const createdLockedSdts = mergeHistoryCreatedSdtLocks(cacheStates);
 
         const redoParams: IRichTextEditingMutationParams = {
             unitId,
@@ -230,21 +266,24 @@ export class DocStateChangeManagerService extends RxDisposable {
             ...(lastState.redoState.layoutState === undefined ? {} : { layoutState: lastState.redoState.layoutState }),
             actions: cacheStates.reduce((acc, cur) => JSONX.compose(acc, cur.redoState.actions), null as JSONXActions),
             textRanges: lastState.redoState.textRanges,
-            segmentId: lastState.segmentId,
+            ...(lastState.segmentId !== undefined ? { segmentId: lastState.segmentId } : {}),
             options: lastState.redoState.options,
             isEditing: lastState.redoState.isEditing,
+            ...(lastState.redoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         const undoParams: IRichTextEditingMutationParams = {
             unitId,
             trigger: UndoCommandId,
             ...(firstState.undoState.layoutState === undefined ? {} : { layoutState: firstState.undoState.layoutState }),
+            ...(createdLockedSdts ? { createdLockedSdts } : {}),
             // Always need to put undoParams after redoParams, because `reverse` will change the `cacheStates` order.
             actions: cacheStates.reverse().reduce((acc, cur) => JSONX.compose(acc, cur.undoState.actions), null as JSONXActions),
             textRanges: firstState.undoState.textRanges,
-            segmentId: firstState.segmentId,
+            ...(firstState.segmentId !== undefined ? { segmentId: firstState.segmentId } : {}),
             options: firstState.undoState.options,
             isEditing: firstState.undoState.isEditing,
+            ...(firstState.undoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         undoRedoService.pushUndoRedo({
@@ -258,6 +297,7 @@ export class DocStateChangeManagerService extends RxDisposable {
     }
 
     private _emitChangeState(unitId: string) {
+        this._cancelDebounce(unitId, 'collaboration');
         const cacheStates = this._changeStateCache.get(unitId);
 
         if (!Array.isArray(cacheStates) || cacheStates.length === 0) {
@@ -275,9 +315,10 @@ export class DocStateChangeManagerService extends RxDisposable {
             unitId,
             actions: cacheStates.reduce((acc, cur) => JSONX.compose(acc, cur.redoState.actions), null as JSONXActions),
             textRanges: lastState.redoState.textRanges,
-            segmentId: lastState.segmentId,
+            ...(lastState.segmentId !== undefined ? { segmentId: lastState.segmentId } : {}),
             options: lastState.redoState.options,
             isEditing: lastState.redoState.isEditing,
+            ...(lastState.redoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         const undoState: IRichTextEditingMutationParams = {
@@ -285,9 +326,10 @@ export class DocStateChangeManagerService extends RxDisposable {
             // Always need to put undoParams after redoParams, because `reverse` will change the `cacheStates` order.
             actions: cacheStates.reverse().reduce((acc, cur) => JSONX.compose(acc, cur.undoState.actions), null as JSONXActions),
             textRanges: firstState.undoState.textRanges,
-            segmentId: firstState.segmentId,
+            ...(firstState.segmentId !== undefined ? { segmentId: firstState.segmentId } : {}),
             options: firstState.undoState.options,
             isEditing: firstState.undoState.isEditing,
+            ...(firstState.undoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         const changeState: IDocStateChangeParams = {

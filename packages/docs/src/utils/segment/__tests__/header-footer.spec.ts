@@ -15,12 +15,16 @@
  */
 
 import { BooleanNumber } from '@univerjs/core';
-import { HeaderFooterType } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
 import { describe, expect, it } from 'vitest';
-import { getDocPageSectionContext, getHeaderFooterTarget } from '../section-header-footer';
+import {
+    getDocPageSectionContext,
+    resolveHeaderFooterTarget,
+    resolveHeaderFooterTargetFromConfig,
+    resolveHeaderFooterVariant,
+} from '../header-footer';
 
-describe('section header/footer context', () => {
+describe('section header/footer resolution', () => {
     it('resolves the owning section and overlays it on document defaults', () => {
         const snapshot = {
             id: 'section-header-footer-doc',
@@ -91,57 +95,77 @@ describe('section header/footer context', () => {
         });
     });
 
-    it('resolves existing and missing header/footer variants for the current page', () => {
+    it('prioritizes first-page over even-page on an even-numbered section first page', () => {
+        const config = {
+            defaultHeaderId: 'default-header',
+            firstPageHeaderId: 'first-header',
+            evenPageHeaderId: 'even-header',
+            useFirstPageHeaderFooter: BooleanNumber.TRUE,
+            evenAndOddHeaders: BooleanNumber.TRUE,
+        };
+        const evenFirstPage = { pageNumber: 2, pageNumberStart: 2 };
+
+        expect(resolveHeaderFooterVariant(config, 1, evenFirstPage)).toBe('first');
+        expect(resolveHeaderFooterTargetFromConfig(config, DocumentEditArea.HEADER, 1, evenFirstPage, 'section_2')).toEqual({
+            kind: 'header',
+            variant: 'first',
+            headerFooterId: 'first-header',
+            sectionId: 'section_2',
+        });
+        expect(resolveHeaderFooterVariant(config, 2, { pageNumber: 4, pageNumberStart: 2 })).toBe('even');
+        expect(resolveHeaderFooterVariant(config, 1, { pageNumber: 3, pageNumberStart: 2 })).toBe('default');
+    });
+
+    it('normalizes empty-string default ids to null so missing headers are created cleanly', () => {
         const snapshot = {
-            id: 'header-footer-target-doc',
+            id: 'empty-header-id-doc',
             documentStyle: {
-                defaultHeaderId: 'default-header',
+                defaultHeaderId: '',
                 evenPageFooterId: 'even-footer',
                 evenAndOddHeaders: BooleanNumber.TRUE,
                 useFirstPageHeaderFooter: BooleanNumber.TRUE,
             },
             body: { dataStream: '\r\n' },
         };
-        const viewModel = {
-            getDataModel: () => ({ getSnapshot: () => snapshot }),
-        };
 
-        expect(getHeaderFooterTarget(viewModel as never, DocumentEditArea.HEADER, 0, {
+        expect(resolveHeaderFooterTarget(snapshot, DocumentEditArea.HEADER, 0, {
             pageNumber: 1,
             pageNumberStart: 1,
-        } as never)).toEqual({
-            createType: HeaderFooterType.FIRST_PAGE_HEADER,
+        })).toEqual({
+            kind: 'header',
+            variant: 'first',
             headerFooterId: null,
             sectionId: undefined,
         });
-        expect(getHeaderFooterTarget(viewModel as never, DocumentEditArea.FOOTER, 1, {
-            pageNumber: 2,
-            pageNumberStart: 1,
-        } as never)).toEqual({
-            createType: null,
-            headerFooterId: 'even-footer',
-            sectionId: undefined,
-        });
-        expect(getHeaderFooterTarget(viewModel as never, DocumentEditArea.HEADER, 2, {
+        expect(resolveHeaderFooterTarget(snapshot, DocumentEditArea.HEADER, 2, {
             pageNumber: 3,
             pageNumberStart: 1,
-        } as never)).toEqual({
-            createType: null,
-            headerFooterId: 'default-header',
+        })).toEqual({
+            kind: 'header',
+            variant: 'default',
+            headerFooterId: null,
+            sectionId: undefined,
+        });
+        expect(resolveHeaderFooterTarget(snapshot, DocumentEditArea.FOOTER, 1, {
+            pageNumber: 2,
+            pageNumberStart: 1,
+        })).toEqual({
+            kind: 'footer',
+            variant: 'even',
+            headerFooterId: 'even-footer',
             sectionId: undefined,
         });
     });
 
     it('returns no target for body editing and rejects unsupported edit areas', () => {
-        const viewModel = {
-            getDataModel: () => ({ getSnapshot: () => ({ id: 'doc', documentStyle: {} }) }),
-        };
+        const snapshot = { id: 'doc', documentStyle: {} };
 
-        expect(getHeaderFooterTarget(viewModel as never, DocumentEditArea.BODY, 0)).toEqual({
-            createType: null,
+        expect(resolveHeaderFooterTarget(snapshot, DocumentEditArea.BODY, 0)).toEqual({
+            kind: null,
+            variant: null,
             headerFooterId: null,
             sectionId: undefined,
         });
-        expect(() => getHeaderFooterTarget(viewModel as never, 'invalid' as never, 0)).toThrow('Invalid editArea');
+        expect(() => resolveHeaderFooterTarget(snapshot, 'invalid' as never, 0)).toThrow('Invalid editArea');
     });
 });

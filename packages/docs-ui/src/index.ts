@@ -277,6 +277,7 @@ export {
 export { findDocRangeNodePositions } from './services/selection/convert-text-range';
 export { NodePositionConvertToCursor } from './services/selection/convert-text-range';
 export { getOneTextSelectionRange } from './services/selection/convert-text-range';
+export type { IDocSegment, ISwitchDocSegmentOptions } from './services/selection/doc-segment';
 export type { IEditorInputConfig } from './services/selection/doc-selection-render.service';
 export { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
 export type { IDocRange } from './services/selection/range-interface';

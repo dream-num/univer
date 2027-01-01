@@ -14,14 +14,24 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody } from '@univerjs/core';
+import type { ICommandInfo, IDocumentBody } from '@univerjs/core';
+import { ICommandService, Injector, UpdateDocsAttributeType } from '@univerjs/core';
+import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
 import { describe, expect, it } from 'vitest';
+import type { IInsertTextCommandParams } from '../../commands/commands/core-editing.command';
+import type { IRichTextEditingMutationParams } from '../../commands/mutations/core-editing.mutation';
+import { InsertTextCommand } from '../../commands/commands/core-editing.command';
+import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
+import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import {
     buildPlainTextInsertBody,
     getNormalizedPlainTextCursorOffset,
     getParagraphStyleAtOffset,
     getRemovedLeadingParagraphBreakLength,
+    replaceBodyRange,
+    retainBodyRange,
 } from '../utils';
+import { createDocumentData, createTestBed } from './create-test-bed';
 
 describe('doc facade utils', () => {
     it('should build normalized paragraph insert bodies with independent paragraph styles', () => {
@@ -59,5 +69,84 @@ describe('doc facade utils', () => {
         expect(getParagraphStyleAtOffset(body, 0)?.horizontalAlign).toBe(1);
         expect(getParagraphStyleAtOffset(body, 2)?.horizontalAlign).toBe(2);
         expect(getParagraphStyleAtOffset({ dataStream: '' }, 0)).toBeUndefined();
+    });
+
+    it('normalizes omitted segmentId to the main body across replaceBodyRange and retainBodyRange', () => {
+        const docData = createDocumentData('facade-utils-doc', {
+            dataStream: 'Body\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para-body' }],
+        });
+        docData.documentStyle = {
+            ...docData.documentStyle,
+            defaultHeaderId: 'header-1',
+        };
+        docData.headers = {
+            'header-1': {
+                headerId: 'header-1',
+                body: {
+                    dataStream: 'Head\r\n',
+                    paragraphs: [{ startIndex: 4, paragraphId: 'para-header' }],
+                },
+            },
+        };
+        const testBed = createTestBed(docData);
+        try {
+            const commandService = testBed.get(ICommandService);
+            const selectionManager = testBed.get(DocSelectionManagerService);
+            selectionManager.__replaceTextRangesWithNoRefresh({
+                textRanges: [{
+                    startOffset: 0,
+                    endOffset: 0,
+                    collapsed: true,
+                    isActive: true,
+                    segmentId: 'header-1',
+                    segmentPage: 0,
+                }],
+                rectRanges: [],
+                segmentId: 'header-1',
+                segmentPage: 0,
+                isEditing: true,
+                style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+            }, { unitId: 'facade-utils-doc', subUnitId: 'facade-utils-doc' });
+
+            const executed: ICommandInfo[] = [];
+            const disposable = commandService.onCommandExecuted((command) => {
+                executed.push(command);
+            });
+
+            expect(replaceBodyRange(
+                { startOffset: 0, endOffset: 1 },
+                { dataStream: 'X' },
+                testBed.doc,
+                commandService
+            )).toBe(true);
+            const insertCall = executed.find((command) => command.id === InsertTextCommand.id);
+            expect((insertCall?.params as IInsertTextCommandParams | undefined)).toMatchObject({
+                segmentId: '',
+                range: { startOffset: 0, endOffset: 1, segmentId: '' },
+            });
+            expect(testBed.doc.getBody()?.dataStream).toBe('Xody\r\n');
+            expect(testBed.doc.getSnapshot().headers?.['header-1'].body.dataStream).toBe('Head\r\n');
+
+            executed.length = 0;
+            expect(retainBodyRange(
+                { startOffset: 0, endOffset: 1 },
+                { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] },
+                UpdateDocsAttributeType.COVER,
+                testBed.doc,
+                testBed.get(Injector)
+            )).toBe(true);
+            const retainMutations = executed.filter((command) => command.id === RichTextEditingMutation.id);
+            expect(retainMutations.length).toBeGreaterThan(0);
+            for (const mutation of retainMutations) {
+                expect((mutation.params as IRichTextEditingMutationParams | undefined)?.segmentId).toBe('');
+            }
+            expect(testBed.doc.getBody()?.textRuns).toMatchObject([{ st: 0, ed: 1, ts: { bl: 1 } }]);
+            expect(testBed.doc.getSnapshot().headers?.['header-1'].body.textRuns).toBeUndefined();
+
+            disposable.dispose();
+        } finally {
+            testBed.univer.dispose();
+        }
     });
 });

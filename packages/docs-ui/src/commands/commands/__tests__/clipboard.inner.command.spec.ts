@@ -25,6 +25,7 @@ import {
     IUniverInstanceService,
     JSONX,
     RedoCommand,
+    TextX,
     UndoCommand,
     Univer,
     UniverInstanceType,
@@ -229,6 +230,129 @@ describe('InnerPasteCommand', () => {
         const id = Object.keys(before.notes!)[0];
         expect(await paste(0, id)).toBe(false);
         expect(document.getSnapshot()).toEqual(before);
+    });
+
+    it.each(['sdtLocked', 'sdtContentLocked', 'unlocked', 'contentLocked'] as const)(
+        'undoes and redoes a pasted %s SDT without blocking earlier independent edits',
+        async (lock) => {
+            expect(await commands.executeCommand(InsertTextCommand.id, {
+                unitId: 'target',
+                body: { dataStream: 'prev' },
+                range: { startOffset: 0, endOffset: 0, collapsed: true },
+                debounce: false,
+            })).toBe(true);
+
+            selections.replaceSelectionInfoWithoutRefresh({
+                textRanges: [{ startOffset: 0, endOffset: 0, segmentId: '', collapsed: true, isActive: true }],
+                rectRanges: [],
+                segmentId: '',
+                segmentPage: -1,
+                isEditing: true,
+                style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+            });
+            expect(await commands.executeCommand(InnerPasteCommand.id, {
+                doc: {
+                    body: {
+                        dataStream: 'ABC',
+                        customRanges: [{
+                            startIndex: 0,
+                            endIndex: 2,
+                            rangeId: 'control',
+                            rangeType: CustomRangeType.SDT,
+                            properties: { kind: 'richText', placement: 'inline', lock },
+                        }],
+                    },
+                },
+                segmentId: '',
+                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: '' }],
+            })).toBe(true);
+
+            expect(await commands.executeCommand(InsertTextCommand.id, {
+                unitId: 'target',
+                body: { dataStream: 'later' },
+                range: { startOffset: 0, endOffset: 0, collapsed: true },
+                debounce: false,
+            })).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('laterABCprev\r\n');
+
+            // Three undos reach the empty document without getting stuck on the pasted control.
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('ABCprev\r\n');
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('prev\r\n');
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('\r\n');
+
+            // Three redos restore the pasted locked control and surrounding edits, and undo still succeeds again.
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('prev\r\n');
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('ABCprev\r\n');
+            expect(document.getBody()?.customRanges?.[0]?.properties?.lock).toBe(lock);
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('laterABCprev\r\n');
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(document.getBody()?.dataStream).toBe('\r\n');
+        }
+    );
+
+    it('still blocks undo and retries cleanly when a peer locks an initially unlocked pasted SDT', async () => {
+        expect(await commands.executeCommand(InsertTextCommand.id, {
+            unitId: 'target',
+            body: { dataStream: 'prev' },
+            range: { startOffset: 0, endOffset: 0, collapsed: true },
+            debounce: false,
+        })).toBe(true);
+
+        selections.replaceSelectionInfoWithoutRefresh({
+            textRanges: [{ startOffset: 0, endOffset: 0, segmentId: '', collapsed: true, isActive: true }],
+            rectRanges: [],
+            segmentId: '',
+            segmentPage: -1,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        });
+        expect(await commands.executeCommand(InnerPasteCommand.id, {
+            doc: {
+                body: {
+                    dataStream: 'ABC',
+                    customRanges: [{
+                        startIndex: 0,
+                        endIndex: 2,
+                        rangeId: 'control',
+                        rangeType: CustomRangeType.SDT,
+                        properties: { kind: 'richText', placement: 'inline', lock: 'unlocked' },
+                    }],
+                },
+            },
+            segmentId: '',
+            textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: '' }],
+        })).toBe(true);
+
+        const setPeerLock = (lock: 'sdtLocked' | 'unlocked') => {
+            const pastedRange = document.getBody()!.customRanges![0];
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: 'target',
+                actions: JSONX.getInstance().editOp(
+                    new TextX().updateCustomRangeProperties(pastedRange, { ...pastedRange.properties, lock }).serialize(),
+                    ['body']
+                ),
+                textRanges: null,
+            }, { fromCollab: true });
+        };
+
+        setPeerLock('sdtLocked');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(false);
+        expect(document.getBody()?.dataStream).toBe('ABCprev\r\n');
+
+        setPeerLock('unlocked');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(document.getBody()?.dataStream).toBe('prev\r\n');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(document.getBody()?.dataStream).toBe('\r\n');
     });
 });
 

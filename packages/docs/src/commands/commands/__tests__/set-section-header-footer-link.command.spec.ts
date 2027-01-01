@@ -14,9 +14,17 @@
  * limitations under the License.
  */
 
-import { DocumentFlavor, ICommandService } from '@univerjs/core';
+import {
+    DocumentFlavor,
+    ICommandService,
+    RedoCommand,
+    UndoCommand,
+} from '@univerjs/core';
+import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
+import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
+import { InsertTextCommand } from '../core-editing.command';
 import { SetSectionHeaderFooterLinkCommand } from '../set-section-header-footer-link.command';
 
 describe('SetSectionHeaderFooterLinkCommand', () => {
@@ -141,5 +149,75 @@ describe('SetSectionHeaderFooterLinkCommand', () => {
             segmentId: 'header-modern',
         })).toBe(false);
         expect(testBed.doc.getSnapshot().headers?.['header-modern']).toBeUndefined();
+    });
+
+    it('migrates logical selection to the unlinked header so subsequent typing writes to section 2 and undo/redo stays symmetric', async () => {
+        const unitId = 'section-header-link-doc';
+        const selections = testBed.get(DocSelectionManagerService);
+        const target = { unitId, subUnitId: unitId };
+        selections.__TEST_ONLY_setCurrentSelection(target);
+        selections.replaceSelectionInfoWithoutRefresh({
+            segmentId: 'header-a',
+            segmentPage: 1,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+            textRanges: [{ segmentId: 'header-a', segmentPage: 1, startOffset: 1, endOffset: 1, collapsed: true, isActive: true }],
+            rectRanges: [],
+        }, target);
+
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, {
+            unitId,
+            sectionId: 'section_two',
+            kind: 'header',
+            variant: 'default',
+            linkedToPrevious: false,
+            segmentId: 'header-b',
+            focusSegmentId: 'header-b',
+            focusSegmentPage: 1,
+        })).toBe(true);
+        await Promise.resolve();
+
+        // Active input target moved to section 2's independent header at the preserved caret offset.
+        const activeAfterUnlink = selections.getActiveTextRange();
+        expect(activeAfterUnlink).toMatchObject({ segmentId: 'header-b', segmentPage: 1, startOffset: 1, endOffset: 1 });
+
+        // Simulate DocInputController writing 'X' into activeRange.segmentId via InsertTextCommand.
+        expect(await commandService.executeCommand(InsertTextCommand.id, {
+            unitId,
+            body: { dataStream: 'X' },
+            range: activeAfterUnlink!,
+            segmentId: activeAfterUnlink!.segmentId,
+            debounce: false,
+        })).toBe(true);
+        await Promise.resolve();
+
+        expect(testBed.doc.getSnapshot().headers?.['header-a'].body?.dataStream).toBe('Shared\r\n');
+        expect(testBed.doc.getSnapshot().headers?.['header-b'].body?.dataStream).toBe('SXhared\r\n');
+
+        // Undo typing, then undo unlink -> section 2 header removed and logical selection returns to header-a.
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expect(testBed.doc.getSnapshot().headers?.['header-b']).toBeUndefined();
+        expect(selections.getSelectionInfo(target)).toMatchObject({ segmentId: 'header-a', segmentPage: 1 });
+
+        // Redo unlink -> header-b recreated and logical selection returns to header-b.
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expect(testBed.doc.getSnapshot().headers?.['header-b']).toBeDefined();
+        expect(selections.getSelectionInfo(target)).toMatchObject({ segmentId: 'header-b', segmentPage: 1 });
+    });
+
+    it('returns false when the document is disabled', () => {
+        testBed.doc.setDisabled(true);
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, {
+            unitId: 'section-header-link-doc',
+            sectionId: 'section_two',
+            kind: 'header',
+            variant: 'default',
+            linkedToPrevious: false,
+            segmentId: 'blocked-header-b',
+        })).toBe(false);
+        expect(testBed.doc.getSnapshot().headers?.['blocked-header-b']).toBeUndefined();
     });
 });

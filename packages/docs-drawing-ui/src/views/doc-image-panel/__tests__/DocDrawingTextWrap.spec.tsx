@@ -102,24 +102,14 @@ class TestDocSkeletonManagerService {
 }
 
 class TestDocSelectionRenderService {
-    private _segment = '';
-    private _segmentPage = 0;
-
-    getSegment() {
-        return this._segment;
-    }
-
-    setSegment(segment: string) {
-        this._segment = segment;
-    }
-
-    getSegmentPage() {
-        return this._segmentPage;
-    }
-
-    setSegmentPage(page: number) {
-        this._segmentPage = page;
-    }
+    readonly currentSegment = {
+        id: '',
+        page: -1,
+        switchToSegment(id: string, page: number) {
+            this.id = id;
+            this.page = page;
+        },
+    };
 
     blur() {
         return undefined;

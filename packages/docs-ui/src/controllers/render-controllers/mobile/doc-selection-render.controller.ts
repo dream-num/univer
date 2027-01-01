@@ -291,12 +291,12 @@ export class MobileDocSelectionRenderController extends Disposable implements IR
 
         const { document } = neoGetDocObject(this._context);
         const skeleton = this._docSkeletonManagerService.getSkeleton();
-        const { editArea } = skeleton.findEditAreaByCoord(coord, document.getOffsetConfig());
-        const viewModel = this._docSkeletonManagerService.getViewModel();
-        const preEditArea = viewModel.getEditArea();
+        const { editArea, pageNumber } = skeleton.findEditAreaByCoord(coord, document.getOffsetConfig());
+        const currentSegment = this._docSelectionRenderService.currentSegment;
+        const preEditArea = currentSegment.editArea;
 
         if (preEditArea !== DocumentEditArea.BODY && editArea !== DocumentEditArea.BODY && editArea !== preEditArea) {
-            viewModel.setEditArea(editArea);
+            currentSegment.switchToEditArea(editArea, pageNumber);
         }
     }
 

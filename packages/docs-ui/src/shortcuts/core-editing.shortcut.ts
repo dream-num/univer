@@ -14,16 +14,20 @@
  * limitations under the License.
  */
 
-import type { IAccessor } from '@univerjs/core';
+import type { DocumentDataModel, IAccessor } from '@univerjs/core';
 import type { IShortcutItem } from '@univerjs/ui';
 import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
-import { DocumentEditArea, IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
+import { IRenderManagerService } from '@univerjs/engine-render';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
 import { EnterCommand } from '../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../commands/commands/break-line.command';
 import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
-import { CloseHeaderFooterCommand } from '../commands/commands/doc-header-footer.command';
+import {
+    CloseHeaderFooterCommand,
+    isHeaderFooterEditingOrPending,
+} from '../commands/commands/doc-header-footer.command';
+import { DocSelectionRenderService } from '../services/selection/doc-selection-render.service';
 import { whenDocAndEditorFocused, whenDocAndEditorFocusedWithBreakLine, whenTextEditorFocused } from './utils';
 
 export const BreakLineShortcut: IShortcutItem = {
@@ -62,14 +66,18 @@ export function createCloseHeaderFooterShortcut(accessor: IAccessor): IShortcutI
             }
 
             // Formula editors also register Docs shortcuts without a document renderer.
-            const skeleton = withCurrentTypeOfRenderer(
-                UniverInstanceType.UNIVER_DOC,
-                DocSkeletonManagerService,
-                accessor.get(IUniverInstanceService),
-                accessor.get(IRenderManagerService)
-            );
-            const area = skeleton?.getViewModel()?.getEditArea();
-            return area === DocumentEditArea.HEADER || area === DocumentEditArea.FOOTER;
+            const instanceService = accessor.get(IUniverInstanceService);
+            const docDataModel = instanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
+            if (docDataModel == null) {
+                return false;
+            }
+            const renderObject = accessor.get(IRenderManagerService).getRenderUnitById(docDataModel.getUnitId());
+            if (renderObject == null) {
+                return false;
+            }
+            const viewModel = renderObject.with(DocSkeletonManagerService)?.getViewModel();
+            const selectionRenderService = renderObject.with(DocSelectionRenderService);
+            return isHeaderFooterEditingOrPending(docDataModel.getSnapshot(), viewModel, selectionRenderService);
         },
     };
 }

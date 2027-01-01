@@ -16,18 +16,16 @@
 
 // @vitest-environment jsdom
 
-import type { IDisposable, IDocumentData, ITextRangeParam } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, IDocumentData, ITextRangeParam } from '@univerjs/core';
 import type { Mock } from 'vitest';
 import {
     awaitTime,
     createInternalEditorID,
     DataStreamTreeTokenType,
-    DisposableCollection,
     DOC_RANGE_TYPE,
     DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
     DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
-    DocumentDataModel,
     DocumentFlavor,
     EventSubject,
     ICommandService,
@@ -56,8 +54,7 @@ import {
     RenderUnit,
 } from '@univerjs/engine-render';
 import { DesktopLayoutService, ILayoutService } from '@univerjs/ui';
-import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { IMEInputCommand } from '../../../commands/commands/ime-input.command';
 import { DocIMEInputController } from '../../../controllers/render-controllers/doc-ime-input.controller';
 import { DocInputController } from '../../../controllers/render-controllers/doc-input.controller';
@@ -156,6 +153,7 @@ interface IFakeTextRange {
 }
 
 interface IFakeRectRange {
+    isActive: BooleanMock;
     activate: VoidMock;
     deactivate: VoidMock;
     dispose: VoidMock;
@@ -175,12 +173,7 @@ interface IServiceHarness {
     _scrollTimers: Array<{ dispose: VoidMock }>;
     _selectionStyle: { strokeWidth: number };
     _textSelectionInner$: { next: Mock<(...args: unknown[]) => void>; value: { isEditing: boolean } | null };
-    _contextService: { getContextValue: Mock<() => boolean> };
     focus: Mock<() => void>;
-    _getAllTextRanges: Mock<() => string[]>;
-    _getAllRectRanges: Mock<() => string[]>;
-    _findNodeByCoord: Mock<(...args: unknown[]) => unknown>;
-    _getNodePosition: Mock<(...args: unknown[]) => unknown>;
     _interactTextRanges(textRanges: IFakeTextRange[]): void;
     _interactRectRanges(rectRanges: IFakeRectRange[]): void;
     _removeAllRanges(): void;
@@ -194,7 +187,6 @@ interface IServiceHarness {
     _isEmpty(): boolean;
     _getCanvasOffset(): { left: number; top: number };
     _moving(moveOffsetX: number, moveOffsetY: number): void;
-    _isAnotherEditorFocused: Mock<() => boolean>;
     _updateInputPosition(): void;
     refreshRanges(): void;
     addDocRanges(ranges: Array<Record<string, unknown>>, isEditing?: boolean, options?: Record<string, boolean>): void;
@@ -221,6 +213,7 @@ function createTextRange(overrides: Partial<IFakeTextRange> = {}): IFakeTextRang
 
 function createRectRange(overrides: Partial<IFakeRectRange> = {}): IFakeRectRange {
     return {
+        isActive: vi.fn(() => false),
         activate: vi.fn(),
         deactivate: vi.fn(),
         dispose: vi.fn(),
@@ -231,58 +224,37 @@ function createRectRange(overrides: Partial<IFakeRectRange> = {}): IFakeRectRang
 
 function createService() {
     const engine = { name: 'engine', setCapture: vi.fn() };
-    const skeleton = { name: 'skeleton' };
-    const mainComponent = { name: 'doc-component' };
+    const mainComponent = {
+        getOffsetConfig: () => ({
+            documentTransform: { clone: () => ({ invert: () => ({ applyPoint: (pt: unknown) => pt }) }) },
+        }),
+    };
     const scene = {
         enableObjectsEvent: vi.fn(),
         getEngine: vi.fn(() => engine),
-        getViewports: vi.fn(() => []),
+        getViewports: () => [{ transformVector2SceneCoord: (pt: unknown) => pt }],
     };
 
-    const service = Object.setPrototypeOf({
-        _rangeList: [],
-        _rangeListCache: [],
-        _rectRangeList: [],
-        _rectRangeListCache: [],
-        _scenePointerMoveSubs: [],
-        _scenePointerUpSubs: [],
-        _scrollTimers: [],
-        _onPointerEvent: false,
-        _selectionStyle: { strokeWidth: 1 },
-        _mobileSelectionHandleColor: '#0f6bdc',
-        _mobileHandleDragDisposables: new DisposableCollection(),
-        _currentSegmentId: 'segment-1',
-        _currentSegmentPage: 2,
-        _context: {
-            scene,
-            mainComponent,
-            unitId: 'unit-1',
-            unit: new DocumentDataModel({ id: 'unit-1' }),
-        },
-        _container: {
-            style: {},
-        },
-        _docSkeletonManagerService: {
-            getSkeleton: vi.fn(() => skeleton),
-        },
-        _contextService: {
-            getContextValue: vi.fn(() => false),
-        },
-        _logService: {
-            error: vi.fn(),
-        },
-        _movingSelection$: new Subject(),
-        _textSelectionInner$: {
-            next: vi.fn(),
-            value: { isEditing: false },
-        },
-        _getAllTextRanges: vi.fn(() => ['serialized-text']),
-        _getAllRectRanges: vi.fn(() => ['serialized-rect']),
-        _findNodeByCoord: vi.fn(),
-        _getNodePosition: vi.fn(),
-        _isAnotherEditorFocused: vi.fn(() => false),
-        focus: vi.fn(),
-    }, DocSelectionRenderService.prototype) as IServiceHarness;
+    const { renderUnit, service: subject, univer, doc } = createRealSelectionRenderService({
+        mainComponent,
+        scene,
+        documentData: createHeaderDocument('segment-1'),
+    });
+    onTestFinished(() => {
+        renderUnit.dispose();
+        univer.dispose();
+    });
+    const skeleton = {
+        getLayoutProgress: () => null,
+        findNodeByCoord: vi.fn(),
+        findPositionByGlyph: vi.fn(),
+        getViewModel: () => ({ getDataModel: () => doc }),
+    };
+    TestDocSkeletonManagerService.skeleton = skeleton;
+    subject.currentSegment.switchToSegment('segment-1', 2);
+    const service = subject as unknown as IServiceHarness;
+    vi.spyOn(service._textSelectionInner$, 'next');
+    vi.spyOn(subject, 'focus');
 
     return {
         engine,
@@ -326,6 +298,7 @@ class TestLayoutService {
 
 class TestDocSkeletonManagerService {
     static skeleton: {
+        getViewModel?: () => unknown;
         getLayoutProgress: () => null;
         findPositionByGlyph: () => unknown;
         findNodeByCoord: () => unknown;
@@ -373,6 +346,17 @@ class TestRenderEvent<T> {
             listener(param);
         }
     }
+}
+
+function createHeaderDocument(headerId = 'header-1'): IDocumentData {
+    return {
+        id: 'header-selection',
+        body: { dataStream: 'Body\r\n', paragraphs: [{ paragraphId: 'bp', startIndex: 4 }] },
+        headers: {
+            [headerId]: { headerId, body: { dataStream: 'Header\r\n', paragraphs: [{ paragraphId: 'hp', startIndex: 6 }] } },
+        },
+        documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultHeaderId: headerId },
+    };
 }
 
 function createRealSelectionRenderService(options: {
@@ -428,6 +412,7 @@ function createRealSelectionRenderService(options: {
     ] as never);
 
     return {
+        doc,
         input: document.getElementById(`__editor_${documentData.id}`) as HTMLDivElement,
         renderUnit,
         service: renderUnit.with(DocSelectionRenderService),
@@ -840,7 +825,11 @@ describe('doc selection render service internals', () => {
 
     it('does not steal focus from another editor when input anchor is unavailable', () => {
         const { service } = createService();
-        service._isAnotherEditorFocused.mockReturnValue(true);
+        const otherEditor = document.createElement('textarea');
+        otherEditor.dataset.uComp = 'editor';
+        document.body.appendChild(otherEditor);
+        onTestFinished(() => otherEditor.remove());
+        otherEditor.focus();
         service._rangeList = [createTextRange({
             getAnchor: vi.fn(() => null),
             isActive: vi.fn(() => true),
@@ -848,6 +837,7 @@ describe('doc selection render service internals', () => {
 
         service._updateInputPosition();
 
+        expect(document.activeElement).toBe(otherEditor);
         expect(service.focus).not.toHaveBeenCalled();
     });
 
@@ -882,9 +872,7 @@ describe('doc selection render service internals', () => {
         const fallbackRectRange = createRectRange();
         const generalTextRange = createTextRange();
         const generalRectRange = createRectRange();
-        const updateInputPositionSpy = vi.fn();
-
-        service._updateInputPosition = updateInputPositionSpy;
+        const updateInputPositionSpy = vi.spyOn(service, '_updateInputPosition');
 
         getRectRangeFromCharIndexMock.mockReturnValueOnce(rectRange);
         getTextRangeFromCharIndexMock
@@ -975,8 +963,8 @@ describe('doc selection render service internals', () => {
             2
         );
         expect(service._textSelectionInner$.next).toHaveBeenCalledWith({
-            textRanges: ['serialized-text'],
-            rectRanges: ['serialized-rect'],
+            textRanges: [expect.any(Object), expect.any(Object), expect.any(Object)],
+            rectRanges: [expect.any(Object), expect.any(Object), expect.any(Object)],
             segmentId: 'segment-1',
             segmentPage: 2,
             style: service._selectionStyle,
@@ -1134,30 +1122,25 @@ describe('doc selection render service internals', () => {
     });
 
     it('sets the cursor manually from the resolved paragraph node and emits selection state', () => {
-        const { service } = createService();
+        const { service, skeleton } = createService();
         const position = { glyph: 3 };
-        const createTextRangeByAnchorPositionSpy = vi.fn();
-
-        service._createTextRangeByAnchorPosition = createTextRangeByAnchorPositionSpy;
-        service._findNodeByCoord.mockReturnValue({
+        skeleton.findNodeByCoord.mockReturnValue({
             node: {
                 streamType: DataStreamTreeTokenType.PARAGRAPH,
             },
         });
-        service._getNodePosition.mockReturnValue(position);
+        skeleton.findPositionByGlyph.mockReturnValue(position);
 
         service.setCursorManually(12, 24);
 
-        expect(service._findNodeByCoord).toHaveBeenCalledWith(12, 24, {
+        expect(skeleton.findNodeByCoord).toHaveBeenCalledWith(expect.objectContaining({ x: 12, y: 24 }), expect.any(Object), {
             strict: true,
             segmentId: 'segment-1',
             segmentPage: 2,
         });
-        expect(position).toEqual({ glyph: 3, isBack: true });
-        expect(createTextRangeByAnchorPositionSpy).toHaveBeenCalledWith(position);
         expect(service._textSelectionInner$.next).toHaveBeenCalledWith({
-            textRanges: ['serialized-text'],
-            rectRanges: ['serialized-rect'],
+            textRanges: [expect.objectContaining({ startNodePosition: { glyph: 3, isBack: true } })],
+            rectRanges: [],
             segmentId: 'segment-1',
             segmentPage: 2,
             style: service._selectionStyle,
@@ -1214,8 +1197,8 @@ describe('doc selection render service internals', () => {
         const textRange = createTextRange({ collapsed: false });
 
         service._anchorNodePosition = anchorPosition;
-        service._findNodeByCoord.mockReturnValue({ node: firstGlyph });
-        service._getNodePosition.mockReturnValue(focusPosition);
+        skeleton.findNodeByCoord.mockReturnValue({ node: firstGlyph });
+        skeleton.findPositionByGlyph.mockReturnValue(focusPosition);
         getRangeListFromSelectionMock.mockReturnValue({
             textRanges: [textRange],
             rectRanges: [],
@@ -1223,7 +1206,6 @@ describe('doc selection render service internals', () => {
 
         service._moving(120, 80);
 
-        expect(focusPosition.isBack).toBe(true);
         expect(getRangeListFromSelectionMock).toHaveBeenCalledWith(
             anchorPosition,
             expect.objectContaining({
@@ -1242,7 +1224,7 @@ describe('doc selection render service internals', () => {
     });
 
     it('disposes collapsed transient ranges while moving so they do not leak as extra cursors', () => {
-        const { engine, service } = createService();
+        const { engine, service, skeleton } = createService();
         const glyph = {
             content: 'D',
             count: 1,
@@ -1265,8 +1247,8 @@ describe('doc selection render service internals', () => {
         const collapsedTextRange = createTextRange({ collapsed: true });
 
         service._anchorNodePosition = anchorPosition;
-        service._findNodeByCoord.mockReturnValue({ node: glyph });
-        service._getNodePosition.mockReturnValue(focusPosition);
+        skeleton.findNodeByCoord.mockReturnValue({ node: glyph });
+        skeleton.findPositionByGlyph.mockReturnValue(focusPosition);
         getRangeListFromSelectionMock.mockReturnValue({
             textRanges: [collapsedTextRange],
             rectRanges: [],
@@ -1275,7 +1257,7 @@ describe('doc selection render service internals', () => {
         service._moving(120, 80);
 
         expect(collapsedTextRange.dispose).toHaveBeenCalledTimes(1);
-        expect(service._focusNodePosition).toBeUndefined();
+        expect(service._focusNodePosition).toBeNull();
         expect(service._rangeListCache).toEqual([]);
         expect(engine.setCapture).not.toHaveBeenCalled();
     });
@@ -1315,7 +1297,7 @@ describe('DocSelectionRenderService', () => {
         render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService]]);
         try {
             const service = render.with(DocSelectionRenderService);
-            service.setSegment(segmentId);
+            service.currentSegment.switchToSegment(segmentId);
             render.with(DocSkeletonManagerService).getSkeleton().beginExternalLayout({ reason: 'edit' });
             const manager = injector.get(DocSelectionManagerService);
             manager.__TEST_ONLY_setCurrentSelection({ unitId: 'pending-input', subUnitId: 'pending-input' });
@@ -2401,31 +2383,25 @@ describe('DocSelectionRenderService', () => {
         expect(documentKeydown).not.toHaveBeenCalled();
     });
 
-    it('keeps segment state stable while the editor is reused by header, footer, and body selection flows', () => {
-        const { renderUnit, service, univer } = createRealSelectionRenderService();
+    it('publishes only complete segment and page pairs while switching between header and body', () => {
+        const { renderUnit, service, univer } = createRealSelectionRenderService({ documentData: createHeaderDocument() });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
-        const contexts: Array<{ segmentId: string; segmentPage: number }> = [];
-        const subscription = service.segmentContext$.subscribe((context) => contexts.push(context));
+        const contexts: Array<{ id: string; page: number }> = [];
+        const subscription = service.currentSegment.state$.subscribe(({ id, page }) => contexts.push({ id, page }));
         cleanup.push(() => subscription.unsubscribe());
 
-        service.setSegment('header-1');
-        service.setSegmentPage(3);
+        service.currentSegment.switchToSegment('header-1', 3);
         service.setReserveRangesStatus(true);
-
         expect(service.getSegment()).toBe('header-1');
         expect(service.getSegmentPage()).toBe(3);
 
-        service.setSegment('');
-        service.setSegmentPage(-1);
-
+        service.currentSegment.switchToBody();
         expect(service.getSegment()).toBe('');
         expect(service.getSegmentPage()).toBe(-1);
         expect(contexts).toEqual([
-            { segmentId: '', segmentPage: -1 },
-            { segmentId: 'header-1', segmentPage: -1 },
-            { segmentId: 'header-1', segmentPage: 3 },
-            { segmentId: '', segmentPage: 3 },
-            { segmentId: '', segmentPage: -1 },
+            { id: '', page: -1 },
+            { id: 'header-1', page: 3 },
+            { id: '', page: -1 },
         ]);
     });
 
@@ -2967,21 +2943,15 @@ describe('DocSelectionRenderService', () => {
             pageMarginTop: 11,
         };
         const mainComponent = { getOffsetConfig: () => offsetConfig };
-        const { renderUnit, service, univer } = createRealSelectionRenderService({ mainComponent, scene });
+        const { doc, renderUnit, service, univer } = createRealSelectionRenderService({ documentData: createHeaderDocument(), mainComponent, scene });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
         TestDocSkeletonManagerService.skeleton = {
             getLayoutProgress: () => null,
             findNodeByCoord,
             findPositionByGlyph,
+            getViewModel: () => ({ getDataModel: () => doc }),
         };
-        (service as unknown as { _getAllTextRanges: () => unknown[] })._getAllTextRanges = () => [{
-            startNodePosition: { glyph: 1, isBack: true },
-            segmentId: 'header-1',
-            segmentPage: 2,
-        }];
-        (service as unknown as { _getAllRectRanges: () => unknown[] })._getAllRectRanges = () => [];
-        service.setSegment('header-1');
-        service.setSegmentPage(2);
+        service.currentSegment.switchToSegment('header-1', 2);
 
         service.setCursorManually(12, 18);
 

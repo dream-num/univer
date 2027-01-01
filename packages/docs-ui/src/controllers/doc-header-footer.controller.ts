@@ -36,14 +36,17 @@ import {
     ThemeService,
     toDisposable,
 } from '@univerjs/core';
-import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSkeletonManagerService, resolveHeaderFooterTarget, RichTextEditingMutation } from '@univerjs/docs';
 import { DocumentEditArea, DRAWING_OBJECT_UPPER_LAYER_INDEX, Path, Vector2 } from '@univerjs/engine-render';
 import type { LocaleKey } from '../locale/types';
 import { neoGetDocObject } from '../basics/component-tools';
-import { CloseHeaderFooterCommand, CoreHeaderFooterCommand } from '../commands/commands/doc-header-footer.command';
+import {
+    CloseHeaderFooterCommand,
+    CoreHeaderFooterCommand,
+    getHeaderFooterCreateType,
+} from '../commands/commands/doc-header-footer.command';
 import { IEditorService } from '../services/editor/editor-manager.service';
 import { DocSelectionRenderService } from '../services/selection/doc-selection-render.service';
-import { getHeaderFooterTarget } from '../utils/section-header-footer';
 import { HeaderFooterContentCover } from '../views/header-footer/content-cover';
 import { TextBubbleShape } from '../views/header-footer/text-bubble';
 
@@ -176,45 +179,48 @@ export class DocHeaderFooterController extends Disposable implements IRenderModu
                 return;
             }
 
-            const viewModel = this._docSkeletonManagerService.getViewModel();
+            const currentSegment = this._docSelectionRenderService.currentSegment;
             const skeleton = this._docSkeletonManagerService.getSkeleton();
-            const preEditArea = viewModel.getEditArea();
+            const preEditArea = currentSegment.editArea;
             const { editArea, pageNumber } = skeleton.findEditAreaByCoord(coord, document.getOffsetConfig());
 
             if (
                 preEditArea === editArea &&
-                (editArea === DocumentEditArea.BODY || this._docSelectionRenderService.getSegmentPage() === pageNumber)
+                (editArea === DocumentEditArea.BODY || currentSegment.page === pageNumber)
             ) {
                 return;
             }
 
-            viewModel.setEditArea(editArea);
-
             const page = skeleton.getSkeletonData()?.pages[pageNumber];
-            const { createType, headerFooterId, sectionId } = getHeaderFooterTarget(viewModel, editArea, pageNumber, page);
+            const { kind, variant, headerFooterId, sectionId } = resolveHeaderFooterTarget(
+                this._context.unit.getSnapshot(),
+                editArea,
+                pageNumber,
+                page
+            );
 
             if (editArea === DocumentEditArea.BODY) {
-                this._docSelectionRenderService.setSegment('');
-                this._docSelectionRenderService.setSegmentPage(-1);
+                currentSegment.switchToBody();
                 this._docSelectionRenderService.setCursorManually(offsetX, offsetY);
-            } else {
-                if (createType != null) {
-                    const SEGMENT_ID_LEN = 6;
-                    const segmentId = generateRandomId(SEGMENT_ID_LEN);
-                    this._docSelectionRenderService.setSegment(segmentId);
-                    this._docSelectionRenderService.setSegmentPage(pageNumber);
-
-                    await this._commandService.executeCommand(CoreHeaderFooterCommand.id, {
-                        unitId,
-                        createType,
-                        segmentId,
-                        sectionId,
-                    });
-                } else if (headerFooterId != null) {
-                    this._docSelectionRenderService.setSegment(headerFooterId);
-                    this._docSelectionRenderService.setSegmentPage(pageNumber);
-                    this._docSelectionRenderService.setCursorManually(offsetX, offsetY);
+            } else if (headerFooterId == null) {
+                if (kind == null || variant == null) {
+                    return;
                 }
+                const SEGMENT_ID_LEN = 6;
+                const segmentId = generateRandomId(SEGMENT_ID_LEN);
+
+                await this._commandService.executeCommand(CoreHeaderFooterCommand.id, {
+                    unitId,
+                    editArea,
+                    createType: getHeaderFooterCreateType(kind, variant),
+                    segmentId,
+                    focusSegmentId: segmentId,
+                    focusSegmentPage: pageNumber,
+                    sectionId,
+                });
+            } else {
+                currentSegment.switchToSegment(headerFooterId, pageNumber);
+                this._docSelectionRenderService.setCursorManually(offsetX, offsetY);
             }
         }));
     }

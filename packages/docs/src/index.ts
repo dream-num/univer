@@ -161,5 +161,23 @@ export { replaceSelectionFactory } from './utils/replace-selection-factory';
 export { createSectionColumnProperties, getEffectiveSectionPageSetup, getSectionContentWidth } from './utils/section-columns';
 export type { IEffectiveSectionPageSetup } from './utils/section-columns';
 export { getTopLevelSectionBreaks } from './utils/sections';
+export {
+    getDocPageSectionContext,
+    resolveHeaderFooterTarget,
+    resolveHeaderFooterTargetFromConfig,
+    resolveHeaderFooterVariant,
+} from './utils/segment/header-footer';
+export type { IDocHeaderFooterTarget, IDocPageSectionContext } from './utils/segment/header-footer';
+export { resolveDocSegmentContext } from './utils/segment/resolve-segment';
+export type { IDocSegmentContext, IResolvedDocSegment } from './utils/segment/resolve-segment';
+export {
+    DOC_BODY_SEGMENT_STATE,
+    DocSegmentKind,
+    hasDocSegment,
+} from './utils/segment/segment';
+export type { IDocSegmentState } from './utils/segment/segment';
+export { planSelectionRanges } from './utils/selection/plan-selection-ranges';
+export type { IPlannedSelectionRanges } from './utils/selection/plan-selection-ranges';
+export { findActiveDocRangeIndex } from './utils/selection/range-ownership';
 export { buildDocTransform, docDrawingPositionToTransform, transformToDocDrawingPosition } from './utils/transform-position';
 export { consumeContentInsertRange, getContentInsertRange, isHeaderFooterSelection, normalizeTextRange } from './utils/util';

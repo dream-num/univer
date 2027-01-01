@@ -21,10 +21,12 @@ import type {
     ISuccinctDocRangeParam,
     ITextRangeWithStyle,
 } from '@univerjs/engine-render';
-import { ICommandService, IUniverInstanceService, RxDisposable, UniverInstanceType } from '@univerjs/core';
+import { ICommandService, IUniverInstanceService, Optional, RxDisposable, UniverInstanceType } from '@univerjs/core';
 import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
 import { BehaviorSubject, Subject, takeUntil } from 'rxjs';
 import { SetTextSelectionsOperation } from '../commands/operations/text-selection.operation';
+import { findActiveDocRangeIndex, normalizeMutationTextRanges } from '../utils/selection/range-ownership';
+import { DocStateEmitService } from './doc-state-emit.service';
 
 interface IDocSelectionManagerSearchParam {
     unitId: string;
@@ -65,11 +67,57 @@ export class DocSelectionManagerService extends RxDisposable {
 
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
-        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService
+        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
+        @Optional(DocStateEmitService) stateChanges?: DocStateEmitService
     ) {
         super();
 
         this._listenCurrentUnit();
+        stateChanges?.selectionUpdate$.pipe(takeUntil(this.dispose$)).subscribe(({ unitId, textRanges, isEditing, options }) => {
+            const target = { unitId, subUnitId: unitId };
+            const selection = this.getSelectionInfo(target);
+            if (selection != null) {
+                const active = textRanges[findActiveDocRangeIndex(textRanges)];
+                const segmentId = active.segmentId ?? selection.segmentId;
+                // Project the edit immediately for subsequent input. Only a visual refresh is deferred.
+                this.replaceSelectionInfoWithoutRefresh({
+                    ...selection,
+                    segmentId,
+                    segmentPage: active.segmentPage ?? (segmentId === selection.segmentId ? selection.segmentPage : -1),
+                    textRanges,
+                    rectRanges: [],
+                    isEditing,
+                    options: { ...options, preserveInputStyle: false },
+                }, target);
+            }
+            const updated = this.getSelectionInfo(target);
+            const unit = this._univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_DOC);
+            queueMicrotask(() => {
+                if (this._currentSelection?.unitId === unitId && this.getSelectionInfo(target) === updated &&
+                    unit != null && this._univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_DOC) === unit) {
+                    this.replaceDocRanges(textRanges, target, isEditing, options);
+                }
+            });
+        });
+    }
+
+    getSelectionForUndo(unitId: string) {
+        const target = { unitId, subUnitId: unitId };
+        const selection = this.getSelectionInfo(target);
+        const { clearTransformer: _clearTransformer, ...options } = selection?.options ?? {};
+        return {
+            prevTextRanges: this.getDocRanges(target),
+            prevOptions: Object.keys(options).length > 0 ? options : undefined,
+            prevIsEditing: selection?.isEditing,
+        };
+    }
+
+    prepareEditingSelection(unitId: string, segmentId: string, ranges: ITextRangeWithStyle[]) {
+        const selection = this.getSelectionInfo({ unitId, subUnitId: unitId });
+        return {
+            ...this.getSelectionForUndo(unitId),
+            textRanges: normalizeMutationTextRanges(ranges, segmentId, selection),
+        };
     }
 
     private _listenCurrentUnit() {
@@ -259,6 +307,9 @@ export class DocSelectionManagerService extends RxDisposable {
     }
 
     override dispose(): void {
+        super.dispose();
+        this._currentSelection = null;
+        this._textSelectionInfo.clear();
         this._textSelection$.complete();
         this._refreshSelection$.complete();
     }

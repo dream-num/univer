@@ -15,13 +15,14 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
+import { IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
+import { DocSegmentKind } from '@univerjs/docs';
+import { IRenderManagerService } from '@univerjs/engine-render';
+import { useDependency, useObservable } from '@univerjs/ui';
+import { map } from 'rxjs';
 import type { LocaleKey } from '../../../locale/types';
 import type { IDocHeaderFooterOptionsProps } from './DocHeaderFooterOptions';
-import { IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
-import { DocSkeletonManagerService } from '@univerjs/docs';
-import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
-import { useDependency, useObservable } from '@univerjs/ui';
-import { filter, map } from 'rxjs';
+import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
 import { DocHeaderFooterOptions } from './DocHeaderFooterOptions';
 
 export const DocHeaderFooterPanel = (props: Pick<IDocHeaderFooterOptionsProps, 'ContentComponent'>) => {
@@ -30,17 +31,15 @@ export const DocHeaderFooterPanel = (props: Pick<IDocHeaderFooterOptionsProps, '
     const univerInstanceService = useDependency(IUniverInstanceService);
     const documentDataModel = univerInstanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)!;
     const unitId = documentDataModel.getUnitId()!;
-    const docSkeletonManagerService = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
+    const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)?.with(DocSelectionRenderService);
 
-    const viewModel = docSkeletonManagerService!.getViewModel();
     const isEditHeaderFooter = useObservable(
-        () => viewModel.editAreaChange$.pipe(
-            filter((editArea) => editArea != null),
-            map((editArea) => editArea !== DocumentEditArea.BODY)
+        () => docSelectionRenderService!.currentSegment.state$.pipe(
+            map((state) => state.kind === DocSegmentKind.HEADER || state.kind === DocSegmentKind.FOOTER)
         ),
-        viewModel.getEditArea() !== DocumentEditArea.BODY,
+        docSelectionRenderService!.currentSegment.isHeaderFooter,
         false,
-        [viewModel]
+        [docSelectionRenderService]
     );
 
     return (

@@ -31,18 +31,18 @@ export interface IDocHeaderFooterOptionsProps {
 export const DocHeaderFooterOptions = (props: IDocHeaderFooterOptionsProps) => {
     const renderManagerService = useDependency(IRenderManagerService);
     const docSelectionRenderService = renderManagerService.getRenderUnitById(props.unitId)!.with(DocSelectionRenderService)!;
-    const segmentContext = useObservable(docSelectionRenderService.segmentContext$, {
-        segmentId: docSelectionRenderService.getSegment(),
-        segmentPage: docSelectionRenderService.getSegmentPage(),
-    });
+    const segmentState = useObservable(
+        docSelectionRenderService.currentSegment.state$,
+        docSelectionRenderService.currentSegment.state
+    );
 
     const ContentComponent = props.ContentComponent ?? DocHeaderFooterOptionsContent;
-    return <ContentComponent key={`${segmentContext?.segmentId ?? ''}:${segmentContext?.segmentPage ?? -1}`} {...props} />;
+    return <ContentComponent key={`${segmentState?.id ?? ''}:${segmentState?.page ?? -1}`} {...props} />;
 };
 
 function DocHeaderFooterOptionsContent({ unitId }: { unitId: string }) {
     const localeService = useDependency(LocaleService);
-    const { canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter } = useHeaderFooterOptions(unitId);
+    const { targetUnavailable, canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter } = useHeaderFooterOptions(unitId);
     return (
         <div className="univer-grid univer-gap-4">
             {canLinkToPrevious && (
@@ -55,6 +55,7 @@ function DocHeaderFooterOptionsContent({ unitId }: { unitId: string }) {
             <div className="univer-grid univer-gap-2">
                 <div>
                     <Checkbox
+                        disabled={targetUnavailable}
                         checked={options.useFirstPageHeaderFooter === BooleanNumber.TRUE}
                         onChange={(val) => { handleCheckboxChange(Boolean(val), 'useFirstPageHeaderFooter'); }}
                     >
@@ -63,6 +64,7 @@ function DocHeaderFooterOptionsContent({ unitId }: { unitId: string }) {
                 </div>
                 <div>
                     <Checkbox
+                        disabled={targetUnavailable}
                         checked={options.evenAndOddHeaders === BooleanNumber.TRUE}
                         onChange={(val) => { handleCheckboxChange(Boolean(val), 'evenAndOddHeaders'); }}
                     >
@@ -76,6 +78,7 @@ function DocHeaderFooterOptionsContent({ unitId }: { unitId: string }) {
                     <span>{localeService.t<LocaleKey>('docs-ui.headerFooter.headerTopMargin')}</span>
                     <InputNumber
                         className="univer-mt-1.5 univer-w-full"
+                        disabled={targetUnavailable}
                         min={0}
                         max={200}
                         precision={1}
@@ -87,6 +90,7 @@ function DocHeaderFooterOptionsContent({ unitId }: { unitId: string }) {
                     <span>{localeService.t<LocaleKey>('docs-ui.headerFooter.footerBottomMargin')}</span>
                     <InputNumber
                         className="univer-mt-1.5 univer-w-full"
+                        disabled={targetUnavailable}
                         min={0}
                         max={200}
                         precision={1}

@@ -65,6 +65,7 @@ describe('SheetsThreadCommentResourceController', () => {
                     [rootComment.id, rootComment],
                     ['reply-1', { id: 'reply-1', parentId: rootComment.id }],
                 ]),
+                getThread: () => ({ root: rootComment, children: rootComment.children }),
             } as any,
             {
                 syncUpdateMutationToColla: true,

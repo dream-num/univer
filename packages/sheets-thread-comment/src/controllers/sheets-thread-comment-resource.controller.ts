@@ -78,7 +78,7 @@ export class SheetsThreadCommentResourceController extends Disposable {
                         const redos: IMutationInfo[] = [];
                         const undos: IMutationInfo[] = [];
 
-                        comments.forEach(({ children, ...comment }) => {
+                        comments.forEach((comment) => {
                             redos.push({
                                 id: DeleteCommentMutation.id,
                                 params: {
@@ -94,7 +94,7 @@ export class SheetsThreadCommentResourceController extends Disposable {
                                     subUnitId,
                                     comment: {
                                         ...comment,
-                                        children: shouldSync ? children : undefined,
+                                        children: shouldSync ? this._threadCommentModel.getThread(unitId, subUnitId, comment.threadId)?.children : undefined,
                                     },
                                     sync: !shouldSync,
                                 },

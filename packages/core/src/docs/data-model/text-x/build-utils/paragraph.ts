@@ -400,6 +400,8 @@ export interface ISetParagraphStyleParams {
     segmentId?: string;
     document: DocumentDataModel;
     style: IParagraphStyle;
+    /** Named paragraph style to reference; null clears it, undefined keeps the current one. */
+    paragraphStyleId?: string | null;
     paragraphTextRun?: ITextStyle;
     cursor?: number;
     deleteLen?: number;
@@ -413,6 +415,7 @@ export const setParagraphStyle = (params: ISetParagraphStyleParams) => {
         segmentId,
         document: docDataModel,
         style,
+        paragraphStyleId,
         paragraphTextRun,
         cursor,
         deleteLen,
@@ -475,6 +478,9 @@ export const setParagraphStyle = (params: ISetParagraphStyleParams) => {
                     {
                         startIndex: 0,
                         paragraphId,
+                        ...((paragraphStyleId === undefined ? paragraph.styleId : paragraphStyleId)
+                            ? { styleId: paragraphStyleId === undefined ? paragraph.styleId : paragraphStyleId as string }
+                            : null),
                         paragraphStyle: {
                             ...paragraphStyle,
                             ...style,

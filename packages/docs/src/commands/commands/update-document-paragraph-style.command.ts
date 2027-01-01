@@ -23,6 +23,7 @@ import {
     ICommandService,
     IUniverInstanceService,
     JSONX,
+    resolveDocumentNamedStyleId,
     RESTORE_INSERTED_PARAGRAPH_IDS,
     TextX,
     TextXActionType,
@@ -110,13 +111,26 @@ function createParagraphStyleTextX(
         });
     }
 
+    const snapshot = documentDataModel.getSnapshot();
+    const updatedParagraph: IParagraph = {
+        ...Tools.deepClone(paragraph),
+        startIndex: 0,
+        paragraphStyle: getDocumentParagraphStyleForUpdate(snapshot, paragraph, params.style),
+    };
+    if (params.style.namedStyleType != null) {
+        // Keep the paragraph referencing the document's own named style
+        // (e.g. Heading1) so its formatting applies, not only the built-in
+        // named-style preset. Clear the reference when none is defined.
+        const styleId = resolveDocumentNamedStyleId(snapshot, params.style.namedStyleType);
+        if (styleId) {
+            updatedParagraph.styleId = styleId;
+        } else {
+            delete updatedParagraph.styleId;
+        }
+    }
     const paragraphBody: IDocumentBody = {
         dataStream: '',
-        paragraphs: [{
-            ...Tools.deepClone(paragraph),
-            startIndex: 0,
-            paragraphStyle: getDocumentParagraphStyleForUpdate(documentDataModel.getSnapshot(), paragraph, params.style),
-        }],
+        paragraphs: [updatedParagraph],
     };
     Object.defineProperty(paragraphBody, RESTORE_INSERTED_PARAGRAPH_IDS, {
         value: true,

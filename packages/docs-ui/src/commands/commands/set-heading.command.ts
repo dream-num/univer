@@ -27,6 +27,7 @@ import {
     IUniverInstanceService,
     JSONX,
     NamedStyleType,
+    resolveDocumentNamedStyleId,
     TextX,
     TextXActionType,
     UniverInstanceType,
@@ -94,6 +95,10 @@ export const SetParagraphNamedStyleCommand: ICommand<ISetParagraphNamedStyleComm
                 lineSpacing: undefined,
                 spacingRule: undefined,
             },
+            // Reference the document's own named style (e.g. Heading1 from an
+            // imported document) when it defines one; clear any previous
+            // style reference otherwise.
+            paragraphStyleId: resolveDocumentNamedStyleId(documentDataModel.getSnapshot(), params.value) ?? null,
             paragraphTextRun: {},
 
         });
@@ -138,6 +143,7 @@ function insertNamedStyleParagraph(
             paragraphs: [{
                 startIndex: 0,
                 paragraphId: createParagraphId(new Set()),
+                styleId: resolveDocumentNamedStyleId(doc.getSnapshot(), namedStyleType),
                 paragraphStyle: {
                     namedStyleType,
                     headingId: !namedStyleType || namedStyleType === NamedStyleType.NORMAL_TEXT ? undefined : generateRandomId(6),
@@ -236,6 +242,7 @@ export const QuickHeadingCommand: ICommand<ISetParagraphNamedStyleCommandParams>
                 lineSpacing: undefined,
                 spacingRule: undefined,
             },
+            paragraphStyleId: resolveDocumentNamedStyleId(docDataModel.getSnapshot(), value) ?? null,
             cursor: startOffset,
             deleteLen: startOffset - paragraphStart,
             textX,

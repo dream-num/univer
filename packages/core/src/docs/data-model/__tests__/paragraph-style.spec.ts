@@ -18,7 +18,50 @@ import { describe, expect, it } from 'vitest';
 import type { IDocStyles, IDocumentData, IDocumentStyle, ILists, IParagraph, IParagraphStyle } from '../../../types/interfaces/i-document-data';
 import { BooleanNumber } from '../../../types/enum/text-style';
 import { DocStyleType, DocumentFlavor, NamedStyleType, NumberUnitType, TabStopAlignment, TabStopLeader } from '../../../types/interfaces/i-document-data';
-import { resolveDocumentParagraphBullet, resolveDocumentParagraphStyle, resolveDocumentParagraphWordWrap } from '../paragraph-style';
+import { resolveDocumentNamedStyleId, resolveDocumentParagraphBullet, resolveDocumentParagraphStyle, resolveDocumentParagraphWordWrap } from '../paragraph-style';
+
+describe('resolveDocumentNamedStyleId', () => {
+    it('finds the document named style for a heading type', () => {
+        const styles: IDocStyles = {
+            Normal: { name: 'Normal', type: DocStyleType.paragraph },
+            Heading1: { name: 'heading 1', type: DocStyleType.paragraph, textStyle: { ff: 'Georgia' } },
+        };
+        expect(resolveDocumentNamedStyleId({ styles }, NamedStyleType.HEADING_1)).toBe('Heading1');
+        expect(resolveDocumentNamedStyleId({ styles }, NamedStyleType.NORMAL_TEXT)).toBe('Normal');
+        expect(resolveDocumentNamedStyleId({ styles }, NamedStyleType.HEADING_2)).toBeUndefined();
+        expect(resolveDocumentNamedStyleId({}, NamedStyleType.HEADING_1)).toBeUndefined();
+        expect(resolveDocumentNamedStyleId({ styles }, NamedStyleType.NAMED_STYLE_TYPE_UNSPECIFIED)).toBeUndefined();
+    });
+
+    it('matches by style name or declared named style type under a different id', () => {
+        const byName: IDocStyles = {
+            'imported-7': { name: 'Heading 1', type: DocStyleType.paragraph },
+        };
+        expect(resolveDocumentNamedStyleId({ styles: byName }, NamedStyleType.HEADING_1)).toBe('imported-7');
+
+        const byType: IDocStyles = {
+            'imported-9': {
+                name: 'Chapter heading',
+                type: DocStyleType.paragraph,
+                paragraphStyle: { namedStyleType: NamedStyleType.HEADING_1, outlineLevel: 0 },
+            },
+        };
+        expect(resolveDocumentNamedStyleId({ styles: byType }, NamedStyleType.HEADING_1)).toBe('imported-9');
+    });
+
+    it('ignores character styles, custom styles and prefers the default paragraph style for normal text', () => {
+        const styles: IDocStyles = {
+            Heading1: { name: 'heading 1', type: DocStyleType.character },
+            Mine: { name: 'Heading 1', type: DocStyleType.paragraph, customStyle: true },
+            Body: { name: 'Body', type: DocStyleType.paragraph },
+        };
+        expect(resolveDocumentNamedStyleId({ styles }, NamedStyleType.HEADING_1)).toBeUndefined();
+        expect(resolveDocumentNamedStyleId(
+            { styles, documentStyle: { defaultParagraphStyleId: 'Body' } },
+            NamedStyleType.NORMAL_TEXT
+        )).toBe('Body');
+    });
+});
 
 describe('resolveDocumentParagraphStyle pagination', () => {
     it('resolves Word list indents according to inherited, direct and disabled numbering', () => {

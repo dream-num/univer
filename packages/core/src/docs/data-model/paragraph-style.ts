@@ -41,6 +41,61 @@ export interface IResolveDocumentParagraphStyleOptions {
     bullet?: IParagraph['bullet'];
 }
 
+const NAMED_STYLE_IDS: Partial<Record<NamedStyleType, string>> = {
+    [NamedStyleType.NORMAL_TEXT]: 'Normal',
+    [NamedStyleType.TITLE]: 'Title',
+    [NamedStyleType.SUBTITLE]: 'Subtitle',
+    [NamedStyleType.HEADING_1]: 'Heading1',
+    [NamedStyleType.HEADING_2]: 'Heading2',
+    [NamedStyleType.HEADING_3]: 'Heading3',
+    [NamedStyleType.HEADING_4]: 'Heading4',
+    [NamedStyleType.HEADING_5]: 'Heading5',
+};
+
+function _normalizeStyleName(name: string): string {
+    return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Finds the document's own paragraph style for a named style type, e.g. the
+ * `Heading1` style an imported document carries. Returns undefined when the
+ * document defines no such style, so callers keep the built-in named-style
+ * formatting instead of referencing a style that does not exist.
+ */
+export function resolveDocumentNamedStyleId(
+    document: Partial<Pick<IDocumentData, 'styles' | 'documentStyle'>>,
+    namedStyleType: NamedStyleType
+): string | undefined {
+    const canonicalId = NAMED_STYLE_IDS[namedStyleType];
+    const styles = document.styles;
+    if (!canonicalId || !styles) {
+        return undefined;
+    }
+
+    const isParagraphStyle = (styleId: string | undefined): styleId is string =>
+        styleId != null && styles[styleId]?.type === DocStyleType.paragraph;
+
+    if (namedStyleType === NamedStyleType.NORMAL_TEXT &&
+        isParagraphStyle(document.documentStyle?.defaultParagraphStyleId)) {
+        return document.documentStyle.defaultParagraphStyleId;
+    }
+    if (isParagraphStyle(canonicalId)) {
+        return canonicalId;
+    }
+
+    const canonicalName = _normalizeStyleName(canonicalId);
+    const entries = Object.entries(styles).filter(([, style]) => style.type === DocStyleType.paragraph);
+    const byName = entries.find(([, style]) =>
+        !style.customStyle &&
+        [style.name, ...(style.aliases ?? [])].some((name) => _normalizeStyleName(name) === canonicalName));
+    if (byName) {
+        return byName[0];
+    }
+
+    return entries.find(([, style]) =>
+        !style.customStyle && style.paragraphStyle?.namedStyleType === namedStyleType)?.[0];
+}
+
 /** Resolves style numbering and partial direct overrides without changing persisted paragraph data. */
 export function resolveDocumentParagraphBullet(
     document: Partial<Pick<IDocumentData, 'styles' | 'lists' | 'documentStyle'>>,

@@ -15,7 +15,7 @@
  */
 
 import type { IDocumentData, Univer } from '@univerjs/core';
-import { BooleanNumber, DataStreamTreeTokenType, DocStyleType, DocumentBlockRangeType, DocumentFlavor, ICommandService, IUndoRedoService, NumberUnitType, PresetListType, resolveDocumentParagraphBullet, resolveDocumentParagraphStyle } from '@univerjs/core';
+import { BooleanNumber, DataStreamTreeTokenType, DocStyleType, DocumentBlockRangeType, DocumentFlavor, ICommandService, IUndoRedoService, NamedStyleType, NumberUnitType, PresetListType, resolveDocumentParagraphBullet, resolveDocumentParagraphStyle } from '@univerjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FDocument } from '../f-document';
 import { UpdateDocumentParagraphStyleCommand } from '../../commands/commands/update-document-paragraph-style.command';
@@ -135,6 +135,27 @@ describe('FDocumentParagraph', () => {
         expect(p.getTextRange().getExplicitTextStyleRuns()).toEqual([
             { startOffset: 1, endOffset: 1 + replacement.length, textStyle: first },
         ]);
+    });
+
+    it('references the document named style when setStyle applies a named style type', () => {
+        const data = createSimpleDocument();
+        data.styles = {
+            Normal: { name: 'Normal', type: DocStyleType.paragraph },
+            Heading1: { name: 'heading 1', type: DocStyleType.paragraph, textStyle: { ff: 'Georgia' } },
+        };
+        data.body!.paragraphs![0].styleId = 'Normal';
+        createDocumentFacade(data);
+        const paragraph = document.getParagraphs()[0];
+
+        expect(paragraph.setStyle({ namedStyleType: NamedStyleType.HEADING_1 })).toBe(true);
+        expect(paragraph.getInfo().paragraph.styleId).toBe('Heading1');
+        expect(paragraph.getInfo().paragraph.paragraphStyle?.namedStyleType).toBe(NamedStyleType.HEADING_1);
+
+        expect(paragraph.setStyle({ namedStyleType: NamedStyleType.NORMAL_TEXT })).toBe(true);
+        expect(paragraph.getInfo().paragraph.styleId).toBe('Normal');
+
+        expect(document.undo()).toBe(true);
+        expect(paragraph.getInfo().paragraph.styleId).toBe('Heading1');
     });
 
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('edits inherited character indents through save, undo and redo (%s)', (documentFlavor) => {

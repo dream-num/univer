@@ -17,9 +17,14 @@
 import { CellValueType, DateSystem } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import type { BaseFunction } from '../../../base-function';
 import { evaluateRegisteredFormula } from '../../../__tests__/evaluate-registered-formula';
-import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
+import { getWeekDayByDateSerialNumber, getWeekendArray } from '../../../../basics/date';
 import { ErrorType } from '../../../../basics/error-type';
+import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
+import { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
+import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
@@ -82,5 +87,61 @@ describe('NETWORKDAYS', () => {
 
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.NETWORKDAYS, testCase);
+    });
+});
+
+function calculateRegisteredValue(fn: BaseFunction, ...args: BaseValueObject[]): BaseValueObject {
+    const result = fn.calculate(...args);
+    if (!(result instanceof BaseValueObject)) {
+        throw new TypeError('Expected a registered formula value');
+    }
+    return result;
+}
+
+function countDayByDay(start: number, end: number, weekend: number | string, holidays: number[], dateSystem: DateSystem): number {
+    const weekendDays = getWeekendArray(weekend);
+    let count = 0;
+    for (let day = Math.min(Math.floor(start), Math.floor(end)); day <= Math.max(Math.floor(start), Math.floor(end)); day++) {
+        if (!weekendDays.includes(getWeekDayByDateSerialNumber(day, dateSystem)) && !holidays.some((holiday) => Math.floor(holiday) === day)) {
+            count++;
+        }
+    }
+    return Math.floor(end) >= Math.floor(start) ? count : -count;
+}
+
+describe('Working-day ranges', () => {
+    it.each([DateSystem.Date1900, DateSystem.Date1904])('rejects non-finite date arguments before holidays in date system %s', (dateSystem) => {
+        const ordinary = getRegisteredFunction(FUNCTION_NAMES_DATE.NETWORKDAYS);
+        ordinary.setDateSystem(dateSystem);
+        const invalid = NumberValueObject.create(Number.NaN);
+
+        for (const [from, to] of [[invalid, NumberValueObject.create(10)], [NumberValueObject.create(10), invalid]]) {
+            expect(calculateRegisteredValue(ordinary, from, to).getValue()).toBe(ErrorType.NUM);
+            expect(calculateRegisteredValue(ordinary, from, to, ArrayValueObject.createByArray([[1, 2, 2]])).getValue()).toBe(ErrorType.NUM);
+            expect(calculateRegisteredValue(ordinary, from, to, ErrorValueObject.create(ErrorType.NA)).getValue()).toBe(ErrorType.NUM);
+        }
+        for (const invalid of [Infinity, -Infinity]) {
+            expect(calculateRegisteredValue(ordinary, NumberValueObject.create(invalid), NumberValueObject.create(10)).getValue()).toBe(ErrorType.NUM);
+        }
+    });
+
+    it.each([DateSystem.Date1900, DateSystem.Date1904])('retains holiday deduplication in date system %s', (dateSystem) => {
+        const holidays = [59, 59.9, 60, 60, 61.1, 99, 100, 101];
+        const holidayArray = ArrayValueObject.create({
+            calculateValueList: transformToValueObject([holidays]),
+            rowCount: 1,
+            columnCount: holidays.length,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        const ordinary = getRegisteredFunction(FUNCTION_NAMES_DATE.NETWORKDAYS);
+        ordinary.setDateSystem(dateSystem);
+
+        for (const [from, to] of [[58, 100], [100, 58], [60, 60]]) {
+            expect(calculateRegisteredValue(ordinary, NumberValueObject.create(from), NumberValueObject.create(to), holidayArray).getValue())
+                .toBe(countDayByDay(from, to, 1, holidays, dateSystem));
+        }
     });
 });

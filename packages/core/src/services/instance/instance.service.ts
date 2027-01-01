@@ -126,7 +126,7 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
     private readonly _unitCreateOptions = new Map<string, ICreateUnitOptions>();
 
     constructor(
-        @Inject(Injector) private readonly _injector: Injector,
+        @Inject(Injector) _injector: Injector,
         @IContextService private readonly _contextService: IContextService,
         @Inject(ILogService) private readonly _logService: ILogService
     ) {
@@ -134,16 +134,52 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
     }
 
     override dispose(): void {
+        if (this._disposed) {
+            return;
+        }
+
         super.dispose();
+
+        const unitsToDispose: UnitModel[] = [];
+        this._unitsByType.forEach((units) => {
+            unitsToDispose.push(...units);
+        });
+
+        this._currentUnits.clear();
+        this._unitsByType.clear();
 
         this._focused$.complete();
         this._currentUnits$.complete();
         this._unitAdded$.complete();
 
-        this._currentUnits.forEach((unit) => unit?.dispose());
-        this._currentUnits.clear();
-        this._unitsByType.clear();
-        this._unitCreateOptions.clear();
+        const errors: unknown[] = [];
+        try {
+            unitsToDispose.forEach((unit) => {
+                try {
+                    this._unitDisposed$.next(unit);
+                } catch (error) {
+                    errors.push(error);
+                }
+
+                this._unitCreateOptions.delete(unit.getUnitId());
+
+                try {
+                    unit.dispose();
+                } catch (error) {
+                    errors.push(error);
+                }
+            });
+        } finally {
+            this._unitDisposed$.complete();
+            this._unitCreateOptions.clear();
+        }
+
+        if (errors.length === 1) {
+            throw errors[0];
+        }
+        if (errors.length > 1) {
+            throw new AggregateError(errors, '[UniverInstanceService]: failed to dispose one or more units.');
+        }
     }
 
     private _createHandler!: (
@@ -158,6 +194,8 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
     }
 
     createUnit<T, U extends UnitModel>(type: UniverInstanceType, data: T, options?: ICreateUnitOptions): U {
+        this.ensureNotDisposed();
+
         const model = this._createHandler(type, data, this._ctorByType.get(type)!, options);
         return model as U;
     }
@@ -213,6 +251,8 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
      * @param unit The unit to be added.
      */
     __addUnit(unit: UnitModel, options?: ICreateUnitOptions): void {
+        this.ensureNotDisposed();
+
         this._logService.debug(`[UniverInstanceService]: Adding unit with id ${unit.getUnitId()}`);
         const type = unit.type;
 

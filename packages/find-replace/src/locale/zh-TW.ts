@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: '尋找範圍',
                 'current-sheet': '目前工作表',
+                selection: '目前選取範圍',
                 workbook: '整個活頁簿',
             },
             'find-by': {

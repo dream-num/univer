@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { awaitTime, ICommandService, LocaleService, LocaleType, toDisposable, UniverInstanceType } from '@univerjs/core';
+import { awaitTime, ICommandService, IContextService, LocaleService, LocaleType, toDisposable, UniverInstanceType } from '@univerjs/core';
 import {
     ILayoutService,
     IMessageService,
@@ -51,6 +51,7 @@ import {
     FindScope,
     IFindReplaceService,
 } from '../../../services/find-replace.service';
+import { MobileFindReplaceSettings } from '../../mobile/MobileFindReplaceSettings';
 import { FindReplaceDialog } from '../FindReplaceDialog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,6 +66,7 @@ interface ICellRange {
 }
 
 interface IObservedFindState {
+    findScope: FindScope;
     matchesCount: number;
     matchesPosition: number;
 }
@@ -316,14 +318,14 @@ function createDialogTestBed(capabilities?: FindCapabilities) {
     };
 }
 
-function renderDialog(injector: ReturnType<ReturnType<typeof createTestBed>['univer']['__getInjector']>) {
+function renderDialog(injector: ReturnType<ReturnType<typeof createTestBed>['univer']['__getInjector']>, View = FindReplaceDialog) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
     act(() => {
         root.render(
             <RediContext.Provider value={{ injector }}>
-                <FindReplaceDialog />
+                <View />
             </RediContext.Provider>
         );
     });
@@ -451,6 +453,33 @@ describe('FindReplaceDialog', () => {
         } finally {
             shortcutService.dispose();
         }
+    });
+
+    it.each([
+        { name: 'desktop', View: FindReplaceDialog },
+        { name: 'mobile', View: MobileFindReplaceSettings },
+    ])('shows the effective scope on $name without changing the search mode', async ({ View }) => {
+        const testBed = createDialogTestBed();
+        const context = testBed.get(IContextService);
+        context.setContextValue('FIND_REPLACE_IN_SELECTION', true);
+        await act(async () => {
+            testBed.commandService.syncExecuteCommand(OpenReplaceDialogOperation.id);
+        });
+        const rendered = renderDialog(testBed.univer.__getInjector(), View);
+        root = rendered.root;
+        container = rendered.container;
+
+        const labels = enUS['find-replace'].dialog['find-scope'];
+        expect(container.textContent).toContain(labels.selection);
+        expect(readState(testBed.findReplaceService).findScope).toBe(FindScope.SUBUNIT);
+        await act(async () => context.setContextValue('FIND_REPLACE_IN_SELECTION', false));
+        expect(container.textContent).toContain(labels['current-sheet']);
+        await act(async () => testBed.findReplaceService.changeFindScope(FindScope.UNIT));
+        await act(async () => context.setContextValue('FIND_REPLACE_IN_SELECTION', true));
+        expect(container.textContent).toContain(labels.workbook);
+        expect(container.textContent).not.toContain(labels.selection);
+        await act(async () => testBed.findReplaceService.changeFindScope(FindScope.SUBUNIT));
+        expect(container.textContent).toContain(labels.selection);
     });
 
     it('shows only controls supported by the active provider', async () => {

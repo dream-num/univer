@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'Rango de búsqueda',
                 'current-sheet': 'Hoja actual',
+                selection: 'Selección actual',
                 workbook: 'Libro',
             },
             'find-by': {

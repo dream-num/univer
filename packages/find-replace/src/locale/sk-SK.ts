@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'Rozsah hľadania',
                 'current-sheet': 'Aktuálny hárok',
+                selection: 'Aktuálny výber',
                 workbook: 'Zošit',
             },
             'find-by': {

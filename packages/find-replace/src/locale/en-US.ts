@@ -51,6 +51,7 @@ const locale = {
             'find-scope': {
                 title: 'Find Range',
                 'current-sheet': 'Current sheet',
+                selection: 'Current selection',
                 workbook: 'Workbook',
             },
             'find-by': {

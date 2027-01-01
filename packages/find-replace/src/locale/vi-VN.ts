@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'Phạm vi tìm kiếm',
                 'current-sheet': 'Trang tính hiện tại',
+                selection: 'Vùng đã chọn',
                 workbook: 'Sổ làm việc',
             },
             'find-by': {

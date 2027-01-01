@@ -22,7 +22,7 @@ import { IRenderManagerService, RENDER_RAW_FORMULA_KEY } from '@univerjs/engine-
 import { CloseFindDialogOperation, FindBy, FindDirection, FindScope, IFindReplaceService } from '@univerjs/find-replace';
 import { SelectRangeCommand, SetRangeValuesCommand, SetWorksheetActivateCommand, SheetsSelectionsService } from '@univerjs/sheets';
 import { ScrollToCellCommand } from '@univerjs/sheets-ui';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SheetReplaceCommand } from '../../commands/commands/sheet-replace.command';
@@ -154,14 +154,25 @@ function createProvider(workbook: Workbook | null) {
         onCommandExecuted: vi.fn(() => ({ dispose: vi.fn() })),
     };
     const contextValue$ = new Subject<boolean>();
+    const setContextValue = vi.fn();
+    const state$ = new BehaviorSubject({ revealed: false });
+    const selectionChanged$ = new Subject<void>();
+    const selections: Array<{ range: IRange }> = [];
+    const workbookSelections = {
+        selectionChanged$,
+        getCurrentSelections: () => selections,
+        getCurrentLastSelection: () => selections.at(-1),
+    };
     let provider!: IFindReplaceProvider;
     const terminate = vi.fn();
     const injector = new Injector([
-        [IUniverInstanceService, { useValue: { getCurrentUnitOfType: () => workbook } }],
+        [IUniverInstanceService, { useValue: { getCurrentUnitOfType: () => workbook, getCurrentTypeOfUnit$: () => new BehaviorSubject(workbook) } }],
         [IRenderManagerService, { useValue: { getRenderUnitById: () => ({ with: () => skeletonService }) } }],
         [ICommandService, { useValue: commandService }],
-        [IContextService, { useValue: { subscribeContextValue$: () => contextValue$, setContextValue: vi.fn() } }],
+        [IContextService, { useValue: { subscribeContextValue$: () => contextValue$, setContextValue } }],
         [IFindReplaceService, { useValue: {
+            state$,
+            get revealed() { return state$.value.revealed; },
             registerFindReplaceProvider: (registeredProvider: IFindReplaceProvider) => {
                 provider = registeredProvider;
                 return { dispose: vi.fn() };
@@ -169,10 +180,7 @@ function createProvider(workbook: Workbook | null) {
             terminate,
         } }],
         [ThemeService, { useValue: { getColorFromTheme: () => '#ff0' } }],
-        [SheetsSelectionsService, { useValue: { getWorkbookSelections: () => ({
-            getCurrentSelections: () => [],
-            getCurrentLastSelection: () => null,
-        }) } }],
+        [SheetsSelectionsService, { useValue: { getWorkbookSelections: () => workbookSelections } }],
         [SheetsFindReplaceController],
     ]);
     const controller = injector.get(SheetsFindReplaceController);
@@ -180,10 +188,62 @@ function createProvider(workbook: Workbook | null) {
         provider.terminate();
         injector.dispose();
     });
-    return { provider, controller, commandService, contextValue$, terminate };
+    return { provider, controller, commandService, contextValue$, terminate, setContextValue, selections, selectionChanged$, state$ };
 }
 
 describe('SheetsFindReplaceController integration', () => {
+    it('tracks the selection used by search before the first query and on selection and sheet changes', async () => {
+        const sheet = createWorksheet('sheet-1', { '0,0': { v: 'alpha' }, '1,1': { v: 'alpha' } });
+        const workbook = createWorkbook(sheet);
+        const { provider, selections, selectionChanged$, state$, setContextValue } = createProvider(workbook);
+        const range = { startRow: 0, endRow: 3, startColumn: 1, endColumn: 1 };
+        selections.push({ range });
+        state$.next({ revealed: true });
+        expect(setContextValue).toHaveBeenLastCalledWith('FIND_REPLACE_IN_SELECTION', true);
+        const [model] = await provider.find(baseQuery);
+        expect(model.getMatches()).toHaveLength(1);
+
+        selections[0] = { range: { ...range, endRow: 0 } };
+        selectionChanged$.next();
+        expect(setContextValue).toHaveBeenLastCalledWith('FIND_REPLACE_IN_SELECTION', false);
+        const [wholeSheet] = await provider.find(baseQuery);
+        expect(wholeSheet.getMatches()).toHaveLength(2);
+
+        selections[0] = { range };
+        selectionChanged$.next();
+        expect(setContextValue).toHaveBeenLastCalledWith('FIND_REPLACE_IN_SELECTION', true);
+        const merged = createWorksheet('sheet-2', {});
+        merged.getMergedCell = () => range;
+        workbook.getActiveSheet.mockReturnValue(merged);
+        workbook.activeSheet$.next(merged);
+        expect(setContextValue).toHaveBeenLastCalledWith('FIND_REPLACE_IN_SELECTION', false);
+        state$.next({ revealed: false });
+        expect(selectionChanged$.observed).toBe(false);
+    });
+
+    it('limits Replace All to the selection but still searches all sheets in workbook mode', async () => {
+        const active = createWorksheet('sheet-1', { '0,0': { v: 'alpha' }, '0,1': { v: 'alpha' }, '0,2': { v: 'alpha' } });
+        const other = createWorksheet('sheet-2', { '0,0': { v: 'alpha' } });
+        const { provider, selections, state$, commandService, setContextValue } = createProvider(createWorkbook(active, [active, other]));
+        selections.push({ range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 } });
+        state$.next({ revealed: true });
+        const [all] = await provider.find({ ...baseQuery, findScope: FindScope.UNIT });
+        expect(all.getMatches()).toHaveLength(4);
+        const [selected] = await provider.find(baseQuery);
+        expect(selected.getMatches()).toHaveLength(2);
+        await selected.replaceAll('done');
+        expect(commandService.executeCommand).toHaveBeenCalledWith(SheetReplaceCommand.id, {
+            unitId: 'unit-1',
+            replacements: [{
+                count: 2,
+                subUnitId: 'sheet-1',
+                value: { 0: { 0: { v: 'done' }, 1: { v: 'done' } } },
+            }],
+        });
+        state$.next({ revealed: false });
+        expect(setContextValue).toHaveBeenLastCalledWith('FIND_REPLACE_IN_SELECTION', false);
+    });
+
     it('registers a real sheets provider, preprocesses queries and closes on editor activation', async () => {
         const activeSheet = createWorksheet('sheet-1', {
             '0,0': { v: 'Alpha' },

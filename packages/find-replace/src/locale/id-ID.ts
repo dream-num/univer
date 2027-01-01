@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'Rentang cari',
                 'current-sheet': 'Lembar saat ini',
+                selection: 'Pilihan saat ini',
                 workbook: 'Buku kerja',
             },
             'find-by': {

@@ -17,11 +17,11 @@
 import type { IDisposable, IRange, Nullable } from '@univerjs/core';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
 import type { IAddCommentMutationParams, IUpdateCommentRefMutationParams } from '@univerjs/thread-comment';
-import type { ISheetThreadComment } from '../types/interfaces/i-sheet-thread-comment';
 import { Disposable, ICommandService, Inject, sequenceExecuteAsync, toDisposable } from '@univerjs/core';
 import { serializeRange, singleReferenceToGrid } from '@univerjs/engine-formula';
 import { handleCommonRangeChangeWithEffectRefCommandsSkipNoInterests, RefRangeService, SheetsSelectionsService } from '@univerjs/sheets';
-import { AddCommentMutation, DeleteCommentMutation, deserializeThreadCommentAnchor, ThreadCommentModel, UpdateCommentRefMutation } from '@univerjs/thread-comment';
+import { AddCommentMutation, DeleteCommentMutation, deserializeThreadCommentAnchor, IThreadCommentDataSourceService, ThreadCommentModel, UpdateCommentRefMutation } from '@univerjs/thread-comment';
+import type { ISheetThreadComment } from '../types/interfaces/i-sheet-thread-comment';
 import { SheetsThreadCommentModel } from '../models/sheets-thread-comment.model';
 
 export class SheetsThreadCommentRefRangeController extends Disposable {
@@ -33,7 +33,8 @@ export class SheetsThreadCommentRefRangeController extends Disposable {
         @Inject(SheetsThreadCommentModel) private readonly _sheetsThreadCommentModel: SheetsThreadCommentModel,
         @Inject(ThreadCommentModel) private readonly _threadCommentModel: ThreadCommentModel,
         @Inject(SheetsSelectionsService) private readonly _selectionManagerService: SheetsSelectionsService,
-        @ICommandService private readonly _commandService: ICommandService
+        @ICommandService private readonly _commandService: ICommandService,
+        @IThreadCommentDataSourceService private readonly _threadCommentDataSourceService: IThreadCommentDataSourceService
     ) {
         super();
         this._initData();
@@ -54,6 +55,10 @@ export class SheetsThreadCommentRefRangeController extends Disposable {
         };
 
         if (!resultRange) {
+            // `comment` was captured when the range was registered, so read the thread again to keep later edits and replies.
+            const thread = this._threadCommentModel.getCommentWithChildren(unitId, subUnitId, commentId);
+            const shouldSync = this._threadCommentDataSourceService.syncUpdateMutationToColla;
+
             return {
                 redos: [{
                     id: DeleteCommentMutation.id,
@@ -68,7 +73,7 @@ export class SheetsThreadCommentRefRangeController extends Disposable {
                     params: {
                         unitId,
                         subUnitId,
-                        comment,
+                        comment: thread ? { ...thread.root, children: shouldSync ? thread.children : undefined } : comment,
                         sync: true,
                     } as IAddCommentMutationParams,
                 }],

@@ -77,9 +77,11 @@ describe('SheetsThreadCommentRefRangeController', () => {
             } as any,
             {
                 getAll: () => [{ threads: [{ unitId: 'unit-1', subUnitId: 'sheet-1', root }] }],
+                getCommentWithChildren: () => ({ root, children: [] }),
             } as any,
             {} as any,
-            { executeCommand } as any
+            { executeCommand } as any,
+            { syncUpdateMutationToColla: true } as any
         );
 
         expect(registerCalls).toHaveLength(1);
@@ -166,7 +168,8 @@ describe('SheetsThreadCommentRefRangeController', () => {
                 getAll: () => [],
             } as any,
             {} as any,
-            { executeCommand: vi.fn() } as any
+            { executeCommand: vi.fn() } as any,
+            { syncUpdateMutationToColla: true } as any
         );
 
         updates$.next({

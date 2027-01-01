@@ -278,6 +278,8 @@ if (saved) {
 
 This workflow uses only open-source packages. Snapshot persistence is separate from XLSX import and export, which uses the separately distributed file-conversion capabilities. Use public Facade APIs for application integration; the source links below explain internal implementation and extension points. See the [API Stability Policy](./docs/API_STABILITY.md) before depending on an extension point.
 
+To check incoming supplier lines against this quotation, [import only the rows you approve](./docs/quotation-import.md). The example keeps the workbook in the browser and reports price differences by worksheet row.
+
 <a id="manual-plugin-composition"></a>
 
 <details>

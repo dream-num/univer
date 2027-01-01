@@ -42,7 +42,7 @@ export const DeleteSheetTableCommand: ICommand<IDeleteSheetTableParams> = {
         const tableInstance = sheetTableManager.getTable(params.unitId, params.tableId);
         const tableConfig = tableInstance?.toJSON();
 
-        if (!tableConfig) {
+        if (!tableInstance || !tableConfig) {
             logService.error('[TableManager]: Table not found');
             return false;
         }
@@ -83,6 +83,7 @@ export const DeleteSheetTableCommand: ICommand<IDeleteSheetTableParams> = {
                         tableId: params.tableId,
                         column,
                         tableFilter,
+                        filterOutRows: [...tableInstance.getTableFilters().getFilterOutRows()],
                     },
                 });
             }

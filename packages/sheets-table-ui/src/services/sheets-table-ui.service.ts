@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import type { Nullable, Workbook, Worksheet } from '@univerjs/core';
+import type { Nullable, RecordValue, Workbook, Worksheet } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
+import type { IDateGroupCandidateValue, IDateGroupSelectionDraft } from '@univerjs/sheets-filter-ui';
 import type {
     ISetSheetTableParams,
     ITableFilterItem,
@@ -37,10 +38,17 @@ import {
     ObjectMatrix,
     RecordValueType,
     Rectangle,
+    Tools,
 } from '@univerjs/core';
 import { SetRangeValuesMutation } from '@univerjs/sheets';
 import {
+    buildDateGroupCandidates,
+    createDateGroupSelectionDraft,
+    serializeDateGroupSelectionDraft,
+} from '@univerjs/sheets-filter-ui';
+import {
     compileTableRecordFilter,
+    createTableDateGroupReader,
     getTableRecordValue,
     isColorTableFilter,
     isConditionFilter,
@@ -68,6 +76,14 @@ interface ISheetTableFilterPanelProps {
     currentFilterBy: FilterByEnum;
     tableId: string;
     columnIndex: number;
+}
+
+export interface ITableDateGroupDraft {
+    readonly original?: ITableFilterItem;
+    readonly selection: IDateGroupSelectionDraft<string | RecordValue>;
+    readonly record: boolean;
+    readonly legacyExclude: boolean;
+    readonly reselected?: boolean;
 }
 
 export class SheetsTableUiService extends Disposable {
@@ -151,14 +167,69 @@ export class SheetsTableUiService extends Disposable {
                     ? this._localeService.t<LocaleKey>('sheets-table-ui.condition.empty')
                     : String(value)));
             } else if (isRecordTableFilter(filter)) {
-                const accepts = compileTableRecordFilter(filter);
+                if (filter.dateGroupItems?.length && filter.calendarType && filter.calendarType !== 'none' && filter.calendarType !== 'gregorian') {
+                    return checkedItems;
+                }
+                const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+                const accepts = compileTableRecordFilter(filter, workbook ? { dateSystem: workbook.getDateSystem() } : undefined);
                 const items = this.getTableFilterItems(unitId, table.getSubunitId(), tableId, columnIndex);
                 checkedItems.push(...items.data
-                    .filter((item) => item.recordValue && accepts(item.recordValue))
+                    .filter((item) => item.recordValue && accepts(item.recordValue, item.dateGroupSerial ?? null))
                     .map((item) => item.valueKey!));
             }
         }
         return checkedItems;
+    }
+
+    /** A panel-owned full index retains choices hidden by other columns without changing the rule. */
+    createDateGroupDraft(unitId: string, subUnitId: string, tableId: string, columnIndex: number): ITableDateGroupDraft {
+        const table = this._tableManager.getTable(unitId, tableId);
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+        const sheet = workbook?.getSheetBySheetId(subUnitId);
+        if (!table || table.getSubunitId() !== subUnitId || !sheet || !workbook) {
+            throw new Error('Table filter source is unavailable.');
+        }
+        const original = Tools.deepClone(table.getTableFilterColumn(columnIndex));
+        const record = isRecordTableFilter(original);
+        const legacyExclude = record && original.mode === FilterSelectionMode.Exclude;
+        const range = table.getTableFilterRange();
+        const otherRows = this._getFilteredRowsByOtherColumns(sheet, tableId, unitId, columnIndex);
+        const readSerial = createTableDateGroupReader(sheet);
+        const values: IDateGroupCandidateValue<string | RecordValue>[] = [];
+        for (let row = range.startRow; row <= range.endRow; row++) {
+            const column = range.startColumn + columnIndex;
+            const value = this._sheetTableService.getCellValueWithConditionType(sheet, row, column);
+            const literal = record ? getTableRecordValue(sheet, row, column) : value == null ? TABLE_FILTER_EMPTY_VALUE : String(value);
+            values.push({ key: record ? getRecordValueKey(literal as RecordValue) : literal as string, literal, serial: readSerial(row, column), count: otherRows.has(row) ? 0 : 1 });
+        }
+        const source = isManualTableFilter(original) || record ? original : undefined;
+        const selection = createDateGroupSelectionDraft<string | RecordValue>(
+            source
+                ? { values: source.values, dateGroupItems: source.dateGroupItems, calendarType: source.calendarType, ...(isManualTableFilter(source) && source.isAllSelected && !source.dateGroupItems?.length ? { all: true as const } : {}) }
+                : { values: [], all: true },
+            buildDateGroupCandidates(values, { dateSystem: workbook.getDateSystem() }, source?.dateGroupItems, otherRows.size === 0),
+            (value) => typeof value === 'string' ? `manual:${value}` : getRecordValueKey(value)
+        );
+        return { original, selection, record, legacyExclude };
+    }
+
+    reselectDateGroups(draft: ITableDateGroupDraft): ITableDateGroupDraft {
+        return { ...draft, legacyExclude: false, reselected: true, selection: createDateGroupSelectionDraft({ values: [] }, draft.selection.candidates, draft.selection.literalKey) };
+    }
+
+    serializeDateGroupDraft(draft: ITableDateGroupDraft): ITableFilterItem | undefined {
+        if ((!draft.selection.dirty && !draft.reselected) || draft.legacyExclude) {
+            return isManualTableFilter(draft.original) || isRecordTableFilter(draft.original) ? Tools.deepClone(draft.original) : undefined;
+        }
+        const { all, values, dateGroupItems, calendarType } = serializeDateGroupSelectionDraft(draft.selection);
+        if (all) {
+            return undefined;
+        }
+        const groups = dateGroupItems?.length ? { dateGroupItems: [...dateGroupItems] } : {};
+        const calendar = calendarType === undefined ? {} : { calendarType };
+        return draft.record
+            ? { filterType: TableColumnFilterTypeEnum.record, mode: FilterSelectionMode.Include, values: values as RecordValue[], ...groups, ...calendar }
+            : { filterType: TableColumnFilterTypeEnum.manual, values: values as string[], ...groups, ...calendar };
     }
 
     createItemFilter(
@@ -183,10 +254,11 @@ export class SheetsTableUiService extends Disposable {
                 ? undefined
                 : { filterType: TableColumnFilterTypeEnum.manual, values };
         }
-        const accepts = compileTableRecordFilter(currentFilter);
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+        const accepts = compileTableRecordFilter(currentFilter, workbook ? { dateSystem: workbook.getDateSystem() } : undefined);
         const recordItems = items.data.filter((item) => item.valueKey && item.recordValue);
         const unchanged = recordItems.every((item) => (
-            checkedItemSet.has(item.valueKey!) === accepts(item.recordValue!)
+            checkedItemSet.has(item.valueKey!) === accepts(item.recordValue!, item.dateGroupSerial ?? null)
         ));
         if (unchanged) {
             return currentFilter;
@@ -316,6 +388,7 @@ export class SheetsTableUiService extends Disposable {
         );
 
         let allItemsCount = 0;
+        const readSerial = createTableDateGroupReader(worksheet);
         for (let row = startRow; row <= endRow; row++) {
             if (filteredRowsByOtherColumns.has(row)) {
                 continue;
@@ -329,12 +402,14 @@ export class SheetsTableUiService extends Disposable {
             const valueKey = recordValue ? getRecordValueKey(recordValue) : undefined;
             const itemKey = valueKey ?? stringItem;
             if (!map.has(itemKey)) {
+                const dateGroupSerial = readSerial(row, column);
                 data.push({
                     title: stringItem,
                     key: valueKey ?? `${column}_${row}`,
                     leaf: true,
                     valueKey,
                     recordValue,
+                    ...(dateGroupSerial === null ? {} : { dateGroupSerial }),
                 });
             }
             allItemsCount++;
@@ -363,10 +438,15 @@ export class SheetsTableUiService extends Disposable {
 
         const tableRange = table.getTableFilterRange();
         const tableFilters = table.getTableFilters();
+        // Unsupported imported calendars cannot be re-evaluated as Gregorian candidates.
+        if (tableFilters.hasUnsupportedCriteria) {
+            return new Set(tableFilters.getFilterOutRows());
+        }
         for (let column = tableRange.startColumn; column <= tableRange.endColumn; column++) {
             const currentColumnIndex = column - tableRange.startColumn;
             if (currentColumnIndex !== columnIndex && table.getTableFilterColumn(currentColumnIndex)) {
-                tableFilters.doColumnFilter(worksheet, tableRange, currentColumnIndex, filteredRows);
+                const workbook = this._univerInstanceService.getUnit<Workbook>(unitId);
+                tableFilters.doColumnFilter(worksheet, tableRange, currentColumnIndex, filteredRows, workbook?.getDateSystem());
             }
         }
         return filteredRows;

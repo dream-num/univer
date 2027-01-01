@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { LocaleService } from '@univerjs/core';
+import { getIntlLocaleTag, LocaleService } from '@univerjs/core';
 import { borderClassName, Button, clsx, Input, Tree } from '@univerjs/design';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useCallback } from 'react';
@@ -29,6 +29,7 @@ export function FilterByValue(props: { model: ByValuesModel }) {
     const { model } = props;
 
     const localeService = useDependency(LocaleService);
+    const localeTag = getIntlLocaleTag(localeService.getCurrentLocale());
 
     const searchText = useObservable(model.searchString$, '', true);
     const items = useObservable(model.filterItems$, undefined, true);
@@ -62,12 +63,14 @@ export function FilterByValue(props: { model: ByValuesModel }) {
             <Input
                 autoFocus
                 value={searchText}
+                aria-label={localeService.t<LocaleKey>('sheets-filter-ui.panel.search-placeholder')}
                 placeholder={localeService.t<LocaleKey>('sheets-filter-ui.panel.search-placeholder')}
                 onChange={onSearchValueChange}
             />
             <div className="univer-mt-2">
                 <FilterValueSelectionActions model={model} items={items} />
             </div>
+            {model.isDateGroupReadOnly && <p dir="auto" role="note">{localeService.t<LocaleKey>('sheets-filter-ui.panel.unsupported-calendar')}</p>}
             {items.length > 0 && (
                 <div
                     data-u-comp="sheets-filter-panel-values-virtual"
@@ -93,33 +96,20 @@ export function FilterByValue(props: { model: ByValuesModel }) {
                                 <Button
                                     variant="link"
                                     size="small"
+                                    disabled={model.isDateGroupReadOnly}
                                     className="
                                       univer-invisible
                                       group-focus-within/filter-row:univer-visible
                                       group-hover/filter-row:univer-visible
                                     "
                                     onClick={() => {
-                                        const filterValues = [];
-                                        if (item.children) {
-                                            item.children.forEach((child) => {
-                                                if (child.children) {
-                                                    child.children.forEach((subChild) => {
-                                                        filterValues.push(subChild.key);
-                                                    });
-                                                } else {
-                                                    filterValues.push(child.key);
-                                                }
-                                            });
-                                        } else {
-                                            filterValues.push(item.key);
-                                        }
-                                        model.onFilterOnly(filterValues);
+                                        model.onFilterOnly([item.key]);
                                     }}
                                 >
                                     {filterOnly}
                                 </Button>
-                                <span data-u-comp="sheets-filter-panel-values-item-count" className={countClassName}>
-                                    {`(${item.count})`}
+                                <span dir="auto" data-u-comp="sheets-filter-panel-values-item-count" className={countClassName}>
+                                    {`(${(item.count ?? 0).toLocaleString(localeTag)})`}
                                 </span>
                             </div>
                         )}

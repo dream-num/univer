@@ -14,10 +14,19 @@
  * limitations under the License.
  */
 
-import type { RecordValue, Worksheet } from '@univerjs/core';
-import { CellValueType, FilterSelectionMode, getRecordValueKey, numfmt, RecordValueType } from '@univerjs/core';
+import type { DateGroupPreparation, ICellInterceptor, IDateGroupContext, RecordValue, Worksheet } from '@univerjs/core';
+import {
+    CellValueType,
+    FilterSelectionMode,
+    getRecordValueKey,
+    numfmt,
+    prepareDateGroupFilter,
+    prepareDateGroupFilterFormat,
+    RecordValueType,
+    validateDateGroupSelection,
+} from '@univerjs/core';
 import { extractFormulaError } from '@univerjs/engine-formula';
-import type { ITableRecordFilterItem } from '../../types/type';
+import type { ITableManualFilterItem, ITableRecordFilterItem } from '../../types/type';
 import { TableColumnFilterTypeEnum } from '../../types/enum';
 import { convertCellDataToString } from '../../util';
 
@@ -73,7 +82,26 @@ export function getTableRecordValue(sheet: Worksheet, row: number, column: numbe
     throw new TypeError('Invalid table record cell value.');
 }
 
-export function compileTableRecordFilter(_filter: ITableRecordFilterItem): (value: RecordValue) => boolean {
+export function compileTableRecordFilter(
+    filter: ITableRecordFilterItem,
+    context?: IDateGroupContext
+): (value: RecordValue, dateGroupSerial?: number | null) => boolean {
+    validateRecordFilter(filter);
+    const groups = prepareTableDateGroups(filter, context);
+    const keys = new Set(filter.values.map(getRecordValueKey));
+    if (filter.mode === FilterSelectionMode.Include) {
+        return (value, dateGroupSerial) => {
+            if (keys.has(getRecordValueKey(value))) {
+                return true;
+            }
+            const serial = dateGroupSerial === undefined && value.type === RecordValueType.Date ? value.value : dateGroupSerial;
+            return serial != null && !!groups?.matches(serial);
+        };
+    }
+    return (value) => !keys.has(getRecordValueKey(value));
+}
+
+function validateRecordFilter(_filter: ITableRecordFilterItem): void {
     const filter = _filter as unknown;
     if (!isRecord(filter) || filter.filterType !== TableColumnFilterTypeEnum.record) {
         throw new TypeError('Invalid table record filter.');
@@ -82,19 +110,82 @@ export function compileTableRecordFilter(_filter: ITableRecordFilterItem): (valu
         throw new TypeError('Invalid table record filter.');
     }
 
-    const keys = new Set(filter.values.map((value) => getRecordValueKey(value as RecordValue)));
-    if (filter.mode === FilterSelectionMode.Include) {
-        return (value) => keys.has(getRecordValueKey(value));
-    }
-    return (value) => !keys.has(getRecordValueKey(value));
+    filter.values.forEach((value) => getRecordValueKey(value as RecordValue));
+    validateTableDateGroups(_filter);
 }
 
 export function cloneTableRecordFilter(filter: ITableRecordFilterItem): ITableRecordFilterItem {
-    compileTableRecordFilter(filter);
+    validateRecordFilter(filter);
     return {
+        ...filter,
         filterType: TableColumnFilterTypeEnum.record,
         mode: filter.mode,
         values: filter.values.map((value) => value.type === RecordValueType.Blank ? { type: RecordValueType.Blank } : { ...value }),
+        ...(filter.dateGroupItems === undefined ? {} : { dateGroupItems: filter.dateGroupItems.map((item) => ({ ...item })) }),
+    };
+}
+
+export function validateTableDateGroups(filter: ITableManualFilterItem | ITableRecordFilterItem): void {
+    if (filter.dateGroupItems === undefined) {
+        return;
+    }
+    const validation = validateDateGroupSelection(filter);
+    if (validation.status === 'invalid') {
+        throw new TypeError(validation.reason);
+    }
+    if (filter.dateGroupItems.length && filter.filterType === TableColumnFilterTypeEnum.record &&
+        filter.mode === FilterSelectionMode.Exclude) {
+        throw new TypeError('Excluded table values cannot contain date groups.');
+    }
+}
+
+export function prepareTableDateGroups(
+    filter: ITableManualFilterItem | ITableRecordFilterItem,
+    context?: IDateGroupContext
+): Extract<DateGroupPreparation, { status: 'ready' }> | undefined {
+    validateTableDateGroups(filter);
+    if (!filter.dateGroupItems?.length) {
+        return undefined;
+    }
+    if (!context) {
+        throw new TypeError('Date group filters require an explicit date system.');
+    }
+    const preparation = prepareDateGroupFilter({ ...filter, dateGroupItems: filter.dateGroupItems }, context);
+    if (preparation.status !== 'ready') {
+        throw new TypeError(preparation.status === 'invalid' ? preparation.reason : `Unsupported calendar: ${preparation.calendarType}`);
+    }
+    return preparation;
+}
+
+const DATE_GROUP_VALUE_KEY = 'sheets-table.date-group-value';
+const includeValueInterceptor = (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly;
+
+/** Read current numeric results without display-only formatting; reuse preparation for one owner evaluation. */
+export function createTableDateGroupReader(sheet: Worksheet): (row: number, column: number) => number | null {
+    const patterns = new Map<string, (serial: number) => boolean>();
+    return (row, column) => {
+        const cell = sheet.getCellWithFilteredInterceptors(row, column, DATE_GROUP_VALUE_KEY, includeValueInterceptor);
+        if (!cell || cell.p || cell.v == null || cell.v === '' || cell.t === CellValueType.STRING ||
+            cell.t === CellValueType.FORCE_STRING || cell.t === CellValueType.BOOLEAN) {
+            return null;
+        }
+        const serial = typeof cell.v === 'number' || (cell.t === CellValueType.NUMBER &&
+            typeof cell.v === 'string' && cell.v.trim())
+            ? Number(cell.v)
+            : Number.NaN;
+        if (!Number.isFinite(serial)) {
+            return null;
+        }
+        const pattern = sheet.getComposedCellStyleByCellData(row, column, cell).n?.pattern;
+        if (!pattern) {
+            return null;
+        }
+        let accepts = patterns.get(pattern);
+        if (!accepts) {
+            accepts = prepareDateGroupFilterFormat(pattern);
+            patterns.set(pattern, accepts);
+        }
+        return accepts(serial) ? serial : null;
     };
 }
 

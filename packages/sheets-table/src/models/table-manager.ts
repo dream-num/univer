@@ -534,7 +534,7 @@ export class TableManager extends Disposable {
                         tableFilter.setFilterOutRows(
                             cachedFilteredOutRows.filter((row) => row >= startRow && row <= endRow)
                         );
-                    } else {
+                    } else if (!tableFilter.hasUnsupportedCriteria) {
                         tableFilter.doFilter(sheet, tableInstance.getTableFilterRange(), target.workbook.getDateSystem());
                     }
                 }

@@ -19,6 +19,7 @@ import {
     ICommandService,
     Inject,
     Injector,
+    IResourceManagerService,
     IUniverInstanceService,
     LocaleType,
     Plugin,
@@ -138,6 +139,51 @@ describe('sheet filter commands', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it.each([
+        ['column', 1],
+        ['clear', 1],
+        ['remove', 1],
+        ['clear', 2],
+        ['column', 2],
+    ] as const)('restores imported calendar criteria and cache after %s with %s columns', async (action, count) => {
+        const resourceManager = univer.__getInjector().get(IResourceManagerService);
+        const original = {
+            ref: { startRow: 0, endRow: 3, startColumn: 0, endColumn: count - 1 },
+            filterColumns: Array.from({ length: count }, (_, colId) => ({
+                colId,
+                filters: {
+                    filters: ['46023'],
+                    calendarType: 'japan',
+                    dateGroupItems: [{ dateTimeGrouping: 'month', year: 2026, month: 1 }],
+                },
+            })),
+            cachedFilteredOut: [2],
+        };
+        resourceManager.loadResources(unitId, [{ name: 'SHEET_FILTER_PLUGIN', data: JSON.stringify({ [subUnitId]: original }) }]);
+        expect(sheetsFilterService.getFilterModel(unitId, subUnitId)?.serialize()).toEqual(original);
+        const command = action === 'remove' ? RemoveSheetFilterCommand : ClearSheetsFilterCriteriaCommand;
+        const result = action === 'column'
+            ? await commandService.executeCommand(SetSheetsFilterCriteriaCommand.id, { unitId, subUnitId, col: 0, criteria: null })
+            : await commandService.executeCommand(command.id, { unitId, subUnitId });
+        expect(result).toBe(true);
+        if (action === 'clear' || count === 1) {
+            expect(sheetsFilterService.getFilterModel(unitId, subUnitId)?.filteredOutRows.size ?? 0).toBe(0);
+        }
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(sheetsFilterService.getFilterModel(unitId, subUnitId)?.serialize()).toEqual(original);
+        const saved = sheetsFilterService.getFilterModel(unitId, subUnitId)!.serialize();
+        resourceManager.loadResources(unitId, [{ name: 'SHEET_FILTER_PLUGIN', data: JSON.stringify({ [subUnitId]: saved }) }]);
+        expect(sheetsFilterService.getFilterModel(unitId, subUnitId)?.serialize()).toEqual(original);
+        expect(await commandService.executeCommand(SetSheetsFilterCriteriaCommand.id, {
+            unitId,
+            subUnitId,
+            col: 0,
+            criteria: original.filterColumns[0],
+        })).toBe(false);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(sheetsFilterService.getFilterModel(unitId, subUnitId)?.getFilterColumn(0)).toBeFalsy();
     });
 
     it('sets a filter range and applies criteria to the filtered rows', async () => {

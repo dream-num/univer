@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { BooleanNumber, IRange } from '@univerjs/core';
+import type { BooleanNumber, IDateGroupItem, IRange } from '@univerjs/core';
 
 /**
  * The filter types.
@@ -65,6 +65,10 @@ export interface IFilterColumn {
 export interface IFilters {
     blank?: true;
     filters?: Array<string>;
+    /** Positive calendar groups combined with literals and blank by OR. Empty groups keep legacy behavior. */
+    dateGroupItems?: IDateGroupItem[];
+    /** Preserve the OOXML calendar; unsupported calendars are retained without partial evaluation. */
+    calendarType?: string;
 }
 
 /**
@@ -106,8 +110,8 @@ export interface ICustomFilter {
 /**
  * Basic custom filter operators.
  *
- * @internal
  * doesNotContain, isBlank, isNotBlank are not defined in OOXML. They are represented by regex-like values.
+ * @internal
  */
 export enum CustomFilterOperator {
     /** "EQUAL" operator. */

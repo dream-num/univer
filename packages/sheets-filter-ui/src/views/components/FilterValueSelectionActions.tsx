@@ -16,7 +16,7 @@
 
 import { getIntlLocaleTag, LocaleService } from '@univerjs/core';
 import { Button } from '@univerjs/design';
-import { useDependency } from '@univerjs/ui';
+import { useDependency, useObservable } from '@univerjs/ui';
 import type { LocaleKey } from '../../locale/types';
 import type { ByValuesModel, IFilterByValueWithTreeItem } from '../../services/sheets-filter-panel.service';
 import { statisticFilterByValueItems } from '../../models/utils';
@@ -30,6 +30,7 @@ export function FilterValueSelectionActions({ model, items }: IFilterValueSelect
     const localeService = useDependency(LocaleService);
     const localeTag = getIntlLocaleTag(localeService.getCurrentLocale());
     const { checked, unchecked } = statisticFilterByValueItems(items);
+    const searchText = useObservable(model.searchString$, '', true);
 
     return (
         <div
@@ -42,7 +43,7 @@ export function FilterValueSelectionActions({ model, items }: IFilterValueSelect
                 <Button variant="text" size="small" disabled={!items.length} onClick={() => model.onCheckAllToggled(true)}>
                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.select-all')}
                 </Button>
-                <Button variant="text" size="small" disabled={!items.length} onClick={() => model.onCheckAllToggled(false)}>
+                <Button variant="text" size="small" disabled={!items.length || model.isDateGroupReadOnly} onClick={() => model.onCheckAllToggled(false)}>
                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.clear-selection')}
                 </Button>
             </div>
@@ -60,6 +61,25 @@ export function FilterValueSelectionActions({ model, items }: IFilterValueSelect
                     (checked + unchecked).toLocaleString(localeTag)
                 )}
             </span>
+            {searchText && !model.isDateGroupReadOnly && (
+                <div className="univer-flex univer-w-full univer-flex-wrap univer-items-center univer-gap-1">
+                    <span
+                        dir="auto"
+                        className="
+                          univer-w-full univer-text-xs univer-text-gray-500
+                          dark:!univer-text-gray-300
+                        "
+                    >
+                        {localeService.t<LocaleKey>('sheets-filter-ui.panel.search-replace-description')}
+                    </span>
+                    <Button variant="text" size="small" onClick={() => model.applySearchSelection(false)}>
+                        {localeService.t<LocaleKey>('sheets-filter-ui.panel.replace-search-selection')}
+                    </Button>
+                    <Button variant="text" size="small" onClick={() => model.applySearchSelection(true)}>
+                        {localeService.t<LocaleKey>('sheets-filter-ui.panel.append-search-selection')}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }

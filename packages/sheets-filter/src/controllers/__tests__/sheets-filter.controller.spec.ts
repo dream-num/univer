@@ -14,17 +14,42 @@
  * limitations under the License.
  */
 
-/* eslint-disable perfectionist/sort-imports */
-
 import type { IWorkbookData, Workbook } from '@univerjs/core';
-import { ICommandService, Inject, Injector, IUniverInstanceService, LocaleService, LocaleType, Plugin, RANGE_TYPE, RedoCommandId, sequenceExecute, UndoCommand, UndoCommandId, Univer, UniverInstanceType } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
+import type {
+    IInsertColCommandParams,
+    IInsertRowCommandParams,
+    IMoveColsCommandParams,
+    IMoveRowsCommandParams,
+    IRemoveRowColCommandParams,
+    IRemoveSheetCommandParams,
+    ISetRangeValuesMutationParams,
+    ISetSelectionsOperationParams,
+} from '@univerjs/sheets';
+import {
+    Direction,
+    ICommandService,
+    Inject,
+    Injector,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    Plugin,
+    RANGE_TYPE,
+    RedoCommandId,
+    sequenceExecute,
+    UndoCommand,
+    UndoCommandId,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     CopySheetCommand,
     InsertColByRangeCommand,
+    InsertColCommand,
     InsertColMutation,
     InsertRowByRangeCommand,
+    InsertRowCommand,
+    InsertRowMutation,
     InsertSheetMutation,
     MoveColsCommand,
     MoveColsMutation,
@@ -40,6 +65,8 @@ import {
     RemoveRowByRangeCommand,
     RemoveRowCommand,
     RemoveRowMutation,
+    RemoveSheetCommand,
+    RemoveSheetMutation,
     SetRangeValuesMutation,
     SetRowHiddenMutation,
     SetSelectionsOperation,
@@ -50,10 +77,15 @@ import {
     UniverSheetsPlugin,
     ZebraCrossingCacheController,
 } from '@univerjs/sheets';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    RemoveSheetsFilterMutation,
+    SetSheetsFilterCriteriaMutation,
+    SetSheetsFilterRangeMutation,
+} from '../../commands/mutations/sheets-filter.mutation';
+import { UniverSheetsFilterPlugin } from '../../plugin';
 import { SHEET_FILTER_SNAPSHOT_ID, SheetsFilterService } from '../../services/sheet-filter.service';
 import { SheetsFilterController } from '../sheets-filter.controller';
-import { UniverSheetsFilterPlugin } from '../../plugin';
-import { RemoveSheetsFilterMutation, SetSheetsFilterCriteriaMutation, SetSheetsFilterRangeMutation } from '../../commands/mutations/sheets-filter.mutation';
 
 function testWorkbookDataWithFilterFactory(): IWorkbookData {
     return {
@@ -893,3 +925,366 @@ describe('test controller of sheets filter', () => {
         });
     });
 });
+
+describe('SheetsFilterController structural edits', () => {
+    let univer: Univer;
+    let sheetsFilterService: SheetsFilterService;
+    let commandService: ICommandService;
+
+    beforeEach(() => {
+        const bed = createFilterControllerTestBed(createInterceptorWorkbook());
+        univer = bed.univer;
+        sheetsFilterService = bed.sheetsFilterService;
+        commandService = bed.commandService;
+        [InsertColCommand, InsertRowCommand, InsertRowMutation, RemoveSheetCommand, RemoveSheetMutation]
+            .forEach((command) => commandService.registerCommand(command));
+    });
+
+    afterEach(() => {
+        univer.dispose();
+    });
+
+    describe('Test "insert Command"', () => {
+        it('insert col command, in filter range', async () => {
+            const insertColCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 2,
+                    endColumn: 2,
+                    startRow: 0,
+                    endRow: 4,
+                    type: RANGE_TYPE.COLUMN,
+                },
+                direction: Direction.RIGHT,
+            } as IInsertColCommandParams;
+            await commandService.executeCommand(InsertColCommand.id, insertColCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 3, startRow: 1, endRow: 2 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([3]);
+        });
+
+        it('insert col command, before filter range', async () => {
+            const insertColCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 0,
+                    endColumn: 0,
+                    startRow: 0,
+                    endRow: 4,
+                    type: RANGE_TYPE.COLUMN,
+                },
+                direction: Direction.LEFT,
+            } as IInsertColCommandParams;
+            await commandService.executeCommand(InsertColCommand.id, insertColCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 2, endColumn: 3, startRow: 1, endRow: 2 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([3]);
+        });
+
+        it('insert row command, in filter range', async () => {
+            const insertRowCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 0,
+                    endColumn: 3,
+                    startRow: 2,
+                    endRow: 2,
+                    type: RANGE_TYPE.ROW,
+                },
+                direction: Direction.DOWN,
+            } as IInsertRowCommandParams;
+            await commandService.executeCommand(InsertRowCommand.id, insertRowCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 2, startRow: 1, endRow: 3 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([2]);
+        });
+
+        it('insert row command, before filter range', async () => {
+            const insertRowCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 0,
+                    endColumn: 3,
+                    startRow: 0,
+                    endRow: 0,
+                    type: RANGE_TYPE.ROW,
+                },
+                direction: Direction.UP,
+            } as IInsertRowCommandParams;
+            await commandService.executeCommand(InsertRowCommand.id, insertRowCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 2, startRow: 2, endRow: 3 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([2]);
+        });
+    });
+
+    describe('Test "remove Command"', () => {
+        it('remove col command, in filter range', async () => {
+            const removeColCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 1,
+                    endColumn: 1,
+                    startRow: 0,
+                    endRow: 4,
+                    type: RANGE_TYPE.COLUMN,
+                },
+                direction: Direction.RIGHT,
+            } as IRemoveRowColCommandParams;
+            await commandService.executeCommand(RemoveColCommand.id, removeColCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 1, startRow: 1, endRow: 2 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([1]);
+        });
+        it('remove col command, before filter range', async () => {
+            const removeColCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 0,
+                    endColumn: 0,
+                    startRow: 0,
+                    endRow: 4,
+                    type: RANGE_TYPE.COLUMN,
+                },
+                direction: Direction.RIGHT,
+            } as IRemoveRowColCommandParams;
+            await commandService.executeCommand(RemoveColCommand.id, removeColCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 0, endColumn: 1, startRow: 1, endRow: 2 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([1]);
+        });
+
+        it('remove row command, in filter range', async () => {
+            const removeRowCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 0,
+                    endColumn: 3,
+                    startRow: 1,
+                    endRow: 1,
+                    type: RANGE_TYPE.ROW,
+                },
+                direction: Direction.DOWN,
+            } as IRemoveRowColCommandParams;
+            await commandService.executeCommand(RemoveRowCommand.id, removeRowCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')).toBe(null);
+        });
+
+        it('remove row command, before filter range', async () => {
+            const removeRowCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                range: {
+                    startColumn: 0,
+                    endColumn: 3,
+                    startRow: 0,
+                    endRow: 0,
+                    type: RANGE_TYPE.ROW,
+                },
+                direction: Direction.DOWN,
+            } as IRemoveRowColCommandParams;
+            await commandService.executeCommand(RemoveRowCommand.id, removeRowCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 2, startRow: 0, endRow: 1 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([2]);
+        });
+    });
+
+    describe('Test "move Command"', () => {
+        it('move col command, filter column move to left', async () => {
+            const moveColCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                fromRange: {
+                    startColumn: 1,
+                    endColumn: 1,
+                    startRow: 0,
+                    endRow: 4,
+                    type: RANGE_TYPE.COLUMN,
+                },
+                toRange: { startColumn: 3, endColumn: 3, startRow: 0, endRow: 4, type: RANGE_TYPE.COLUMN },
+                direction: Direction.RIGHT,
+            } as IMoveColsCommandParams;
+            await commandService.executeCommand(SetSelectionsOperation.id, { unitId: 'workbookId', subUnitId: 'worksheetId', selections: [{ style: null, range: { startColumn: 1, endColumn: 1, startRow: 0, endRow: 4, rangeType: RANGE_TYPE.COLUMN }, primary: {} }] } as ISetSelectionsOperationParams);
+            await commandService.executeCommand(MoveColsCommand.id, moveColCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 1, startRow: 1, endRow: 2 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([1]);
+        });
+        it('move col command, filter column move to right', async () => {
+            const moveColCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                fromRange: {
+                    startColumn: 2,
+                    endColumn: 2,
+                    startRow: 0,
+                    endRow: 4,
+                    type: RANGE_TYPE.COLUMN,
+                },
+                toRange: { startColumn: 4, endColumn: 4, startRow: 0, endRow: 4, type: RANGE_TYPE.COLUMN },
+                direction: Direction.RIGHT,
+            } as IMoveColsCommandParams;
+            await commandService.executeCommand(SetSelectionsOperation.id, { unitId: 'workbookId', subUnitId: 'worksheetId', selections: [{ style: null, range: { startColumn: 2, endColumn: 2, startRow: 0, endRow: 4, rangeType: RANGE_TYPE.COLUMN }, primary: {} }] } as ISetSelectionsOperationParams);
+            await commandService.executeCommand(MoveColsCommand.id, moveColCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 3, startRow: 1, endRow: 2 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([3]);
+        });
+
+        it('move row command', async () => {
+            const moveRowCommandParams = {
+                unitId: 'workbookId',
+                subUnitId: 'worksheetId',
+                fromRange: {
+                    startColumn: 0,
+                    endColumn: 3,
+                    startRow: 2,
+                    endRow: 2,
+                    type: RANGE_TYPE.ROW,
+                },
+                toRange: { startColumn: 0, endColumn: 3, startRow: 4, endRow: 4, type: RANGE_TYPE.ROW },
+                direction: Direction.RIGHT,
+            } as IMoveRowsCommandParams;
+            await commandService.executeCommand(SetSelectionsOperation.id, { unitId: 'workbookId', subUnitId: 'worksheetId', selections: [{ style: null, range: { startColumn: 0, endColumn: 3, startRow: 2, endRow: 2, rangeType: RANGE_TYPE.ROW }, primary: {} }] } as ISetSelectionsOperationParams);
+            await commandService.executeCommand(MoveRowsCommand.id, moveRowCommandParams);
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getRange()).toStrictEqual({ startColumn: 1, endColumn: 2, startRow: 1, endRow: 3 });
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId')!.getAllFilterColumns().map((x) => x[0])).toStrictEqual([2]);
+        });
+    });
+
+    describe('Test "remove sheet Command"', () => {
+        it('remove sheet command', async () => {
+            const removeSheetCommandParams = { unitId: 'workbookId', subUnitId: 'worksheetId' } as IRemoveSheetCommandParams;
+            expect(await commandService.executeCommand(RemoveSheetCommand.id, removeSheetCommandParams)).toBeTruthy();
+            expect(sheetsFilterService.getFilterModel('workbookId', 'worksheetId') === null).toBeTruthy();
+        });
+    });
+});
+
+function createInterceptorWorkbook(): IWorkbookData {
+    return {
+        id: 'workbookId',
+        sheetOrder: ['worksheetId'],
+        name: 'UniverSheet Demo',
+        appVersion: '3.0.0-alpha',
+        locale: LocaleType.ZH_CN,
+        styles: {},
+        sheets: {
+            worksheetId: {
+                name: '工作表1',
+                id: 'worksheetId',
+                tabColor: '',
+                hidden: 0,
+                rowCount: 1000,
+                columnCount: 20,
+                zoomRatio: 1,
+                scrollTop: 0,
+                scrollLeft: 0,
+                defaultColumnWidth: 73,
+                defaultRowHeight: 19,
+                mergeData: [],
+                cellData: {
+                    0: {
+                        0: {
+                            v: 'A1',
+                        },
+                        1: {
+                            v: 'B1',
+                        },
+                        2: {
+                            v: 'C1',
+                        },
+                        3: {
+                            v: 'D1',
+                        },
+                    },
+                    1: {
+                        0: {
+                            v: 'A2',
+                        },
+                        1: {
+                            v: 'B2',
+                        },
+                        2: {
+                            v: 'C2',
+                        },
+                        3: {
+                            v: 'D2',
+                        },
+                    },
+                    2: {
+                        0: {
+                            v: 'A3',
+                        },
+                        1: {
+                            v: 'B3',
+                        },
+                        2: {
+                            v: 'C3',
+                        },
+                        3: {
+                            v: 'D3',
+                        },
+                    },
+                    3: {
+                        0: {
+                            v: 'A4',
+                        },
+                        1: {
+                            v: 'B4',
+                        },
+                        2: {
+                            v: 'C4',
+                        },
+                        3: {
+                            v: 'D4',
+                        },
+                    },
+                    4: {
+                        0: {
+                            v: 'A5',
+                        },
+                        1: {
+                            v: 'B5',
+                        },
+                        2: {
+                            v: 'C5',
+                        },
+                        3: {
+                            v: 'D5',
+                        },
+                    },
+                },
+                showGridlines: 1,
+                rightToLeft: 0,
+            },
+            sheet1: {
+                name: 'sheet1',
+                id: 'sheet1',
+                cellData: {},
+            },
+        },
+        resources: [
+            {
+                name: SHEET_FILTER_SNAPSHOT_ID,
+                data: JSON.stringify({
+                    worksheetId: {
+                        ref: {
+                            startColumn: 1,
+                            endColumn: 2,
+                            startRow: 1,
+                            endRow: 2,
+                        },
+
+                        filterColumns: [{
+                            colId: 2,
+                            filters: {
+                                filters: ['1'],
+                            },
+                        }],
+                        cachedFilteredOut: [],
+                    },
+                }),
+            },
+        ],
+    };
+};

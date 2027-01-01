@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { FilterSelectionMode, IRange, IStyleData, Nullable, RecordValue } from '@univerjs/core';
+import type { FilterSelectionMode, IDateGroupItem, IRange, IStyleData, Nullable, RecordValue } from '@univerjs/core';
 import type {
     SheetsTableButtonStateEnum,
     SheetsTableSortStateEnum,
@@ -88,6 +88,8 @@ export interface ITableManualFilterItem {
     filterType: TableColumnFilterTypeEnum.manual;
     values: string[];
     isAllSelected?: boolean;
+    dateGroupItems?: IDateGroupItem[];
+    calendarType?: string;
 }
 
 /**
@@ -114,6 +116,9 @@ export interface ITableRecordFilterItem {
     filterType: TableColumnFilterTypeEnum.record;
     mode: FilterSelectionMode.Include | FilterSelectionMode.Exclude;
     values: RecordValue[];
+    /** Date groups are combined with included values using OR; excluded values cannot contain groups. */
+    dateGroupItems?: IDateGroupItem[];
+    calendarType?: string;
 }
 
 export interface ITableDateFilterInfo {

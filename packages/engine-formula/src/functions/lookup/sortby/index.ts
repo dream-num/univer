@@ -210,25 +210,56 @@ export class Sortby extends BaseFunction {
             ? values.every((value) => value?.isNumber())
             : values.every((value) => value?.isString() && !/[^a-z0-9]/i.test(String(value.getValue()))));
         const cache = source.getCalculationCache();
+        const columnCount = source.getColumnCount();
+        if (!cache?.probingArrayReads && !byColumn && columnCount === 1) {
+            // A single data column has no wide payload to avoid transposing.
+            const rows = this._transposeArray(this._transposeArray(source.getArrayValue()).concat(byArrays));
+            const compare = this._sort(columnCount, sortOrders);
+            const sorted = simple
+                ? rows.sort(compare)
+                : getSortIndices(rows.length, (left, right) => compare(rows[left], rows[right])).map((index) => rows[index]);
+            return sorted.map((row) => row.slice(0, columnCount));
+        }
+
+        const order = this._sortIndices(byArrays, sortOrders, simple);
         if (cache?.probingArrayReads) {
             // All keys affect the order. Only the selected output cells consume payload reads.
-            const keys = this._transposeArray(byArrays);
-            const compare = this._sort(0, sortOrders);
-            const compareIndices = (left: number, right: number) => compare(keys[left], keys[right]);
-            const order = simple
-                ? Array.from({ length: keys.length }, (_, index) => index).sort(compareIndices)
-                : getSortIndices(keys.length, compareIndices);
-            return mapCycleValues(cache, source.getRowCount(), source.getColumnCount(), (row, column) =>
+            return mapCycleValues(cache, source.getRowCount(), columnCount, (row, column) =>
                 byColumn ? source.get(row, order[column]) : source.get(order[row], column));
         }
 
-        const values = byColumn ? source.getArrayValue() : this._transposeArray(source.getArrayValue());
-        const rows = this._transposeArray(values.concat(byArrays));
-        const compare = this._sort(values.length, sortOrders);
-        const sorted = simple
-            ? rows.sort(compare)
-            : getSortIndices(rows.length, (left, right) => compare(rows[left], rows[right])).map((index) => rows[index]);
-        return byColumn ? this._transposeArray(sorted).slice(0, values.length) : sorted.map((row) => row.slice(0, values.length));
+        const values = source.getArrayValue();
+        if (byColumn) {
+            return values.map((row) => order.map((index) => row[index]));
+        }
+        return order.map((index) => {
+            const row = values[index].slice(0, columnCount);
+            if (row.length < columnCount) {
+                row.length = columnCount;
+            }
+            return row;
+        });
+    }
+
+    private _sortIndices(byArrays: Nullable<BaseValueObject>[][], sortOrders: Array<1 | -1>, simple: boolean) {
+        const compare = createSortCompare();
+        const primary = byArrays[0];
+        const primaryOrder = sortOrders[0];
+        const compareIndices = (a: number, b: number) => {
+            let result = compareSortValues(primary[a], primary[b], primaryOrder, compare);
+            if (result === 0) {
+                for (let i = 1; i < sortOrders.length; i++) {
+                    result = compareSortValues(byArrays[i][a], byArrays[i][b], sortOrders[i], compare);
+                    if (result !== 0) {
+                        return result;
+                    }
+                }
+            }
+            return result;
+        };
+        return simple
+            ? Array.from({ length: primary.length }, (_, index) => index).sort(compareIndices)
+            : getSortIndices(primary.length, compareIndices);
     }
 
     private _getByArraysAndSortOrders(variants: BaseValueObject[], r: number, c: number, byArray1ColumnCount: number, readArrays: boolean) {

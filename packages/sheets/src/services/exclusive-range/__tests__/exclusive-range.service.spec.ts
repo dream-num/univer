@@ -52,4 +52,28 @@ describe('ExclusiveRangeService', () => {
             { groupId: 'group-b', range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } },
         ]);
     });
+
+    it('checks whether a sheet or range intersects registered exclusive ranges', () => {
+        const rangeA = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+        const rangeB = { startRow: 5, endRow: 6, startColumn: 5, endColumn: 6 };
+
+        expect(service.hasExclusiveRange('book-1', 'sheet-1')).toBe(false);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1', rangeA)).toBe(false);
+
+        service.addExclusiveRange('book-1', 'sheet-1', 'feature-a', [{ groupId: 'g1', range: rangeA }]);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1')).toBe(true);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1', { startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 })).toBe(true);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1', { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 })).toBe(false);
+
+        // Clearing a feature leaves an empty array entry; hasExclusiveRange should skip it
+        // and still detect ranges registered under other features.
+        service.clearExclusiveRanges('book-1', 'sheet-1', 'feature-a');
+        expect(service.hasExclusiveRange('book-1', 'sheet-1')).toBe(false);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1', rangeA)).toBe(false);
+
+        service.addExclusiveRange('book-1', 'sheet-1', 'feature-b', [{ groupId: 'g2', range: rangeB }]);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1')).toBe(true);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1', rangeA)).toBe(false);
+        expect(service.hasExclusiveRange('book-1', 'sheet-1', { startRow: 6, endRow: 8, startColumn: 6, endColumn: 8 })).toBe(true);
+    });
 });

@@ -178,6 +178,14 @@ export function getGeneralNumberDisplayText(
         return displayText;
     }
 
+    for (let decimalPlaces = GENERAL_NUMBER_MAX_SIGNIFICANT_DIGITS; decimalPlaces >= 0; decimalPlaces--) {
+        const candidate = String(Number(value.toFixed(decimalPlaces)));
+        if (Number(candidate) !== 0 && !candidate.includes('e')
+            && FontCache.getMeasureText(candidate, fontString).width + roundingReserveWidth <= availableWidth) {
+            return candidate;
+        }
+    }
+
     let bestFit = '';
     for (let decimalPlaces = 0; decimalPlaces < GENERAL_NUMBER_MAX_SIGNIFICANT_DIGITS; decimalPlaces++) {
         const pattern = decimalPlaces === 0 ? '0E+00' : `0.${'#'.repeat(decimalPlaces)}E+00`;

@@ -730,6 +730,21 @@ describe('General number display', () => {
         expect(getGeneralNumberDisplayText(800510403, '800510403', '13.33px SimSun', 66)).toBe('8.01E+08');
         expect(getGeneralNumberDisplayText(148706409, '148706409', '13.33px SimSun', 70)).toBe('148706409');
     });
+
+    it('rounds decimals to fit before using scientific notation', () => {
+        vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text) => ({
+            fontBoundingBoxAscent: 0,
+            fontBoundingBoxDescent: 0,
+            actualBoundingBoxAscent: 0,
+            actualBoundingBoxDescent: 0,
+            width: text.length * 7,
+        }));
+
+        expect(getGeneralNumberDisplayText(1 / 3, '0.3333333333333333', '13.33px SimSun', 66)).toBe('0.333333');
+        expect(getGeneralNumberDisplayText(1234.56789, '1234.56789', '13.33px SimSun', 66)).toBe('1234.568');
+        expect(getGeneralNumberDisplayText(2.718281828459, '2.718281828459', '13.33px SimSun', 66)).toBe('2.718282');
+        expect(getGeneralNumberDisplayText(-1 / 3, '-0.3333333333333333', '13.33px SimSun', 66)).toBe('-0.33333');
+    });
 });
 
 describe('Custom number display', () => {

@@ -26,7 +26,15 @@ import type {
     Nullable,
     ObjectMatrix,
 } from '@univerjs/core';
-import { CellValueType, getDisplayValueFromCell, HorizontalAlign, TextDecoration, Tools, WrapStrategy } from '@univerjs/core';
+import {
+    CellValueType,
+    getDisplayValueFromCell,
+    HorizontalAlign,
+    TextDecoration,
+    Tools,
+    trackRecovery,
+    WrapStrategy,
+} from '@univerjs/core';
 import type { IBoundRectNoAngle } from '../../../basics/vector2';
 import type { UniverRenderingContext } from '../../../context';
 import type { IDocumentRenderBounds } from '../../docs/doc-component';
@@ -217,8 +225,8 @@ export class Font extends SheetExtension {
         if (this._imageFallback.complete && this._imageFallback.naturalWidth > 0) {
             try {
                 ctx.drawImage(this._imageFallback, x, y, width, height);
-            } catch (e) {
-                console.error('Failed to draw fallback image:', e);
+            } catch {
+                trackRecovery({ operation: 'Font.drawFallback', outcome: 'fallback' });
             }
         }
     }

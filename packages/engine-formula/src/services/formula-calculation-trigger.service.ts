@@ -24,6 +24,7 @@ import {
     Optional,
     Rectangle,
     RegionService,
+    trackRecovery,
 } from '@univerjs/core';
 import { distinctUntilChanged, map, skip } from 'rxjs';
 import type { IDirtyUnitFeatureMap } from '../basics/common';
@@ -186,9 +187,9 @@ export class FormulaCalculationTriggerService extends Disposable {
                     if (!stopped && !this._disposed) {
                         this._logService.warn('[FormulaCalculationTriggerService]', 'Formula calculation stop was cancelled');
                     }
-                }, (error) => {
+                }, () => {
                     if (!this._disposed) {
-                        this._logService.error('[FormulaCalculationTriggerService]', 'Failed to stop formula calculation', error);
+                        trackRecovery({ operation: 'Formula.stopCalculation', outcome: 'failed' }, this._logService.diagnostics);
                     }
                 });
             }
@@ -219,7 +220,7 @@ export class FormulaCalculationTriggerService extends Disposable {
         if (error === undefined) {
             this._logService.warn('[FormulaCalculationTriggerService]', 'Formula calculation start was cancelled');
         } else {
-            this._logService.error('[FormulaCalculationTriggerService]', 'Failed to start formula calculation', error);
+            trackRecovery({ operation: 'Formula.startCalculation', outcome: 'failed' }, this._logService.diagnostics);
         }
         this._executionInProgress = false;
         this._stopRequested = false;

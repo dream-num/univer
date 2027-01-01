@@ -15,7 +15,7 @@
  */
 
 import type { IDisposable } from '@univerjs/core';
-import { createIdentifier, IConfigService } from '@univerjs/core';
+import { createIdentifier, diagnose, IConfigService, UniverError } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
 import type { IUniverUIConfig } from '../config/config';
 import { UI_PLUGIN_CONFIG_KEY } from '../config/config';
@@ -377,7 +377,7 @@ export class FontService implements IFontService, IDisposable {
     addFont(font: IFontConfig): void {
         const existingFont = this.getFontByValue(font.value);
         if (existingFont) {
-            throw new Error(`[FontService]: Font with value "${font.value}" already exists.`);
+            diagnose(UniverError.Fail.UI.DuplicateFont, font.value);
         }
 
         const updatedFonts = [...this.getFonts(), font].sort();
@@ -388,7 +388,7 @@ export class FontService implements IFontService, IDisposable {
         const fonts = this.getFonts();
         const fontIndex = fonts.findIndex((font) => font.value === value);
         if (fontIndex === -1) {
-            throw new Error(`Font with value "${value}" not found.`);
+            diagnose(UniverError.Fail.UI.FontNotFound, value);
         }
 
         const updatedFont = { ...fonts[fontIndex], ...updates };

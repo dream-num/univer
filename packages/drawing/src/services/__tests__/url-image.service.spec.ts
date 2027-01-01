@@ -43,14 +43,14 @@ describe('URLImageService', () => {
     });
 
     it('should fall back to original url when custom downloader fails', async () => {
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
         service.registerURLImageDownloader(async () => {
             throw new Error('downloader failed');
         });
 
         await expect(service.getImage('https://example.com/image.png')).resolves.toBe('https://example.com/image.png');
-        expect(errorSpy).toHaveBeenCalledTimes(1);
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('[Univer] Image.customDownload: fallback');
     });
 
     it('should download blob through converted base64 when custom downloader succeeds', async () => {
@@ -72,7 +72,7 @@ describe('URLImageService', () => {
 
     it('should fall back to the original url when custom blob download fails', async () => {
         const blob = new Blob(['image']);
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const requestedUrls: string[] = [];
         const fetchMock = async (url: string) => {
             requestedUrls.push(url);
@@ -88,6 +88,6 @@ describe('URLImageService', () => {
 
         await expect(service.downloadImage('https://example.com/image.png')).resolves.toBe(blob);
         expect(requestedUrls).toEqual(['https://example.com/image.png']);
-        expect(errorSpy).toHaveBeenCalledTimes(1);
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('[Univer] Image.customDownload: fallback');
     });
 });

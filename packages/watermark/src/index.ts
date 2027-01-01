@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export {
     WATERMARK_IMAGE_ALLOW_IMAGE_LIST,
     WatermarkImageBaseConfig,

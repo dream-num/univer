@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export { getFontStyleString, resolveDocumentDefaultFont } from './basics/tools';
 export { setDocsCustomBlockRenderViewportProvider } from './components/docs/custom-block-render-viewport';
 export type { DocumentPageReferenceReader, IDocumentPageReferenceResult, IDocumentReferenceLayoutPage } from './components/docs/document-reference-layout';

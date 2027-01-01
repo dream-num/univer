@@ -24,6 +24,7 @@ import {
     createParagraphId,
     CustomRangeType,
     DEFAULT_WORKSHEET_ROW_HEIGHT,
+    diagnose,
     generateRandomId,
     getNumfmtParseValueFilter,
     isDefaultFormat,
@@ -31,6 +32,7 @@ import {
     numfmt,
     ObjectMatrix,
     skipParseTagNames,
+    UniverError,
 } from '@univerjs/core';
 import { handleStringToStyle, textTrim } from '@univerjs/ui';
 import type {
@@ -105,7 +107,7 @@ export class HtmlToUSMService {
 
     static use(plugin: IPastePlugin) {
         if (this._pluginList.includes(plugin)) {
-            throw new Error(`Univer paste plugin ${plugin.name} already added`);
+            diagnose(UniverError.Fail.Clipboard.DuplicatePastePlugin, plugin.name);
         }
 
         this._pluginList.push(plugin);

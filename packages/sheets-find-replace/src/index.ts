@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export { SheetReplaceCommand } from './commands/commands/sheet-replace.command';
 export type { IUniverSheetsFindReplaceConfig } from './config/config';
 export { SheetsFindReplaceController } from './controllers/sheet-find-replace.controller';

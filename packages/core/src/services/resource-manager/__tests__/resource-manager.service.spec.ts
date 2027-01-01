@@ -107,7 +107,7 @@ describe('ResourceManagerService', () => {
     it('should load, unload and log parsing errors', () => {
         const loaded: unknown[] = [];
         const unloaded: string[] = [];
-        const errorSpy = vi.spyOn(logService, 'error');
+        const errorSpy = vi.spyOn(logService.diagnostics, 'onRecovery');
 
         service.registerPluginResource({
             pluginName: 'SHEET_TEST_PLUGIN',

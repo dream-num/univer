@@ -15,10 +15,6 @@
  */
 
 import type { IRange, Nullable } from '@univerjs/core';
-import type { IDirtyUnitDefinedNameMap, IExprTreeNode, ISuperTable } from '../../basics/common';
-import type { IFunctionNames } from '../../basics/function';
-import type { IDefinedNamesServiceParam } from '../../services/defined-names.service';
-import type { ISequenceArray, ISequenceNode } from '../utils/sequence';
 import {
     AbsoluteRefType,
     Disposable,
@@ -28,6 +24,10 @@ import {
     moveRangeByOffset,
     Tools,
 } from '@univerjs/core';
+import type { IDirtyUnitDefinedNameMap, IExprTreeNode, ISuperTable } from '../../basics/common';
+import type { IFunctionNames } from '../../basics/function';
+import type { IDefinedNamesServiceParam } from '../../services/defined-names.service';
+import type { ISequenceArray, ISequenceNode } from '../utils/sequence';
 import { FormulaAstLRU } from '../../basics/cache-lru';
 import { ERROR_TYPE_COUNT_ARRAY, ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
 import { normalizeFunctionToken } from '../../basics/function';
@@ -2349,9 +2349,6 @@ export class LexerTreeBuilder extends Disposable {
                 if (item instanceof LexerNode) {
                     const varName = item.getChildren()[0];
                     if (typeof varName === 'string') {
-                        if (this._lambdaFunctionParameterSet.has(varName)) {
-                            console.error(`Lambda parameter name "${varName}" is duplicated.`);
-                        }
                         this._lambdaFunctionParameterSet.add(varName);
 
                         formulaStrings.push(`${this._xlpmPrefix}${varName}`);
@@ -2380,9 +2377,6 @@ export class LexerTreeBuilder extends Disposable {
                 if (item instanceof LexerNode && i % 2 === 0) {
                     const varName = item.getChildren()[0];
                     if (typeof varName === 'string') {
-                        if (this._lambdaFunctionParameterSet.has(varName)) {
-                            console.error(`Let variable name "${varName}" is duplicated.`);
-                        }
                         this._lambdaFunctionParameterSet.add(varName);
                         formulaStrings.push(`${this._xlpmPrefix}${varName}`);
                         this._hasNewExcelFunction = true;

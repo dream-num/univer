@@ -15,11 +15,19 @@
  */
 
 import type { Injector, ITextStyle } from '@univerjs/core';
+import {
+    DataStreamTreeTokenType,
+    diagnose,
+    ICommandService,
+    Tools,
+    UniverError,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
+import { FBaseInitialable } from '@univerjs/core/facade';
 import type { FDocument } from './f-document';
 import type { IFDocumentTextRange } from './utils';
-import { DataStreamTreeTokenType, ICommandService, Tools, UpdateDocsAttributeType } from '@univerjs/core';
-import { FBaseInitialable } from '@univerjs/core/facade';
 import { buildPlainTextInsertBody, normalizePlainTextDataStream, replaceBodyRange, retainBodyRange } from './utils';
+import '@univerjs/docs';
 
 /** A clipped text-style run in document offsets. */
 export interface IFDocumentTextStyleRun {
@@ -269,7 +277,7 @@ export class FDocumentTextRange extends FBaseInitialable {
             this._endOffset < this._startOffset ||
             this._endOffset > bodyLength
         ) {
-            throw new RangeError(`Invalid document text range [${this._startOffset}, ${this._endOffset}) for body length ${bodyLength}.`);
+            diagnose(UniverError.Fail.Document.TextRangeOutOfBounds, this._startOffset, this._endOffset, bodyLength);
         }
     }
 

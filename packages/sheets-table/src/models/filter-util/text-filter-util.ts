@@ -45,7 +45,6 @@ export function getTextFilterExecuteFunc(filter: ITableStringFilterInfo) {
         case TableStringCompareTypeEnum.EndsWith:
             return createTextMatcher(`*${expectedValue}`);
         default:
-            console.error(`Unknown filter operator: ${filter.compareType}`);
             return () => true;
     }
 }

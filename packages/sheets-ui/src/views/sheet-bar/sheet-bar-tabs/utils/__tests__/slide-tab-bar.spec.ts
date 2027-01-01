@@ -19,7 +19,6 @@ import { SlideTabBar, SlideTabItem } from '../slide-tab-bar';
 
 const originalRequestAnimationFrame = window.requestAnimationFrame;
 const originalCancelAnimationFrame = window.cancelAnimationFrame;
-const originalConsoleError = console.error;
 
 function rect(x: number, width: number, y = 0, height = 24): DOMRect {
     return {
@@ -41,7 +40,6 @@ class TestSlideEvents {
     readonly changedTabs: Array<{ event: MouseEvent; id: string }> = [];
     readonly changedNames: Array<{ id: string; name: string }> = [];
     nameCheckAlerts: string[] = [];
-    errorCount = 0;
 
     createConfig(root: HTMLDivElement) {
         return {
@@ -136,7 +134,6 @@ describe('slide-tab-bar', () => {
         vi.useRealTimers();
         window.requestAnimationFrame = originalRequestAnimationFrame;
         window.cancelAnimationFrame = originalCancelAnimationFrame;
-        console.error = originalConsoleError;
         document.body.innerHTML = '';
     });
 
@@ -166,11 +163,9 @@ describe('slide-tab-bar', () => {
         bar.flipPage(-1);
         bar.scrollToItem(2);
 
-        console.error = () => {
-            events.errorCount += 1;
-        };
+        const statesBeforeInvalidIndex = events.scrollStates.slice();
         bar.scrollToItem(99);
-        expect(events.errorCount).toBe(1);
+        expect(events.scrollStates).toEqual(statesBeforeInvalidIndex);
         expect(events.scrollStates.length).toBeGreaterThan(0);
 
         bar.update(1);

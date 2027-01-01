@@ -16,6 +16,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Injector } from '../../../common/di';
+import { diagnose, trackRecovery, UniverError } from '../../../error/diagnostics';
 import { DesktopLogService, ILogService, LogLevel } from '../log.service';
 
 function createService(): ILogService {
@@ -40,12 +41,29 @@ describe('DesktopLogService', () => {
         service.debug('debug');
         service.log('log');
         service.warn('warn');
-        service.error('error');
+        diagnose(service.diagnostics!, UniverError.Report.Plugin.VersionMismatch, '1', '2');
 
         expect(debugSpy).not.toHaveBeenCalled();
         expect(logSpy).not.toHaveBeenCalled();
         expect(warnSpy).toHaveBeenCalledWith('warn');
-        expect(errorSpy).toHaveBeenCalledWith('error');
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('U10036'));
+    });
+
+    it('keeps tagged error logs independent of diagnostic reports at the error level', () => {
+        const service = createService();
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const onReport = vi.fn();
+        service.diagnostics!.onReport = onReport;
+        const cause = new Error('Connection failed');
+
+        service.setLogLevel(LogLevel.ERROR);
+        service.error('[host]', cause);
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('\x1B[97;104m[host]\x1B[0m', cause);
+        expect(onReport).not.toHaveBeenCalled();
+
+        diagnose(service.diagnostics!, UniverError.Report.Plugin.VersionMismatch, '1', '2');
+        expect(errorSpy).toHaveBeenCalledTimes(2);
+        expect(onReport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'U10036' }));
     });
 
     it('should format tagged messages when logging', () => {
@@ -78,8 +96,10 @@ describe('DesktopLogService', () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
         service.setLogLevel(LogLevel.SILENT);
-        service.warn('warn');
         service.error('error');
+        service.warn('warn');
+        diagnose(service.diagnostics!, UniverError.Report.Plugin.VersionMismatch, '1', '2');
+        trackRecovery({ operation: 'Clipboard.read', outcome: 'fallback' }, service.diagnostics);
         service.deprecate('deprecated');
 
         expect(warnSpy).not.toHaveBeenCalled();

@@ -15,6 +15,8 @@
  */
 
 import type { IBatchAllowedResponse, ICollaborator, ICreateRequest, IListPermPointResponse } from '@univerjs/protocol';
+import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
+import { BehaviorSubject, Subject } from 'rxjs';
 import type { IDisposable } from '../../common/di';
 import type {
     IObjectPermissionRule,
@@ -22,9 +24,8 @@ import type {
     ObjectPermissionRuleModel,
 } from './object-permission-rule.model';
 import type { IPermissionPoint } from './type';
-import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
-import { BehaviorSubject, Subject } from 'rxjs';
 import { Inject, Injector } from '../../common/di';
+import { diagnose, trackRecovery, UniverError } from '../../error/diagnostics';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { IAuthzIoService } from '../authz-io/type';
 import { ICommandService } from '../command/command.service';
@@ -128,7 +129,7 @@ export class ObjectPermissionService extends Disposable {
 
     registerRuleModel(rootType: UnitObject, model: ObjectPermissionRuleModel, mutationId: string, batchMutationId?: string): IDisposable {
         if (this._models.has(rootType)) {
-            throw new Error('Object permission rule model already registered.');
+            diagnose(UniverError.Fail.ObjectPermission.DuplicateRuleModel);
         }
         this._models.set(rootType, { model, mutationId, batchMutationId });
         const subscription = model.changed$.subscribe((unitId) => {
@@ -148,7 +149,7 @@ export class ObjectPermissionService extends Disposable {
             });
             this._revision.next(this._revision.value + 1);
             if (this._initialized.has(unitId)) {
-                this.refreshUnit(unitId).catch((error: unknown) => this._logService.error(error));
+                this.refreshUnit(unitId).catch(() => trackRecovery({ operation: 'Permission.refreshUnit', outcome: 'failed' }, this._logService.diagnostics));
             }
         });
         return this.disposeWithMe(toDisposable(() => {
@@ -180,8 +181,8 @@ export class ObjectPermissionService extends Disposable {
             subscription.unsubscribe();
         });
         ids.forEach((id) => this._permissions.updatePermissionPoint(id, false));
-        this.refreshUnit(target.unitId).catch((error: unknown) => {
-            this._logService.error(error);
+        this.refreshUnit(target.unitId).catch(() => {
+            trackRecovery({ operation: 'Permission.initializeUnit', outcome: 'failed' }, this._logService.diagnostics);
         });
     }
 
@@ -242,7 +243,7 @@ export class ObjectPermissionService extends Disposable {
     private async _commitRule(target: IObjectPermissionTarget, rule: IObjectPermissionRule | null, expectedId: string | undefined): Promise<void> {
         const registration = this._models.get(ROOT_OBJECT_TYPES[target.objectType]!);
         if (!registration) {
-            throw new Error('Object permission rule model is not registered.');
+            diagnose(UniverError.Fail.ObjectPermission.RuleModelMissing);
         }
         const previous = this._getRule(target) ?? null;
         if (previous?.permissionId !== expectedId) {

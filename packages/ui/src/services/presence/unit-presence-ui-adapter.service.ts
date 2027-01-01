@@ -16,7 +16,7 @@
 
 import type { IDisposable, UniverInstanceType } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import { createIdentifier, Disposable, toDisposable } from '@univerjs/core';
+import { createIdentifier, diagnose, Disposable, toDisposable, UniverError } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
 
 export interface IUnitPresencePoint {
@@ -81,7 +81,7 @@ export class UnitPresenceUIAdapterRegistry extends Disposable implements IUnitPr
 
     register(adapter: IUnitPresenceUIAdapter): IDisposable {
         if (this._adapters.has(adapter.unitType)) {
-            throw new Error(`A unit presence adapter is already registered for UniverInstanceType "${adapter.unitType}".`);
+            diagnose(UniverError.Fail.UI.DuplicatePresenceAdapter, adapter.unitType);
         }
 
         this._adapters.set(adapter.unitType, adapter);

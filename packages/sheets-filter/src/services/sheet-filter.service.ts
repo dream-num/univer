@@ -247,8 +247,7 @@ export class SheetsFilterService extends Disposable {
                 this._activeFilterModel$.next(null);
                 return;
             }
-        } catch (err) {
-            console.error('[SheetsFilterService]: could not get active workbook!', err);
+        } catch {
             return;
         }
 

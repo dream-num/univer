@@ -63,7 +63,6 @@ export type IComposeInterceptors<T = any, C = any> = (
 export const composeInterceptors = <T, C>(interceptors: Array<IInterceptor<T, C>>) =>
 
     function (initialValue: Nullable<T>, context: C) {
-        let index = -1;
         let value: Nullable<T> = initialValue;
         let nextCalled = false;
 
@@ -73,12 +72,6 @@ export const composeInterceptors = <T, C>(interceptors: Array<IInterceptor<T, C>
         };
 
         for (let i = 0; i < interceptors.length; i++) {
-            if (i <= index) {
-                throw new Error('[SheetInterceptorService]: next() called multiple times!');
-            }
-
-            index = i;
-
             const interceptor = interceptors[i];
             nextCalled = false;
 
@@ -195,16 +188,9 @@ export const composeAsyncInterceptors = <T, C>(
     interceptors: Array<IAsyncInterceptor<T, C>>
 ): ((initialValue: Nullable<T>, context: C) => Promise<Nullable<T>>) => {
     return async function (initialValue: Nullable<T>, context: C) {
-        let index = -1;
         let value: Nullable<T> = initialValue;
 
         for (let i = 0; i <= interceptors.length; i++) {
-            if (i <= index) {
-                throw new Error('[SheetInterceptorService]: next() called multiple times!');
-            }
-
-            index = i;
-
             if (i === interceptors.length) {
                 return value;
             }

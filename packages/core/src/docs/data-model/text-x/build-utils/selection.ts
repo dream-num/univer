@@ -16,6 +16,7 @@
 
 import type { ITextRange } from '../../../../sheets/typedef';
 import type { IParagraph, IParagraphRange } from '../../../../types/interfaces';
+import { diagnose, UniverError } from '../../../../error/diagnostics';
 import { DataStreamTreeTokenType } from '../../types';
 
 export function makeSelection(startOffset: number, endOffset?: number): ITextRange {
@@ -24,7 +25,7 @@ export function makeSelection(startOffset: number, endOffset?: number): ITextRan
     }
 
     if (endOffset < startOffset) {
-        throw new Error(`Cannot make a doc selection when endOffset ${endOffset} is less than startOffset ${startOffset}.`);
+        diagnose(UniverError.Fail.DocumentModel.ReversedSelection, endOffset, startOffset);
     }
 
     return { startOffset, endOffset, collapsed: startOffset === endOffset };

@@ -536,7 +536,7 @@ describe('table filter utilities', () => {
             compareType: 'unknown' as TableStringCompareTypeEnum,
             expectedValue: 'x',
         })('anything')).toBe(true);
-        expect(errorSpy).toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it('selects condition filter executors and reads typed worksheet values from real workbook data', () => {

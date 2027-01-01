@@ -150,7 +150,6 @@ export class AutoFillController extends Disposable {
         const rules = this._autoFillService.getRules();
 
         if (!hasStyle && applyType === AUTO_FILL_APPLY_TYPE.ONLY_FORMAT) {
-            console.error('ERROR: only format can not be applied when hasStyle is false');
             return [];
         }
 

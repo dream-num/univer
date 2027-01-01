@@ -534,7 +534,7 @@ function createControllerFixture(options?: {
         } }],
         [ThemeService, { useValue: { currentTheme$, darkMode$ } }],
         [DocLayoutExecutorService, { useValue: layoutExecutorService }],
-        [ILogService, { useValue: { error: vi.fn(), warn: vi.fn() } }],
+        [ILogService, { useValue: { diagnostics: { onRecovery: vi.fn() }, warn: vi.fn() } }],
     ]);
     onTestFinished(() => injector.dispose());
     layoutInteractionService = injector.get(DocLayoutInteractionService);

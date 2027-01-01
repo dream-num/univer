@@ -25,6 +25,7 @@ import type {
 import type { Observable } from 'rxjs';
 import {
     createIdentifier,
+    diagnose,
     Disposable,
     Inject,
     Injector,
@@ -32,6 +33,7 @@ import {
     remove,
     ThemeService,
     toDisposable,
+    UniverError,
     UniverInstanceType,
 } from '@univerjs/core';
 import { merge, Subject } from 'rxjs';
@@ -209,7 +211,7 @@ export class RenderManagerService extends Disposable implements IRenderManagerSe
         if (renderId !== unitId && (
             !this.getRenderUnitById(unitId) || this._univerInstanceService.getUnit(renderId) || this._renderMap.has(renderId)
         )) {
-            throw new Error('A secondary renderer requires an existing primary renderer and a unique render ID.');
+            diagnose(UniverError.Fail.EngineRender.PrimaryRendererMissing);
         }
         const parentInjector = createUnitOptions?.renderParentInjector ?? this._injector;
         const engine = parentInjector.createInstance(Engine, renderId, undefined);

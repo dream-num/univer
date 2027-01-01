@@ -22,6 +22,7 @@ import type { IResourceLoaderService } from './type';
 import { isInternalEditorID } from '../../common/const';
 import { Inject } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
+import { trackRecovery } from '../../error/diagnostics';
 import { Tools } from '../../shared';
 import { Disposable } from '../../shared/lifecycle';
 import { IUniverInstanceService } from '../instance/instance.service';
@@ -49,8 +50,8 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
                 try {
                     const data = hook.parseJson(plugin.data);
                     hook.onLoad(unitId, data);
-                } catch (err) {
-                    console.error(`Load ${errorLabel}{${unitId}} Resources{${hook.pluginName}} Data Error.`);
+                } catch {
+                    trackRecovery({ operation: `Resource.load${errorLabel}`, outcome: 'skipped' });
                 }
             }
         };

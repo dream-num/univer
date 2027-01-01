@@ -741,7 +741,6 @@ export class FunctionNodeFactory extends BaseAstNodeFactory {
     override create(token: string): BaseAstNode {
         const functionExecutor = this._functionService.getExecutor(token);
         if (!functionExecutor) {
-            console.error(`No function ${token}`);
             return ErrorNode.create(ErrorType.NAME);
         }
 

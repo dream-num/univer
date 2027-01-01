@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { BaseDataValidator } from '../validators/base-data-validator';
-import { toDisposable } from '@univerjs/core';
+import { diagnose, toDisposable, UniverError } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
+import type { BaseDataValidator } from '../validators/base-data-validator';
 
 export enum DataValidatorRegistryScope {
     SHEET = 'sheet',
@@ -40,7 +40,7 @@ export class DataValidatorRegistryService {
 
         const validators = this._validatorByScopes.get(scope)!;
         if (validators.findIndex((m) => m.id === validator.id) > -1) {
-            throw new Error(`Validator item with the same id ${validator.id} has already been added!`);
+            diagnose(UniverError.Fail.DataValidation.DuplicateValidator, validator.id);
         }
         validators.push(validator);
     }

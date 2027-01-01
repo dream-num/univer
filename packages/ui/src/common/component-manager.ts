@@ -15,7 +15,7 @@
  */
 
 import type { IDisposable } from '@univerjs/core';
-import { Disposable, ILogService, Optional, toDisposable } from '@univerjs/core';
+import { diagnose, Disposable, ILogService, Optional, toDisposable, UniverError } from '@univerjs/core';
 import { createElement, useEffect, useRef } from 'react';
 
 type ComponentFramework = string;
@@ -57,12 +57,12 @@ export class ComponentManager extends Disposable {
         const components = override ? this._overrides : this._components;
 
         if (framework === 'vue3' && !this._handler.vue3) {
-            throw new Error('[ComponentManager] Vue3 support is no longer built-in since v0.9.0, please install @univerjs/ui-adapter-vue3 plugin.');
+            diagnose(UniverError.Fail.UI.VueAdapterRequired);
         }
 
         if (components.has(name)) {
             if (override) {
-                throw new Error(`[ComponentManager] Component ${name} already has an override.`);
+                diagnose(UniverError.Fail.UI.DuplicateComponentOverride, name);
             }
             this._logService?.warn('[ComponentManager]', `Component ${name} already exists.`);
         }
@@ -114,7 +114,7 @@ export class ComponentManager extends Disposable {
         const frameworkHandler = this._handler[value.framework];
 
         if (!frameworkHandler) {
-            throw new Error(`[ComponentManager] No handler found for framework: ${value.framework}`);
+            diagnose(UniverError.Fail.UI.FrameworkHandlerMissing, value.framework);
         }
 
         return frameworkHandler(value.component, name);

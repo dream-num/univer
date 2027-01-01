@@ -15,6 +15,7 @@
  */
 
 import './global.css';
+import './error/diagnostics';
 
 export { SetDrawingAlignOperation } from './commands/operations/drawing-align.operation';
 export { SetDrawingArrangeOperation } from './commands/operations/drawing-arrange.operation';

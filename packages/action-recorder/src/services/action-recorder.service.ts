@@ -16,7 +16,15 @@
 
 import type { ICommand, ICommandInfo, IDisposable, Nullable, Workbook } from '@univerjs/core';
 import type { ISheetCommandSharedParams } from '@univerjs/sheets';
-import { CommandType, Disposable, ICommandService, ILogService, IUniverInstanceService } from '@univerjs/core';
+import {
+    CommandType,
+    diagnose,
+    Disposable,
+    ICommandService,
+    ILogService,
+    IUniverInstanceService,
+    UniverError,
+} from '@univerjs/core';
 import { SetSelectionsOperation } from '@univerjs/sheets';
 import { ILocalFileService } from '@univerjs/ui';
 import { BehaviorSubject } from 'rxjs';
@@ -54,7 +62,7 @@ export class ActionRecorderService extends Disposable {
     }
 
     registerRecordedCommand(command: ICommand): void {
-        if (command.type === CommandType.MUTATION) throw new Error('[CommandRecorderService] Cannot record mutation commands.');
+        if (command.type === CommandType.MUTATION) diagnose(UniverError.Fail.ActionRecorder.MutationNotRecordable);
         this._shouldRecordCommands.add(command.id);
     }
 
@@ -120,7 +128,7 @@ export class ActionRecorderService extends Disposable {
         const commands = this._recorded.slice();
         this._localFileService.downloadFile(new Blob([JSON.stringify(commands, null, 2)]), 'recorded-commands.json');
 
-        this._logService.error('Recorded commands:', commands);
+        this._logService.debug('Command recording saved.');
         this.stopRecording();
     }
 }

@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import type { Ctor, IDisposable } from '../../common/di';
 import { skip } from 'rxjs';
+import type { Ctor, IDisposable } from '../../common/di';
 import pkg from '../../../package.json';
 import { Inject, Injector } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Disposable } from '../../shared/lifecycle';
 import { LifecycleStages } from '../lifecycle/lifecycle';
 import { getLifecycleStagesAndBefore, LifecycleService } from '../lifecycle/lifecycle.service';
@@ -190,29 +191,22 @@ export class PluginService implements IDisposable {
         const { type, pluginName, packageName, version } = ctor;
 
         if (type === UniverInstanceType.UNRECOGNIZED) {
-            throw new Error(`[PluginService]: invalid plugin type for ${ctor.name}. Please assign a "type" to your plugin.`);
+            diagnose(UniverError.Fail.Plugin.InvalidType, ctor.name);
         }
 
         if (!pluginName) {
-            throw new Error(`[PluginService]: no plugin name for ${ctor.name}. Please assign a "pluginName" to your plugin.`);
+            diagnose(UniverError.Fail.Plugin.MissingName, ctor.name);
         }
 
         if (version && version !== Plugin.version) {
-            this._logService.error(
-                '[PluginService]',
-                [
-                    'Plugin version mismatch.',
-                    `  plugin: "${pluginName || ctor.name}"`,
-                    `  package: "${packageName}"`,
-                    `  plugin version: "${version}"`,
-                    `  core version: "${Plugin.version}"`,
-                    '  registration will continue, but please make sure all @univerjs packages use the same version.',
-                ].join('\n')
-            );
+            diagnose({
+                ...this._logService.diagnostics,
+                source: `[PluginService] plugin: "${pluginName}", package: "${packageName}"`,
+            }, UniverError.Report.Plugin.VersionMismatch, version, Plugin.version);
         }
 
         if (this._seenPlugins.has(pluginName)) {
-            throw new Error(`[PluginService]: duplicated plugin name for "${pluginName}". Maybe a plugin that dependents on "${pluginName} has already registered it. In that case please register "${pluginName}" before the that plugin.`);
+            diagnose(UniverError.Fail.Plugin.DuplicateRegistration, pluginName);
         }
 
         this._seenPlugins.add(ctor.pluginName);
@@ -259,9 +253,7 @@ export class PluginService implements IDisposable {
                     } else if (!this._seenPlugins.has(d.pluginName) && !visited.has(d.pluginName)) {
                         // Otherwise, it maybe a plugin that is not registered yet.
                         if (plugin.type === UniverInstanceType.UNIVER_UNKNOWN && d.type !== UniverInstanceType.UNIVER_UNKNOWN) {
-                            throw new Error('[PluginService]: cannot register a plugin with Univer type that depends on a plugin with other type. '
-                                + `The dependent is ${plugin.pluginName} and the dependency is ${d.pluginName}.`
-                            );
+                            diagnose(UniverError.Fail.Plugin.IncompatibleDependencyType, plugin.pluginName, d.pluginName);
                         }
 
                         if (plugin.type !== d.type && d.type !== UniverInstanceType.UNIVER_UNKNOWN) {

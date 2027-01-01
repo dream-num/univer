@@ -166,7 +166,10 @@ describe('Test LifecycleService', () => {
         lifecycleService.stage = LifecycleStages.Rendered;
         lifecycleService.stage = LifecycleStages.Steady;
 
-        expect(reentrantError?.message).toBe('[LifecycleService]: cannot set new stage when related logic is all handled!');
+        expect(reentrantError).toMatchObject({
+            diagnosticCode: 'U10026',
+            message: expect.stringContaining('cannot set new stage'),
+        });
         expect(stages).toEqual([
             LifecycleStages.Starting,
             LifecycleStages.Ready,

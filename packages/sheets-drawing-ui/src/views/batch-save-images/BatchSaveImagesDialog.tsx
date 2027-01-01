@@ -15,12 +15,12 @@
  */
 
 import type { IRange } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
-import { LocaleService } from '@univerjs/core';
+import { LocaleService, trackRecovery } from '@univerjs/core';
 import { Button, Checkbox, CheckboxGroup, FormLayout, Select } from '@univerjs/design';
 import { useHighlightRange } from '@univerjs/sheets-ui';
 import { IDialogService, useDependency } from '@univerjs/ui';
 import { useCallback, useMemo, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
 import { FileNamePart, IBatchSaveImagesService } from '../../services/batch-save-images.service';
 import { BATCH_SAVE_IMAGES_DIALOG_ID } from './component-name';
 
@@ -105,8 +105,8 @@ export function BatchSaveImagesDialog({ SelectComponent = Select }: IBatchSaveIm
             });
 
             dialogService.close(BATCH_SAVE_IMAGES_DIALOG_ID);
-        } catch (err) {
-            console.error('Failed to save images:', err);
+        } catch {
+            trackRecovery({ operation: 'Images.save', outcome: 'failed' });
             setError(localeService.t<LocaleKey>('sheets-drawing-ui.save.error'));
         } finally {
             setSaving(false);

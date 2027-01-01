@@ -2264,7 +2264,6 @@ function _lineOperator(
     // If the page width < marginLeft + marginRight, will trigger infinity loop, so return it first.
     // The best solution is to do data checks and data repairs, and pass the correct data to the render layer.
     if (column.width <= 0) {
-        console.error('The column width is less than 0, need to adjust page width to make it great than 0');
         return;
     }
 

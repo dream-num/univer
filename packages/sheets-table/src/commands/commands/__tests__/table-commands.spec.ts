@@ -73,7 +73,7 @@ describe('sheets-table commands', () => {
             [IUndoRedoService, { pushUndoRedo }],
             [ICommandService, { syncExecuteCommand }],
             [TableManager, tableManager],
-            [ILogService, { error: vi.fn() }],
+            [ILogService, { diagnostics: { onRecovery: vi.fn() } }],
             [SheetInterceptorService, { onCommandExecute }],
         ]);
 
@@ -116,16 +116,13 @@ describe('sheets-table commands', () => {
     });
 
     it('DeleteSheetTableCommand should return false when table does not exist', () => {
-        const logService = { error: vi.fn() };
         const accessor = createAccessor([
             [IUndoRedoService, { pushUndoRedo: vi.fn() }],
             [ICommandService, { syncExecuteCommand: vi.fn(() => true) }],
             [TableManager, { getTable: () => undefined }],
-            [ILogService, logService],
         ]);
 
         expect(DeleteSheetTableCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1' })).toBe(false);
-        expect(logService.error).toHaveBeenCalled();
     });
 
     it('SetSheetTableCommand should reject invalid table name and warn', () => {

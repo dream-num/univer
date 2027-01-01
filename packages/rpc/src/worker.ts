@@ -26,6 +26,7 @@ import {
 } from './services/remote-instance/remote-instance.service';
 import { ChannelService, IRPCChannelService } from './services/rpc/channel.service';
 import { createWebWorkerMessagePortOnWorker } from './services/rpc/implementations/web-worker-rpc.service';
+import './error/diagnostics';
 
 /**
  * This plugin is used to register the RPC services on the worker thread.

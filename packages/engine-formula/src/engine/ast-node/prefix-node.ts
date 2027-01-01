@@ -15,10 +15,10 @@
  */
 
 import type { IUnitRange, Nullable } from '@univerjs/core';
+import { DateSystem } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { BaseReferenceObject, FunctionVariantType } from '../reference-object/base-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
-import { DateSystem } from '@univerjs/core';
 import { ErrorType } from '../../basics/error-type';
 import { OPERATOR_TOKEN_COMPARE_SET, operatorToken, prefixToken } from '../../basics/token';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
@@ -58,7 +58,6 @@ export class PrefixNode extends BaseAstNode {
         let value = children[0].getValue();
         let result: FunctionVariantType;
         if (value == null) {
-            console.error('PrefixNode execute value is null');
             this.setValue(ErrorValueObject.create(ErrorType.VALUE));
             return;
         }
@@ -235,7 +234,6 @@ export class PrefixNodeFactory extends BaseAstNodeFactory {
 
         const functionExecutor = this._functionService.getExecutor(functionName);
         if (!functionExecutor) {
-            console.error(`No function ${token}`);
             return ErrorNode.create(ErrorType.NAME);
         }
         return new PrefixNode(this._runtimeService, tokenTrim, functionExecutor);

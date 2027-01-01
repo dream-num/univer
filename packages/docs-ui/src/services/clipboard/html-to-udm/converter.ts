@@ -15,13 +15,13 @@
  */
 
 import type { IDocumentBody, IDocumentData, IParagraph, ITable, ITableCell, ITableCellBorder, ITextStyle, Nullable } from '@univerjs/core';
-import type { IAfterProcessRule, IPastePlugin, IStyleRule } from './paste-plugins/type';
 import {
     ColorKit,
     createParagraphId,
     createSectionId,
     CustomRangeType,
     DataStreamTreeTokenType,
+    diagnose,
     DocumentBlockRangeType,
     DrawingTypeEnum,
     generateRandomId,
@@ -34,11 +34,14 @@ import {
     TableRowHeightRule,
     TableSizeType,
     Tools,
+    UniverError,
 } from '@univerjs/core';
 import { buildDocTransform } from '@univerjs/docs';
+import type { IAfterProcessRule, IPastePlugin, IStyleRule } from './paste-plugins/type';
 import { genTableSource, getEmptyTableCell, getEmptyTableRow, getTableColumn } from '../../../commands/commands/table/table';
 import { extractNodeStyle } from './parse-node-style';
 import parseToDom from './parse-to-dom';
+import '@univerjs/ui';
 
 function matchFilter(node: HTMLElement, filter: IStyleRule['filter']) {
     const tagName = node.tagName.toLowerCase();
@@ -85,7 +88,7 @@ export class HtmlToUDMService {
 
     static use(plugin: IPastePlugin) {
         if (this._pluginList.includes(plugin)) {
-            throw new Error(`Univer paste plugin ${plugin.name} already added`);
+            diagnose(UniverError.Fail.Clipboard.DuplicatePastePlugin, plugin.name);
         }
 
         this._pluginList.push(plugin);

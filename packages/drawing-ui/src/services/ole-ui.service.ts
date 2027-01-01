@@ -24,6 +24,7 @@ import type {
 } from '@univerjs/drawing';
 import type { BaseObject } from '@univerjs/engine-render';
 import {
+    diagnose,
     Disposable,
     IConfigService,
     Inject,
@@ -31,6 +32,7 @@ import {
     LocaleService,
     ThemeService,
     toDisposable,
+    UniverError,
     UniverInstanceType,
 } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
@@ -397,7 +399,7 @@ export class OleUIService extends Disposable {
 
     private _onlineReference(online: IOleOnlineUnit): IOleOnlineUnit {
         if (typeof online?.unitId !== 'string' || !online.unitId.trim() || ![UniverInstanceType.UNIVER_SHEET, UniverInstanceType.UNIVER_DOC, UniverInstanceType.UNIVER_SLIDE].includes(online.type)) {
-            throw new Error('Invalid OLE online Unit reference');
+            diagnose(UniverError.Fail.DrawingUI.InvalidOnlineUnitResult);
         }
         return { unitId: online.unitId, type: online.type };
     }
@@ -462,7 +464,7 @@ export class OleUIService extends Disposable {
             window.open(this._onlineUrl(existing), '_blank', 'noopener,noreferrer');
             return;
         }
-        if (!config.convertToOnline || !host?.saveOnlineUnit) throw new Error('OLE online conversion is unavailable');
+        if (!config.convertToOnline || !host?.saveOnlineUnit) diagnose(UniverError.Fail.DrawingUI.OnlineConversionAdapterRequired);
         if (!(host.isEditable?.(drawing) ?? host.drawingService?.getDrawingEditable() ?? this._drawings.getDrawingEditable())) {
             throw new Error('OLE link is read-only');
         }

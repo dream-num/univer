@@ -480,7 +480,7 @@ describe('FormulaCalculationSessionService', () => {
                 const injector = univer.__getInjector();
                 const session = injector.get(FormulaCalculationSessionService);
                 const registrations = injector.get(RegisterOtherFormulaService);
-                const log = vi.spyOn(DesktopLogService.prototype, 'error');
+                const log = vi.spyOn(injector.get(ILogService).diagnostics!, 'onRecovery');
                 const error = new Error('Formula command failed');
                 injector.get(ICommandService).beforeCommandExecuted((command) => {
                     if (command.id === commandId) throw error;
@@ -490,7 +490,7 @@ describe('FormulaCalculationSessionService', () => {
                     registrations.registerFormulaWithRange('book', 'sheet', '=1');
                 });
                 await expect(session.waitForLatestApplied(1_000)).resolves.toBeUndefined();
-                expect(log).toHaveBeenCalledWith(expect.any(String), expect.any(String), error);
+                expect(log).toHaveBeenCalledWith({ operation: expect.stringMatching(/^Formula\./), outcome: 'failed' });
             } finally {
                 univer.dispose();
             }

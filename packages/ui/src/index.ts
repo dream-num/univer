@@ -15,6 +15,7 @@
  */
 
 import './global.css';
+import './error/diagnostics';
 
 export { ToggleFullscreenOperation } from './commands/operations/toggle-fullscreen.operation';
 export { ToggleShortcutPanelOperation } from './commands/operations/toggle-shortcut-panel.operation';

@@ -74,7 +74,6 @@ export function generateAstNode(
     astNode = astTreeBuilder.parse(lexerNode as LexerNode);
 
     if (astNode == null) {
-        console.error('generateAstNode astNode is null');
         return ErrorNode.create(lexerNode as ErrorType);
     }
 

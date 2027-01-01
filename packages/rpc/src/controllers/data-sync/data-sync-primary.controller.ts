@@ -24,11 +24,13 @@ import {
     IUniverInstanceService,
     RxDisposable,
     toDisposable,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { takeUntil } from 'rxjs/operators';
 import type { IRemoteSyncMutationOptions } from '../../services/remote-instance/remote-instance.service';
 import type { ICreateInstanceParams } from '../../services/remote-instance/snapshot-chunk-coordinator';
+import { ChannelClientDisposedError } from '../../error/diagnostics';
 import {
     IRemoteInstanceService,
     IRemoteSyncService,
@@ -37,7 +39,7 @@ import {
 } from '../../services/remote-instance/remote-instance.service';
 import { SnapshotChunkSender } from '../../services/remote-instance/snapshot-chunk-coordinator';
 import { IRPCChannelService } from '../../services/rpc/channel.service';
-import { ChannelClientDisposedError, fromModule, toModule } from '../../services/rpc/rpc.service';
+import { fromModule, toModule } from '../../services/rpc/rpc.service';
 
 /**
  * This controller is responsible for syncing data from the primary thread to
@@ -118,7 +120,7 @@ export class DataSyncPrimaryController extends RxDisposable {
                 unitID: unit.getUnitId(),
                 type: unit.type,
                 snapshot: unit.getSnapshot(),
-            }), 'create the remote unit');
+            }), 'createUnit');
         }
 
         return toDisposable(() => {
@@ -129,7 +131,7 @@ export class DataSyncPrimaryController extends RxDisposable {
                 this._snapshotSender?.cancel(unit.getUnitId());
                 this._handleRemoteRequest(this._remoteInstanceService.disposeInstance({
                     unitID: unit.getUnitId(),
-                }), 'dispose the remote unit');
+                }), 'disposeUnit');
             }
         });
     }
@@ -202,7 +204,7 @@ export class DataSyncPrimaryController extends RxDisposable {
         ]);
         this._remoteInstanceService = this._injector.get(IRemoteInstanceService);
         this._remoteReady = this._remoteInstanceService.whenReady();
-        this._handleRemoteRequest(this._remoteReady, 'initialize the remote instance service');
+        this._handleRemoteRequest(this._remoteReady, 'initialize');
     }
 
     private _createRemoteInstance(params: ICreateInstanceParams): Promise<boolean> {
@@ -227,7 +229,7 @@ export class DataSyncPrimaryController extends RxDisposable {
             }
 
             // If a sheet is created, it should sync the data to the worker thread.
-            this._handleRemoteRequest(this._createRemoteInstance(params), 'create the remote workbook');
+            this._handleRemoteRequest(this._createRemoteInstance(params), 'createWorkbook');
         });
 
         this._univerInstanceService.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(takeUntil(this.dispose$)).subscribe((workbook) => {
@@ -236,7 +238,7 @@ export class DataSyncPrimaryController extends RxDisposable {
             // If a sheet is disposed, it should sync the data to the worker thread.
             this._handleRemoteRequest(this._remoteInstanceService.disposeInstance({
                 unitID: workbook.getUnitId(),
-            }), 'dispose the remote workbook');
+            }), 'disposeWorkbook');
         });
 
         this._registerBeforeMutationGuard();
@@ -255,7 +257,7 @@ export class DataSyncPrimaryController extends RxDisposable {
                 this._syncingMutations.has(id)) {
                 this._handleRemoteRequest(
                     this.syncMutation(commandInfo as IMutationInfo, options),
-                    `sync mutation ${id}`
+                    'syncMutation'
                 );
             }
         }));
@@ -286,7 +288,7 @@ export class DataSyncPrimaryController extends RxDisposable {
                 return;
             }
 
-            this._logService.error(`[DataSyncPrimaryController]: Failed to ${operation}.`, error);
+            trackRecovery({ operation: `DataSync.${operation}`, outcome: 'failed' }, this._logService.diagnostics);
         });
     }
 }

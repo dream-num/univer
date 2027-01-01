@@ -20,7 +20,7 @@ import { UniverInstanceType } from '../../../common/unit';
 import { Univer } from '../../../univer';
 import { LifecycleStages } from '../../lifecycle/lifecycle';
 import { LifecycleService } from '../../lifecycle/lifecycle.service';
-import { LogLevel } from '../../log/log.service';
+import { ILogService, LogLevel } from '../../log/log.service';
 import { DependentOn, DependentOnSymbol, Plugin, PluginService, PluginStore } from '../plugin.service';
 
 function createPluginHarness(logLevel = LogLevel.VERBOSE) {
@@ -557,18 +557,32 @@ describe('PluginService', () => {
         }
 
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        const univer = new Univer();
+        const first = new Univer({ logLevel: LogLevel.SILENT });
+        const second = new Univer({ logLevel: LogLevel.ERROR });
+        const firstLog = first.__getInjector().get(ILogService);
+        const secondLog = second.__getInjector().get(ILogService);
+        const report = vi.fn();
+        firstLog.diagnostics!.onReport = report;
 
-        expect(() => univer.registerPlugin(MismatchVersionPlugin)).not.toThrow();
-        expect(errorSpy).toHaveBeenCalledWith(
-            expect.stringContaining('[PluginService]'),
-            expect.stringContaining('Plugin version mismatch.')
-        );
-        expect(errorSpy).toHaveBeenCalledWith(
-            expect.stringContaining('[PluginService]'),
-            expect.stringContaining('package: "@univerjs/mismatch-version-plugin"')
-        );
+        try {
+            first.registerPlugin(MismatchVersionPlugin);
+            expect(errorSpy).not.toHaveBeenCalled();
+            expect(report).toHaveBeenCalledExactlyOnceWith({ code: 'U10036', summary: 'Univer package versions differ.' });
+            second.registerPlugin(MismatchVersionPlugin);
+            expect(errorSpy).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('package: "@univerjs/mismatch-version-plugin"'));
+            expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('U10036'));
+            expect(report).toHaveBeenCalledTimes(1);
 
-        univer.dispose();
+            firstLog.setLogLevel(LogLevel.ERROR);
+            secondLog.setLogLevel(LogLevel.SILENT);
+            expect(() => first.registerPlugin(MismatchVersionPlugin)).toThrow(expect.objectContaining({ diagnosticCode: 'U10001' }));
+            expect(() => second.registerPlugin(MismatchVersionPlugin)).toThrow(expect.objectContaining({ diagnosticCode: 'U10001' }));
+            expect(report).toHaveBeenCalledTimes(2);
+            expect(errorSpy).toHaveBeenCalledTimes(2);
+        } finally {
+            first.dispose();
+            second.dispose();
+        }
+        expect(firstLog.diagnostics!.onReport).toBeUndefined();
     });
 });

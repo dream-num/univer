@@ -15,7 +15,7 @@
  */
 
 import type { ICommand, IMutationInfo } from '@univerjs/core';
-import { CommandType, ICommandService, ILogService, IUndoRedoService, sequenceExecute, Tools } from '@univerjs/core';
+import { CommandType, ICommandService, IUndoRedoService, sequenceExecute, Tools } from '@univerjs/core';
 import { SheetInterceptorService } from '@univerjs/sheets';
 import type { IDeleteSheetTableParams } from '../mutations/delete-sheet-table.mutation';
 import { hasTableDxfStyles } from '../../models/table-dxf';
@@ -34,7 +34,6 @@ export const DeleteSheetTableCommand: ICommand<IDeleteSheetTableParams> = {
         const undoRedoService = accessor.get(IUndoRedoService);
         const commandService = accessor.get(ICommandService);
         const sheetTableManager = accessor.get(TableManager);
-        const logService = accessor.get(ILogService);
 
         const redos: IMutationInfo[] = [];
         const undos: IMutationInfo[] = [];
@@ -43,7 +42,6 @@ export const DeleteSheetTableCommand: ICommand<IDeleteSheetTableParams> = {
         const tableConfig = tableInstance?.toJSON();
 
         if (!tableConfig) {
-            logService.error('[TableManager]: Table not found');
             return false;
         }
 

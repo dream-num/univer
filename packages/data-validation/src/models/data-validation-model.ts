@@ -15,9 +15,9 @@
  */
 
 import type { IDataValidationRule } from '@univerjs/core';
-import type { IUpdateRulePayload } from '../types/interfaces/i-update-rule-payload';
-import { Disposable, ILogService, Tools } from '@univerjs/core';
+import { Disposable, ILogService, Tools, trackRecovery } from '@univerjs/core';
 import { debounceTime, Subject } from 'rxjs';
+import type { IUpdateRulePayload } from '../types/interfaces/i-update-rule-payload';
 import { getRuleOptions, getRuleSetting } from '../common/util';
 import { UpdateRuleType } from '../types/enum/update-rule-type';
 
@@ -166,8 +166,8 @@ export class DataValidationModel extends Disposable {
                     this._ruleChange$.next(effect);
                 }
             });
-        } catch (error) {
-            this._logService.error(error);
+        } catch {
+            trackRecovery({ operation: 'DataValidation.addRule', outcome: 'skipped' }, this._logService.diagnostics);
         }
     }
 
@@ -188,8 +188,8 @@ export class DataValidationModel extends Disposable {
                 updatePayload: payload,
                 oldRule,
             });
-        } catch (error) {
-            this._logService.error(error);
+        } catch {
+            trackRecovery({ operation: 'DataValidation.updateRule', outcome: 'skipped' }, this._logService.diagnostics);
         }
     }
 
@@ -207,8 +207,8 @@ export class DataValidationModel extends Disposable {
                     source,
                 });
             }
-        } catch (error) {
-            this._logService.error(error);
+        } catch {
+            trackRecovery({ operation: 'DataValidation.removeRule', outcome: 'skipped' }, this._logService.diagnostics);
         }
     }
 

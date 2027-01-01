@@ -135,7 +135,7 @@ describe('ImageCacheMap', () => {
             }),
         }]);
 
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const cache = new ImageCacheMap(injector);
 
         expect(cache.getImage(ImageSourceType.UUID, 'uuid-2')).toBeNull();
@@ -148,6 +148,6 @@ describe('ImageCacheMap', () => {
 
         expect(uuidCached.src).toBe('');
         expect(base64Cached.src).toBe('data:image/png;base64,abc');
-        expect(errorSpy).toHaveBeenCalledWith(expect.any(Error));
+        expect(errorSpy).toHaveBeenCalledWith('[Univer] ImageCache.load: skipped');
     });
 });

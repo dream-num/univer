@@ -16,9 +16,10 @@
 
 /* eslint-disable ts/no-explicit-any */
 
-import { RxDisposable } from '@univerjs/core';
+import { diagnose, RxDisposable, UniverError } from '@univerjs/core';
 import { BehaviorSubject, defer, firstValueFrom, isObservable, Observable, of, Subject } from 'rxjs';
 import { filter, finalize, take, takeUntil, tap } from 'rxjs/operators';
+import { ChannelClientDisposedError } from '../../error/diagnostics';
 
 // TODO: change this parameter type to `Serializable`.
 
@@ -64,7 +65,7 @@ export function fromModule(module: unknown): IChannel {
                 return res;
             }
 
-            throw new Error(`[RPC]: method not found for ${method}!`);
+            diagnose(UniverError.Fail.RPC.MethodNotFound, method);
         }
 
         subscribe<T>(eventMethod: string, args?: any): Observable<T> {
@@ -77,7 +78,7 @@ export function fromModule(module: unknown): IChannel {
                 return res as Observable<T>;
             }
 
-            throw new Error(`[RPC]: observable method not found for ${eventMethod}!`);
+            diagnose(UniverError.Fail.RPC.ObservableMethodNotFound, eventMethod);
         }
     })();
 }
@@ -121,15 +122,6 @@ export interface IChannelClient {
 
 export interface IChannelServer {
     registerChannel<T extends IChannel>(channelName: string, channel: T): void;
-}
-
-const CHANNEL_CLIENT_DISPOSED_ERROR_MESSAGE = '[ChannelClient]: client is disposed!';
-
-export class ChannelClientDisposedError extends Error {
-    constructor() {
-        super(CHANNEL_CLIENT_DISPOSED_ERROR_MESSAGE);
-        this.name = 'ChannelClientDisposedError';
-    }
 }
 
 enum RequestType {
@@ -232,7 +224,7 @@ export class ChannelClient extends RxDisposable implements IChannelClient {
             },
             subscribe: (eventMethod: string, args?: any) => {
                 if (this._disposed) {
-                    throw new ChannelClientDisposedError();
+                    diagnose(UniverError.Fail.RPC.ChannelClientDisposed);
                 }
 
                 return this._remoteSubscribe(channelName, eventMethod, args);
@@ -422,7 +414,7 @@ export class ChannelServer extends RxDisposable implements IChannelServer {
         let promise: Promise<any>;
         try {
             if (!channel) {
-                throw new Error(`[ChannelServer]: Channel ${channelName} not found!`);
+                diagnose(UniverError.Fail.RPC.ChannelNotFound, channelName);
             }
             promise = args ? channel.call(method, args) : channel.call(method);
         } catch (err: unknown) {
@@ -454,7 +446,7 @@ export class ChannelServer extends RxDisposable implements IChannelServer {
         defer(() => {
             const channel = this._channels.get(channelName);
             if (!channel) {
-                throw new Error(`[ChannelServer]: Channel ${channelName} not found!`);
+                diagnose(UniverError.Fail.RPC.ChannelNotFound, channelName);
             }
 
             return channel.subscribe(method, args);

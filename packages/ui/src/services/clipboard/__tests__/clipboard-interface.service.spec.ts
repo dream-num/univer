@@ -46,7 +46,7 @@ function createService() {
     localeService.setLocale(LocaleType.EN_US);
     localeService.setDirection('ltr');
     const logService = injector.get(ILogService);
-    vi.spyOn(logService, 'error').mockImplementation(() => {});
+    vi.spyOn(logService.diagnostics!, 'onRecovery').mockImplementation(() => {});
 
     return { service: injector.get(BrowserClipboardService), logService, notificationService };
 }
@@ -213,7 +213,7 @@ describe('BrowserClipboardService', () => {
         await service.writeText('failed');
         await service.write('failed', '<b>failed</b>');
 
-        expect(logService.error).toHaveBeenCalledTimes(2);
+        expect(logService.diagnostics?.onRecovery).toHaveBeenCalledTimes(2);
         expect(notificationService.show).toHaveBeenCalledWith({
             type: 'warning',
             title: enUS.ui.clipboard.authentication.title,
@@ -243,8 +243,8 @@ describe('BrowserClipboardService', () => {
 
         await expect(service.read()).resolves.toEqual([]);
 
-        expect(logService.error).toHaveBeenCalledTimes(1);
-        expect(logService.error).toHaveBeenCalledWith('[BrowserClipboardService]', error);
+        expect(logService.diagnostics?.onRecovery).toHaveBeenCalledTimes(1);
+        expect(logService.diagnostics?.onRecovery).toHaveBeenCalledWith({ operation: 'Clipboard.read', outcome: 'failed' });
         expect(notificationService.show).toHaveBeenCalledTimes(1);
         expect(notificationService.show).toHaveBeenCalledWith({
             type: 'warning',
@@ -262,7 +262,7 @@ describe('BrowserClipboardService', () => {
 
         await expect(service.read()).resolves.toEqual([]);
         await expect(service.readText()).resolves.toBe('');
-        expect(logService.error).toHaveBeenCalledTimes(2);
+        expect(logService.diagnostics?.onRecovery).toHaveBeenCalledTimes(2);
         expect(notificationService.show).toHaveBeenCalled();
     });
 });

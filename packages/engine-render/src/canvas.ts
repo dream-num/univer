@@ -15,6 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
+import { trackRecovery } from '@univerjs/core';
 import type { ICanvasColorService } from './services/canvas-color.service';
 import { getDevicePixelRatio } from './basics/draw';
 import { createCanvasElement } from './basics/tools';
@@ -196,14 +197,11 @@ export class Canvas {
             // If this call fails (due to browser bug, like in Firefox 3.6),
             // then revert to previous no-parameter image/png behavior
             return this.getCanvasEle().toDataURL(mimeType, quality);
-        } catch (e) {
+        } catch {
             try {
                 return this.getCanvasEle().toDataURL();
-            } catch (err: unknown) {
-                const { message } = err as Error;
-                console.error(
-                    `Unable to get data URL. ${message} For more info read https://universheet.net/docs/Canvas.html.`
-                );
+            } catch {
+                trackRecovery({ operation: 'Canvas.toDataURL', outcome: 'fallback' });
                 return '';
             }
         }

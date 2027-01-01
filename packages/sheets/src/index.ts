@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export type { ICellOverGridPosition, ISheetOverGridPosition } from './basics/cell-position';
 export { checkCellValueType, getCellType, isCellImage } from './basics/cell-type';
 export { getCellValue } from './basics/cell-value';

@@ -15,7 +15,7 @@
  */
 
 import type { IDisposable, IURLImageService } from '@univerjs/core';
-import { Disposable, toDisposable } from '@univerjs/core';
+import { Disposable, toDisposable, trackRecovery } from '@univerjs/core';
 
 export class URLImageService extends Disposable implements IURLImageService {
     private _urlImageDownloader: ((url: string) => Promise<string>) | null = null;
@@ -31,8 +31,8 @@ export class URLImageService extends Disposable implements IURLImageService {
         if (this._urlImageDownloader) {
             try {
                 return await this._urlImageDownloader(url);
-            } catch (error) {
-                console.error(`Custom downloader failed for ${url}, falling back to default behavior:`, error);
+            } catch {
+                trackRecovery({ operation: 'Image.customDownload', outcome: 'fallback' });
             }
         }
 
@@ -45,8 +45,8 @@ export class URLImageService extends Disposable implements IURLImageService {
                 const base64 = await this._urlImageDownloader(url);
                 const response = await fetch(base64);
                 return await response.blob();
-            } catch (error) {
-                console.error(`Custom downloader failed for ${url}, falling back to default fetch:`, error);
+            } catch {
+                trackRecovery({ operation: 'Image.customDownload', outcome: 'fallback' });
             }
         }
 

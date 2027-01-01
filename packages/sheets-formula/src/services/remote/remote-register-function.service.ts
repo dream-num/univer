@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { createIdentifier } from '@univerjs/core';
+import { createIdentifier, diagnose, UniverError } from '@univerjs/core';
 import { IFunctionService } from '@univerjs/engine-formula';
 
 export interface IRemoteRegisterFunctionService {
@@ -54,5 +54,5 @@ function rejectRemoteCustomFunctionRegistration(serializedFuncs: Array<[string, 
         return;
     }
 
-    throw new Error('Remote custom function registration is disabled because function deserialization over RPC is unsafe.');
+    diagnose(UniverError.Fail.SheetsFormula.RemoteRegistrationDisabled);
 }

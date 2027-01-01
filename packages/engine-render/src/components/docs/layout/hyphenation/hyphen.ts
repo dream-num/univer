@@ -15,6 +15,7 @@
  */
 
 import type { IDisposable, Nullable } from '@univerjs/core';
+import { diagnose, UniverError } from '@univerjs/core';
 import type { IHyphenPattern, RawHyphenPattern } from './tools';
 import { Lang } from './lang';
 import { PATTERN_LOADERS } from './pattern-loaders.gen';
@@ -134,7 +135,7 @@ export class Hyphen implements IDisposable {
         }
 
         if (!this._patterns.has(lang)) {
-            throw new Error(`Language pattern not found for ${lang}, please load pattern before hyphenating`);
+            diagnose(UniverError.Fail.EngineRender.HyphenationPatternMissing, lang);
         }
 
         const { levelsTable, pattern } = this._patterns.get(lang)!;

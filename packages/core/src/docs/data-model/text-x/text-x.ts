@@ -17,6 +17,7 @@
 import type { ITextRange } from '../../../sheets/typedef';
 import type { ICustomRange, IDocumentBody } from '../../../types/interfaces/i-document-data';
 import type { IDeleteAction, IInsertAction, IRetainAction, TextXAction } from './action-types';
+import { diagnose, UniverError } from '../../../error/diagnostics';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
@@ -425,7 +426,7 @@ export class TextX {
                 });
             } else if (action.t === TextXActionType.DELETE) {
                 if (action.body == null) {
-                    throw new Error('Can not invert DELETE action without body property, makeInvertible must be called first.');
+                    diagnose(UniverError.Fail.DocumentModel.MissingInverseData, 'DELETE');
                 }
 
                 if (action.body.paragraphs?.length) {
@@ -442,7 +443,7 @@ export class TextX {
             } else {
                 if (action.body != null) {
                     if (action.oldBody == null) {
-                        throw new Error('Can not invert RETAIN action without oldBody property, makeInvertible must be called first.');
+                        diagnose(UniverError.Fail.DocumentModel.MissingInverseData, 'RETAIN');
                     }
 
                     invertedActions.push({

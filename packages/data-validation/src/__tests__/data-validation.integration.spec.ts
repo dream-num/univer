@@ -298,7 +298,7 @@ describe('data validation integration', () => {
 
     it('reports model errors and exposes unit level getters without changing source code', () => {
         const logService = {
-            error: vi.fn(),
+            diagnostics: { onRecovery: vi.fn() },
         } as unknown as ILogService;
         const model = new DataValidationModel(logService);
 
@@ -323,7 +323,7 @@ describe('data validation integration', () => {
             payload: createRule('missing-rule'),
         }, 'patched');
 
-        expect(logService.error).toHaveBeenCalled();
+        expect(logService.diagnostics?.onRecovery).toHaveBeenCalledWith({ operation: 'DataValidation.updateRule', outcome: 'skipped' });
 
         model.deleteUnitRules('unit-2');
         expect(model.getUnitRules('unit-2')).toEqual([]);

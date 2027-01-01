@@ -26,6 +26,7 @@ import {
     ILogService,
     Inject,
     IUniverInstanceService,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -94,7 +95,7 @@ export class SheetFormulaCalculationResultApplyController extends Disposable {
             }
 
             if (missing) {
-                this._logService.error('[SheetFormulaCalculationResultApplyController]', 'Failed to apply worker formula results');
+                trackRecovery({ operation: 'Formula.applyResult', outcome: 'failed' }, this._logService.diagnostics);
                 this._sessionService.markResultApplicationFailed(result, FormulaResultApplicationType.SHEET);
             } else {
                 this._sessionService.markResultApplied(FormulaResultApplicationType.SHEET, result);

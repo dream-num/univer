@@ -37,7 +37,6 @@ export const SheetsNote = (props: { popup: IPopup<{ location: INotePopupLocation
     const activePopup = props.popup.extraProps?.location;
 
     if (!activePopup) {
-        console.error('Popup extraProps or location is undefined.');
         return null;
     }
 

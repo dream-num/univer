@@ -15,7 +15,7 @@
  */
 
 import type { ICommand } from '@univerjs/core';
-import { CommandType, ICommandService } from '@univerjs/core';
+import { CommandType, diagnose, ICommandService, UniverError } from '@univerjs/core';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult } from '../../types/comment-reaction';
 import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
 import type { IUpdateCommentPayload } from '../mutations/comment.mutation';
@@ -115,7 +115,7 @@ export const SetCommentReactionCommand: ICommand<ISetThreadCommentReactionOption
     type: CommandType.COMMAND,
     handler(accessor, options) {
         if (!options) {
-            throw new TypeError('A comment reaction target is required.');
+            diagnose(UniverError.Fail.ThreadComment.ReactionTargetRequired);
         }
         return accessor.get(ThreadCommentReactionService).set(options);
     },

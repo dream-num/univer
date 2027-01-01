@@ -26,6 +26,7 @@ import {
     Range,
     Rectangle,
     Tools,
+    trackRecovery,
     UniverInstanceType,
 } from '@univerjs/core';
 import { SheetInterceptorService, VALIDATE_CELL } from '@univerjs/sheets';
@@ -89,7 +90,7 @@ export class SheetsDataValidationValidatorService extends Disposable {
 
     private _reportValidationError(error: unknown) {
         if (!(error instanceof Error && error.name === 'AbortError')) {
-            this._logService.error(error);
+            trackRecovery({ operation: 'Sheet.validateCell', outcome: 'failed' }, this._logService.diagnostics);
         }
     }
 

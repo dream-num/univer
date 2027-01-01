@@ -527,7 +527,6 @@ export class SlideTabBar {
             this._dragStartScrollX = this._slideScrollbar.getScrollX();
             this._activeTabItem = this._slideTabItems[slideItemIndex];
             if (!this._activeTabItem) {
-                console.error('Not found active slide-tab-item in sheet bar');
                 return;
             }
 
@@ -697,7 +696,6 @@ export class SlideTabBar {
         const targetIndex = index ?? this._config.currentIndex;
         // Check index validity
         if (targetIndex < 0 || targetIndex >= this._slideTabItems.length) {
-            console.error('Index out of bounds');
             return;
         }
 

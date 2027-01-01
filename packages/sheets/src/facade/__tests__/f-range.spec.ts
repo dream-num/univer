@@ -316,6 +316,18 @@ describe('Test FRange', () => {
         };
     });
 
+    it('accepts the last cell and rejects negative or overflowing coordinates with U11001', () => {
+        const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const rows = sheet.getMaxRows();
+        const columns = sheet.getMaxColumns();
+        expect(() => sheet.getRange(rows - 1, columns - 1)).not.toThrow();
+        const bounds = expect.objectContaining({ diagnosticCode: 'U11001' });
+        expect(() => sheet.getRange(-1, 0)).toThrow(bounds);
+        expect(() => sheet.getRange(0, -1)).toThrow(bounds);
+        expect(() => sheet.getRange(rows - 1, 0, 2)).toThrow(bounds);
+        expect(() => sheet.getRange(0, columns - 1, 1, 2)).toThrow(bounds);
+    });
+
     it('Range getRow', () => {
         const activeSheet = univerAPI.getActiveWorkbook()?.getActiveSheet();
         const range = activeSheet?.getRange(0, 0, 1, 1);

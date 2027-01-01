@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { dedupeBy, LocaleService } from '@univerjs/core';
+import { dedupeBy, diagnose, LocaleService, UniverError } from '@univerjs/core';
 import { clsx, divideYClassName, KBD } from '@univerjs/design';
 import { useCallback, useEffect, useState } from 'react';
 import { IShortcutService } from '../../../services/shortcut/shortcut.service';
@@ -59,7 +59,7 @@ export function ShortcutPanel() {
             }
 
             if (!shortcut.groupTitle) {
-                throw new Error(`[ShortcutPanel]: Shortcut group "${group}" must provide a groupTitle!`);
+                diagnose(UniverError.Fail.UI.ShortcutGroupTitleMissing, group);
             }
 
             if (!groupTitles.has(group)) {

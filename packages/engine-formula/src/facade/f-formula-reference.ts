@@ -19,7 +19,7 @@ import type {
     IRemoveHostExternalReferenceCommandParams,
     IUpsertHostExternalReferenceCommandParams,
 } from '@univerjs/engine-formula';
-import { UniverInstanceType } from '@univerjs/core';
+import { diagnose, UniverError, UniverInstanceType } from '@univerjs/core';
 import {
     buildFormulaReference,
     FormulaReferenceType,
@@ -163,7 +163,7 @@ export class FFormulaReferenceMixin extends FFormula implements IFFormulaReferen
     override buildReference(options: IBuildFormulaReferenceOptions): string {
         const { hostUnitId, unit, target } = options;
         if (!hostUnitId || !unit.unitId) {
-            throw new Error('Formula reference authoring requires stable Host and Source Unit IDs.');
+            diagnose(UniverError.Fail.EngineFormula.ExternalReferenceIdentityMissing);
         }
         if (unit.unitId !== hostUnitId) {
             const result = this._commandService.syncExecuteCommand(

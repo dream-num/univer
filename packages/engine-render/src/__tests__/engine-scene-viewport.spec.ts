@@ -929,7 +929,7 @@ describe('engine scene viewport extra', () => {
         });
         expect(onError).toHaveBeenCalledWith(
             expect.objectContaining({
-                message: '[Engine]: cannot subscribe to rect changes when container is not set!',
+                diagnosticCode: 'U11501',
             })
         );
     });

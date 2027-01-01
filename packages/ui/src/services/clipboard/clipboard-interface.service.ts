@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import { createIdentifier, Disposable, ILogService, Inject, LocaleService, Optional } from '@univerjs/core';
+import {
+    createIdentifier,
+    Disposable,
+    ILogService,
+    Inject,
+    LocaleService,
+    Optional,
+    trackRecovery,
+} from '@univerjs/core';
 import type { LocaleKey } from '../../locale/types';
 import { sanitizeParsedHtml } from '../../utils/html';
 import { INotificationService } from '../notification/notification.service';
@@ -199,7 +207,7 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
                     ...Object.fromEntries(Object.entries(customData ?? {}).map(([type, value]) => [type, new Blob([value], { type })])),
                 }),
             ]);
-        } catch (error) {
+        } catch {
             if (customData && Object.keys(customData).length) {
                 try {
                     return await navigator.clipboard.write([
@@ -208,13 +216,13 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
                             [HTML_CLIPBOARD_MIME_TYPE]: new Blob([html], { type: HTML_CLIPBOARD_MIME_TYPE }),
                         }),
                     ]);
-                } catch (fallbackError) {
-                    this._logService.error('[BrowserClipboardService]', fallbackError);
+                } catch {
+                    trackRecovery({ operation: 'Clipboard.write', outcome: 'failed' }, this._logService.diagnostics);
                     this._showClipboardAuthenticationNotification();
                     return;
                 }
             }
-            this._logService.error('[BrowserClipboardService]', error);
+            trackRecovery({ operation: 'Clipboard.write', outcome: 'failed' }, this._logService.diagnostics);
             this._showClipboardAuthenticationNotification();
         }
     }
@@ -227,8 +235,8 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
         // use new Clipboard API first
         try {
             return await navigator.clipboard.writeText(text);
-        } catch (error) {
-            this._logService.error('[BrowserClipboardService]', error);
+        } catch {
+            trackRecovery({ operation: 'Clipboard.writeText', outcome: 'failed' }, this._logService.diagnostics);
             this._showClipboardAuthenticationNotification();
         }
     }
@@ -240,8 +248,8 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
 
         try {
             return await navigator.clipboard.read();
-        } catch (e) {
-            this._logService.error('[BrowserClipboardService]', e);
+        } catch {
+            trackRecovery({ operation: 'Clipboard.read', outcome: 'failed' }, this._logService.diagnostics);
             this._showClipboardAuthenticationNotification();
             return [];
         }
@@ -254,8 +262,8 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
 
         try {
             return await navigator.clipboard.readText();
-        } catch (e) {
-            this._logService.error('[BrowserClipboardService]', e);
+        } catch {
+            trackRecovery({ operation: 'Clipboard.readText', outcome: 'failed' }, this._logService.diagnostics);
             this._showClipboardAuthenticationNotification();
             return '';
         }

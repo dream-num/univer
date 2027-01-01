@@ -22,6 +22,7 @@ import type { ICommand, IMutationInfo } from '../command/command.service';
 import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '../../common/const';
 import { createIdentifier } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { CommandType, ICommandService, sequenceExecute } from '../command/command.service';
 import { IConfigService } from '../config/config.service';
@@ -278,7 +279,7 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
 
     beginUndoRedoGroup(unitId: string, groupId: string, mode: 'replace' | 'append' = 'replace'): IDisposable {
         if (this._activeGroups.has(unitId) || this._batchingStatus.has(unitId)) {
-            throw new Error('[LocalUndoRedoService]: cannot group undo redo twice at the same time!');
+            diagnose(UniverError.Fail.UndoRedo.NestedGroup);
         }
 
         const group = { id: groupId, mode };
@@ -363,7 +364,7 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
 
     __tempBatchingUndoRedo(unitId: string): IDisposable {
         if (this._batchingStatus.has(unitId) || this._activeGroups.has(unitId)) {
-            throw new Error('[LocalUndoRedoService]: cannot batching undo redo twice at the same time!');
+            diagnose(UniverError.Fail.UndoRedo.NestedBatch);
         }
 
         this._batchingStatus.set(unitId, BatchingStatus.WAITING);

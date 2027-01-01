@@ -19,6 +19,7 @@ import type { ISheetFloatDom } from '@univerjs/sheets-drawing';
 import type { ICanvasFloatDom, ICanvasFloatDomInfo, IDOMAnchor } from '@univerjs/sheets-drawing-ui';
 import type { IFComponentKey } from '@univerjs/sheets-ui/facade';
 import type { FRange } from '@univerjs/sheets/facade';
+import { trackRecovery } from '@univerjs/core';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import {
     ISheetDrawingService,
@@ -666,8 +667,8 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
             try {
                 await batchSaveService.downloadSingleImage(images[0]);
                 return true;
-            } catch (error) {
-                console.error('Failed to download image:', error);
+            } catch {
+                trackRecovery({ operation: 'Images.download', outcome: 'skipped' });
                 return false;
             }
         }
@@ -695,8 +696,8 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
                 columnIndex: useColumnIndex,
             }, unitId, subUnitId);
             return true;
-        } catch (error) {
-            console.error('Failed to save images:', error);
+        } catch {
+            trackRecovery({ operation: 'Images.save', outcome: 'failed' });
             return false;
         }
     }

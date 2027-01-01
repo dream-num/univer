@@ -68,7 +68,7 @@ export class ActionReplayService extends Disposable {
     async replayCommands(commands: ICommandInfo[], options?: { mode: ReplayMode }): Promise<boolean> {
         const focusedUnitId = this._instanceService.getFocusedUnit()?.getUnitId();
         if (!focusedUnitId) {
-            this._logService.error('[ReplayService]', 'no focused unit to replay commands');
+            this._logService.debug('No focused unit for replay.');
         }
 
         const { mode } = options || {};
@@ -86,7 +86,7 @@ export class ActionReplayService extends Disposable {
                     if (realSubUnitId) {
                         commandParams.subUnitId = realSubUnitId;
                     } else {
-                        this._logService.error('[ReplayService]', `failed to find subunit by subUnitName = ${commandParams.subUnitId}`);
+                        this._logService.debug('Replay target sheet not found.');
                     }
                 }
 
@@ -95,7 +95,7 @@ export class ActionReplayService extends Disposable {
                     if (realSubUnitId) {
                         commandParams.subUnitId = realSubUnitId;
                     } else {
-                        this._logService.error('[ReplayService]', 'failed to find active subunit');
+                        this._logService.debug('No active sheet for replay.');
                     }
                 }
 
@@ -117,7 +117,7 @@ export class ActionReplayService extends Disposable {
     async replayCommandsWithDelay(commands: ICommandInfo[]): Promise<boolean> {
         const focusedUnitId = this._instanceService.getFocusedUnit()?.getUnitId();
         if (!focusedUnitId) {
-            this._logService.error('[ReplayService]', 'no focused unit to replay commands');
+            this._logService.debug('No focused unit for replay.');
         }
 
         for (const command of commands) {

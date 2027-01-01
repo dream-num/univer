@@ -15,6 +15,7 @@
  */
 
 import type { IImageWatermarkConfig, ITextWatermarkConfig } from '@univerjs/engine-render';
+import { diagnose, UniverError } from '@univerjs/core';
 import { FEnum, FUniver } from '@univerjs/core/facade';
 import { IWatermarkTypeEnum } from '@univerjs/engine-render';
 import { WatermarkImageBaseConfig, WatermarkService, WatermarkTextBaseConfig } from '@univerjs/watermark';
@@ -114,7 +115,7 @@ export class FUniverWatermarkMixin extends FUniver {
                 },
             });
         } else {
-            throw new Error('Unknown watermark type');
+            diagnose(UniverError.Fail.Watermark.UnknownType);
         }
 
         return this;

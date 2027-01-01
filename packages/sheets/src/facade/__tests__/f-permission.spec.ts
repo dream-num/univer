@@ -153,7 +153,7 @@ describe('sheets facade permissions', () => {
         expect(worksheetPermission.canEditCell(0, 0)).toBe(false);
         expect(worksheetPermission.canEditCell(5, 5)).toBe(true);
 
-        await expect(rule.updateRanges([])).rejects.toThrow('Ranges cannot be empty');
+        await expect(rule.updateRanges([])).rejects.toMatchObject({ diagnosticCode: 'U11020' });
         expect(rule.ranges.map((range) => range.getA1Notation())).toEqual(['A1:B2']);
         testBed.get(SheetPermissionInitController).refreshPermission(worksheet.getWorkbook().getUnitId(), rule.permissionId);
         await vi.waitFor(() => expect(rule.canManageCollaborator()).toBe(true));
@@ -163,12 +163,10 @@ describe('sheets facade permissions', () => {
         expect((await rangePermission.listRules({ ignoreCollaborators: true }))).toEqual([]);
         expect((await worksheet.getRange('C1').getRangePermission().listRules({ ignoreCollaborators: true })).map((item) => item.id)).toEqual([rule.id]);
 
-        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         const collaboratorRule = await worksheet.getRange('E1:E2').getRangePermission().protect({
             name: 'Missing collaborator range',
             allowedUsers: ['missing-user'],
         });
-        consoleErrorSpy.mockRestore();
         expect(collaboratorRule.options.name).toBe('Missing collaborator range');
 
         await expect(rule.updateRanges([worksheet.getRange('E2:E3')]))
@@ -198,7 +196,7 @@ describe('sheets facade permissions', () => {
         const worksheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
         const worksheetPermission = worksheet.getWorksheetPermission();
 
-        await expect(worksheetPermission.protectRanges([])).rejects.toThrow('Configs cannot be empty');
+        await expect(worksheetPermission.protectRanges([])).rejects.toMatchObject({ diagnosticCode: 'U11019' });
         await expect(worksheetPermission.setPoint(univerAPI.Enum.WorksheetPermissionPoint.Edit, false))
             .rejects
             .toThrow('worksheet protection does not exist');
@@ -269,9 +267,7 @@ describe('sheets facade permissions', () => {
         await rangePermission.protect({ name: 'Locked scenario cells' });
         get(ICommandService).unregisterCommand(DeleteRangeProtectionMutation.id);
 
-        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         await expect(rangePermission.unprotect()).rejects.toThrow('is not registered');
-        consoleErrorSpy.mockRestore();
         expect(rangePermission.isProtected()).toBe(true);
     });
 });

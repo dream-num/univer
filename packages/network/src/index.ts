@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import './error/diagnostics';
+
 export type { IUniverNetworkConfig } from './config/config';
 export { UniverNetworkPlugin } from './plugin';
 export { HTTPHeaders } from './services/http/headers';

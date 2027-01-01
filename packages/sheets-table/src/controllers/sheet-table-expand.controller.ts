@@ -25,6 +25,7 @@ import {
     IUndoRedoService,
     IUniverInstanceService,
     Rectangle,
+    trackRecovery,
 } from '@univerjs/core';
 import { AUTO_FILL_APPLY_TYPE, IAutoFillService, SheetInterceptorService } from '@univerjs/sheets';
 import { catchError, EMPTY, filter, from, merge, mergeMap, takeUntil, tap } from 'rxjs';
@@ -84,8 +85,8 @@ export class SheetTableExpandController extends Disposable {
                         redoUndoId,
                     })),
                     // A failed expansion must neither reject the input nor terminate future edit handling.
-                    catchError((error) => {
-                        this._logService.error(ExpandSheetTableCommand.id, error);
+                    catchError(() => {
+                        trackRecovery({ operation: 'SheetTable.expand', outcome: 'failed' }, this._logService.diagnostics);
                         return EMPTY;
                     })
                 );
@@ -111,7 +112,7 @@ export class SheetTableExpandController extends Disposable {
                 } catch (error) {
                     // The requested fill already passed validation. A rejected inherited formula cancels only expansion.
                     if (error instanceof CustomCommandExecutionError) return;
-                    this._logService.error(error);
+                    trackRecovery({ operation: 'SheetTable.expand', outcome: 'failed' }, this._logService.diagnostics);
                 }
             },
             onFillData: (location) => plans.get(location) ?? { redos: [], undos: [] },

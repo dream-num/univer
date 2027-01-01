@@ -17,6 +17,7 @@
 import type { Nullable } from '../../shared';
 import type { BaselineOffset, HorizontalAlign, TextDecoration, TextDirection, VerticalAlign } from '../../types/enum';
 import type { IBorderData, IColorStyle, IDocumentBody, IDocumentData, INumberUnit, IParagraphBorder, IParagraphStyle, ISectionColumnProperties, IShading, ITabStop, ITextDecoration, ITextStyle, NamedStyleType, SpacingRule } from '../../types/interfaces';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Tools } from '../../shared';
 import { generateRandomId } from '../../shared/random-id';
 import { BooleanNumber } from '../../types/enum';
@@ -1801,7 +1802,7 @@ export class RichTextValue {
 
     constructor(data: IDocumentData) {
         if (!data.body) {
-            throw new Error('Invalid document data, body is required');
+            diagnose(UniverError.Fail.DocumentModel.MissingBody);
         }
         this._data = normalizeData(data);
     }
@@ -2132,7 +2133,7 @@ export class RichTextBuilder extends RichTextValue {
             text.includes(DataStreamTreeTokenType.PARAGRAPH) ||
             text.includes(DataStreamTreeTokenType.SECTION_BREAK)
         ) {
-            throw new RangeError('Rich text run replacement cannot contain paragraph or section breaks.');
+            diagnose(UniverError.Fail.DocumentModel.RunContainsBreak);
         }
 
         const body = this._doc.getBody();
@@ -2199,7 +2200,7 @@ export class RichTextBuilder extends RichTextValue {
     /** @internal */
     _assertChildHandleRevision(revision: number): void {
         if (revision !== this._childHandleRevision) {
-            throw new Error('Rich text child handle is no longer valid.');
+            diagnose(UniverError.Fail.DocumentModel.StaleChildHandle);
         }
     }
 
@@ -2327,7 +2328,7 @@ export class RichTextBuilder extends RichTextValue {
      */
     columns(options: IRichTextColumnsOptions): RichTextBuilder {
         if (!Number.isInteger(options.count) || options.count < 1) {
-            throw new RangeError('Rich text column count must be a positive integer.');
+            diagnose(UniverError.Fail.DocumentModel.InvalidColumnCount, 'Rich text');
         }
 
         const body = this._data.body ??= { dataStream: '\r\n' };
@@ -2722,13 +2723,13 @@ export class RichTextBuilder extends RichTextValue {
 
         if (count === undefined) {
             if (start < 0) {
-                throw new RangeError('Delete count cannot be negative.');
+                diagnose(UniverError.Fail.DocumentModel.InvalidDeleteRange, 'count');
             }
             deleteCount = Math.min(start, contentLength);
             startOffset = contentLength - deleteCount;
         } else {
             if (start < 0 || count < 0) {
-                throw new RangeError('Delete range cannot be negative.');
+                diagnose(UniverError.Fail.DocumentModel.InvalidDeleteRange, 'range');
             }
             startOffset = Math.min(start, contentLength);
             deleteCount = Math.min(count, contentLength - startOffset);
@@ -3218,7 +3219,7 @@ export class RichTextRunBuilder {
 
     private _assertActive(): void {
         if (!this._active) {
-            throw new Error('Rich text run handle is no longer valid.');
+            diagnose(UniverError.Fail.DocumentModel.StaleRunHandle);
         }
         this._owner._assertChildHandleRevision(this._revision);
     }

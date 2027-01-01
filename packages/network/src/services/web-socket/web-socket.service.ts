@@ -89,8 +89,7 @@ export class WebSocketService extends Disposable implements ISocketService {
             };
 
             return webSocket;
-        } catch (e) {
-            console.error(e);
+        } catch {
             return null;
         }
     }

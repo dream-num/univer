@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { SocketBodyType } from '../web-socket.service';
 import { Injector } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SocketBodyType } from '../web-socket.service';
 import { ISocketService, WebSocketService } from '../web-socket.service';
 
 type SocketEventName = 'open' | 'close' | 'error' | 'message';
@@ -138,7 +138,7 @@ describe('WebSocketService', () => {
         const service = createService();
 
         expect(service.createSocket('wss://example.com/fail')).toBeNull();
-        expect(errorSpy).toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
 
         errorSpy.mockRestore();
         service.dispose();

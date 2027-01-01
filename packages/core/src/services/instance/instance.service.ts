@@ -22,6 +22,7 @@ import type { Nullable } from '../../shared/types';
 import { createIdentifier, Inject, Injector } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
 import { DocumentDataModel } from '../../docs/data-model/document-data-model';
+import { diagnose, UniverError } from '../../error/diagnostics';
 import { Disposable } from '../../shared/lifecycle';
 import { Workbook } from '../../sheets/workbook';
 import { FOCUSING_BOARD, FOCUSING_DOC, FOCUSING_SHEET, FOCUSING_SLIDE, FOCUSING_UNIT } from '../context/context';
@@ -223,7 +224,7 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
         const units = this._unitsByType.get(type)!;
         const newUnitId = unit.getUnitId();
         if (units.findIndex((u) => u.getUnitId() === newUnitId) !== -1) {
-            throw new Error(`[UniverInstanceService]: cannot create a unit with the same unit id: ${newUnitId}.`);
+            diagnose(UniverError.Fail.Instance.DuplicateUnitId, newUnitId);
         }
 
         units.push(unit);

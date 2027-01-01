@@ -53,6 +53,7 @@ import {
     LocaleService,
     PositionedObjectLayoutType,
     SheetTypes,
+    trackRecovery,
     UniverInstanceType,
     WrapTextType,
 } from '@univerjs/core';
@@ -216,8 +217,8 @@ export class SheetDrawingUpdateController extends Disposable implements IRenderM
             return false;
         }
 
-        const results = await Promise.all(files.map((file) => this._insertFloatImage(file, target).catch((error: unknown) => {
-            this._injector.get(ILogService).error(error);
+        const results = await Promise.all(files.map((file) => this._insertFloatImage(file, target).catch(() => {
+            trackRecovery({ operation: 'Drawing.insertImage', outcome: 'failed' }, this._injector.get(ILogService).diagnostics);
             return false;
         })));
         return results.every(Boolean);
@@ -299,8 +300,8 @@ export class SheetDrawingUpdateController extends Disposable implements IRenderM
         if (!target) {
             return false;
         }
-        return this._insertFloatImage(file, target).catch((error: unknown) => {
-            this._injector.get(ILogService).error(error);
+        return this._insertFloatImage(file, target).catch(() => {
+            trackRecovery({ operation: 'Drawing.insertImage', outcome: 'skipped' }, this._injector.get(ILogService).diagnostics);
             return false;
         });
     }
@@ -527,8 +528,8 @@ export class SheetDrawingUpdateController extends Disposable implements IRenderM
         let src = url;
         try {
             src = await this._urlImageService.getImage(url);
-        } catch (error) {
-            console.error(`Failed to get image from URLImageService: ${url}`, error);
+        } catch {
+            trackRecovery({ operation: 'Drawing.insertImage', outcome: 'skipped' });
         }
         const { width, height, image } = await getImageSize(src || '');
         this._imageIoService.addImageSourceCache(url, ImageSourceType.URL, image);
@@ -808,8 +809,8 @@ export class SheetDrawingUpdateController extends Disposable implements IRenderM
                 this._commandService.executeCommand(SetSheetDrawingCommand.id, {
                     unitId: this._context.unitId,
                     drawings,
-                } as ISetDrawingCommandParams).catch((error: unknown) => {
-                    this._injector.get(ILogService).error(error);
+                } as ISetDrawingCommandParams).catch(() => {
+                    trackRecovery({ operation: 'Drawing.updateImage', outcome: 'failed' }, this._injector.get(ILogService).diagnostics);
                 });
             }
         }));

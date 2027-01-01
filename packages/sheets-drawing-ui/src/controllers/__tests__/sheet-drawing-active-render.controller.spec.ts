@@ -220,7 +220,7 @@ describe('SheetDrawingActiveRenderController', () => {
         async (anchorType) => {
             const bed = createTestBed();
             const subscriptions = new Disposable();
-            const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
             try {
                 const base = await insertDrawing(bed, anchorType);
                 const sheetService = bed.get(ISheetDrawingService);
@@ -273,20 +273,8 @@ describe('SheetDrawingActiveRenderController', () => {
                 expect(sheetService.getDrawingByParam(invalid)).toEqual(invalid);
                 expect(sheetService.getDrawingByParam(secondInvalid)).toEqual(secondInvalid);
                 expect(bed.get(IUndoRedoService).getUndoRedoStatus(bed.unitId)).toEqual(beforeHistory);
-                expect(logged).toHaveBeenCalledTimes(1);
-                expect(logged.mock.calls[0][1]).toMatchObject({
-                    unitId: bed.unitId,
-                    subUnitId: bed.subUnitId,
-                    failures: [invalid, secondInvalid].map(({ drawingId, drawingType }) => ({
-                        drawingId,
-                        drawingType,
-                        anchorType,
-                        error: expect.objectContaining({
-                            width: anchorType === SheetDrawingAnchorType.Both ? -2 : -1,
-                            height: anchorType === SheetDrawingAnchorType.Both ? 0 : base.transform!.height,
-                        }),
-                    })),
-                });
+                expect(logged).toHaveBeenCalledExactlyOnceWith('[Univer] Drawing.updateActiveSheet: skipped');
+
                 bed.render.deactivate();
                 expect(await bed.commandService.executeCommand(SetSheetDrawingPlacementCommand.id, {
                     unitId: bed.unitId,

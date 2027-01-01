@@ -24,6 +24,7 @@ import type { ILocales } from './shared/locale';
 import { Injector, touchDependencies } from './common/di';
 import { UniverInstanceType } from './common/unit';
 import { DocumentDataModel } from './docs/data-model/document-data-model';
+import { diagnose, UniverError } from './error/diagnostics';
 import { AuthzIoLocalService } from './services/authz-io/authz-io-local.service';
 import { IAuthzIoService } from './services/authz-io/type';
 import { COMMAND_LOG_EXECUTION_CONFIG_KEY, CommandService, ICommandService } from './services/command/command.service';
@@ -147,7 +148,7 @@ export class Univer implements IDisposable {
         if (locale !== undefined) this._injector.get(LocaleService).setLocale(locale);
         if (region !== undefined) this._injector.get(RegionService).setRegion(region);
         if (direction) this._injector.get(LocaleService).setDirection(direction);
-        if (logLevel) this._injector.get(ILogService).setLogLevel(logLevel);
+        if (logLevel !== undefined) this._injector.get(ILogService).setLogLevel(logLevel);
         if (logCommandExecution !== undefined) {
             configService.setConfig(COMMAND_LOG_EXECUTION_CONFIG_KEY, logCommandExecution);
         }
@@ -211,7 +212,7 @@ export class Univer implements IDisposable {
 
                 const actualCtor = univerInstanceService.__getCtorByType(type) ?? ctor;
                 if (!actualCtor) {
-                    throw new Error(`[Univer]: No constructor registered for unit type ${type}.`);
+                    diagnose(UniverError.Fail.Univer.UnitConstructorMissing, type);
                 }
 
                 const model = injector.createInstance(actualCtor, data);

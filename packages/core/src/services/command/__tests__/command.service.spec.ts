@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IMultiCommand } from '../command.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IMultiCommand } from '../command.service';
 import { Injector } from '../../../common/di';
 import { CustomCommandExecutionError } from '../../../common/error';
 import { ConfigService, IConfigService } from '../../config/config.service';
@@ -168,13 +168,12 @@ describe('Test CommandService', () => {
             expect(commandService.syncExecuteCommand(anotherCommandID)).toBeTruthy();
             disposable.dispose();
 
-            expect(() => {
-                commandService.syncExecuteCommand(anotherCommandID);
-            }).toThrow(`[CommandService]: command "${anotherCommandID}" is not registered.`);
-
-            await expect(commandService.executeCommand(anotherCommandID)).rejects.toThrow(
-                `[CommandService]: command "${anotherCommandID}" is not registered.`
-            );
+            const missing = expect.objectContaining({
+                diagnosticCode: 'U10005',
+                message: expect.stringContaining(anotherCommandID),
+            });
+            expect(() => commandService.syncExecuteCommand(anotherCommandID)).toThrow(missing);
+            await expect(commandService.executeCommand(anotherCommandID)).rejects.toThrow(missing);
         });
     });
 

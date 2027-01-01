@@ -43,6 +43,7 @@ import {
     ObjectMatrix,
     Rectangle,
     sequenceExecute,
+    trackRecovery,
 } from '@univerjs/core';
 import {
     AutoFillCommand,
@@ -306,7 +307,7 @@ export const ExpandSheetTableOnPasteCommand: ICommand<IPasteExpansionParams> = {
         if (!plan) return false;
         const result = sequenceExecute(plan.redos, accessor.get(ICommandService));
         if (!result.result) {
-            accessor.get(ILogService).error(ExpandSheetTableOnPasteCommand.id, result.index, result.error);
+            trackRecovery({ operation: 'SheetTable.expand', outcome: 'failed' }, accessor.get(ILogService).diagnostics);
             return false;
         }
         history.pushUndoRedo({ id: pasteId, unitID: unitId, undoMutations: plan.undos, redoMutations: plan.redos });

@@ -19,6 +19,7 @@ import {
     DesktopLogService,
     Direction,
     DrawingTypeEnum,
+    ILogService,
     ImageSourceType,
     IResourceLoaderService,
     IUniverInstanceService,
@@ -1870,7 +1871,7 @@ describe('sheet drawing transforms without UI plugins', () => {
         const extension = testBed.get(SheetDrawingTransformPlanService).register({
             transform: () => { throw error; },
         });
-        const log = vi.spyOn(DesktopLogService.prototype, 'error');
+        const log = vi.spyOn(testBed.get(ILogService).diagnostics!, 'onRecovery');
         try {
             expect(testBed.commandService.syncExecuteCommand(SetWorksheetRowAutoHeightMutation.id, {
                 unitId: 'test',
@@ -1881,10 +1882,7 @@ describe('sheet drawing transforms without UI plugins', () => {
 
             expect(getDrawing(service)).toEqual(before);
             expect(testBed.get(IDrawingManagerService).getDrawingByParam(before)).toEqual(before);
-            expect(log).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({
-                commandId: SetWorksheetRowAutoHeightMutation.id,
-                error,
-            }));
+            expect(log).toHaveBeenCalledWith({ operation: 'Drawing.refreshLayout', outcome: 'skipped' });
 
             extension.dispose();
             expect(testBed.commandService.syncExecuteCommand(SetWorksheetRowAutoHeightMutation.id, {

@@ -270,7 +270,7 @@ describe('font extension', () => {
     it('covers fallback image draw branches', () => {
         const font = injector.get(Font) as any;
         const ctx = createCtx();
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errorSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
         font._imageFallback = { complete: false, naturalWidth: 0 };
         font._drawFallbackImage(ctx, 0, 0, 10, 10);

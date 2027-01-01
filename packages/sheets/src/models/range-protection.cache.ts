@@ -92,7 +92,7 @@ export class RangeProtectionCache extends Disposable {
             if (info.type === 'set') {
                 info.oldRule?.ranges.forEach((range) => {
                     Range.foreach(range, (row, col) => {
-                        this._cellInfoCache.delete(`${row}-${col}`);
+                        cellInfoMap.delete(`${row}-${col}`);
                     });
                 });
             }
@@ -328,19 +328,38 @@ export class RangeProtectionCache extends Disposable {
         }));
 
         this.disposeWithMe(this._ruleModel.ruleChange$.subscribe((info) => {
-            if (info.type === 'delete') {
-                const { unitId, subUnitId, rule } = info;
-                const rowInfoMap = this._ensureRowColInfoMap(unitId, subUnitId, 'row');
-                const colInfoMap = this._ensureRowColInfoMap(unitId, subUnitId, 'col');
+            const { unitId, subUnitId, rule } = info;
+            const rowInfoMap = this._ensureRowColInfoMap(unitId, subUnitId, 'row');
+            const colInfoMap = this._ensureRowColInfoMap(unitId, subUnitId, 'col');
+            const removedRule = info.type === 'set' ? info.oldRule : info.type === 'delete' ? rule : undefined;
+            removedRule?.ranges.forEach((range) => {
+                const { startRow, endRow, startColumn, endColumn } = range;
+                for (let i = startRow; i <= endRow; i++) {
+                    rowInfoMap.get(`${i}`)?.delete(removedRule.id);
+                }
+                for (let j = startColumn; j <= endColumn; j++) {
+                    colInfoMap.get(`${j}`)?.delete(removedRule.id);
+                }
+            });
+
+            if (info.type === 'set') {
+                const selectionActions = this._getSelectionActions(unitId, subUnitId, rule);
                 rule.ranges.forEach((range) => {
                     const { startRow, endRow, startColumn, endColumn } = range;
                     for (let i = startRow; i <= endRow; i++) {
                         const rowInfo = rowInfoMap.get(`${i}`);
-                        rowInfo?.delete(rule.id);
-
-                        for (let j = startColumn; j <= endColumn; j++) {
-                            const colInfo = colInfoMap.get(`${j}`);
-                            colInfo?.delete(rule.id);
+                        if (!rowInfo) {
+                            rowInfoMap.set(`${i}`, new Map([[rule.id, selectionActions]]));
+                        } else {
+                            rowInfo.set(rule.id, selectionActions);
+                        }
+                    }
+                    for (let j = startColumn; j <= endColumn; j++) {
+                        const colInfo = colInfoMap.get(`${j}`);
+                        if (!colInfo) {
+                            colInfoMap.set(`${j}`, new Map([[rule.id, selectionActions]]));
+                        } else {
+                            colInfo.set(rule.id, selectionActions);
                         }
                     }
                 });

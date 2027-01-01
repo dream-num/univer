@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, IContextService, LocaleService, LocaleType } from '@univerjs/core';
+import { BooleanNumber, FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, IContextService, LocaleService, LocaleType } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
 import {
@@ -39,12 +39,52 @@ import enUS from '@univerjs/ui/locale/en-US';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
+import { createDocsEditorTestBed } from '../../__tests__/create-docs-editor-test-bed';
 import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import { BreakLineCommand } from '../../commands/commands/break-line.command';
 import { CloseHeaderFooterCommand } from '../../commands/commands/doc-header-footer.command';
 import { createCloseHeaderFooterShortcut, SoftBreakLineShortcut } from '../core-editing.shortcut';
 
 describe('docs core editing shortcuts', () => {
+    it.each(['mobile', 'desktop'] as const)('edits the text by key on %s', async (platform) => {
+        const { dispose, getBody, press } = await createDocsEditorTestBed(platform);
+        try {
+            await press('Backspace');
+            expect(getBody().dataStream).toBe('hell\r\n');
+
+            await press('ArrowLeft');
+            await press('Enter');
+            expect(getBody().dataStream).toBe('hel\rl\r\n');
+
+            await press('Delete');
+            expect(getBody().dataStream).toBe('hel\r\r\n');
+
+            await press('Backspace');
+            await press('ArrowLeft', { shiftKey: true });
+            await press('b', { ctrlKey: true });
+            expect(getBody().dataStream).toBe('hel\r\n');
+            expect(getBody().textRuns).toMatchObject([{ st: 2, ed: 3, ts: { bl: BooleanNumber.TRUE } }]);
+        } finally {
+            dispose();
+        }
+    });
+
+    it('leaves the text alone on mobile while an input method is composing and after editing ends', async () => {
+        const { dispose, getBody, press, selectionRenderService } = await createDocsEditorTestBed('mobile');
+        try {
+            await press('Backspace', { isComposing: true });
+            await press('Enter', { isComposing: true });
+            expect(getBody().dataStream).toBe('hello\r\n');
+
+            selectionRenderService.blur();
+            await press('Backspace');
+            await press('Enter');
+            expect(getBody().dataStream).toBe('hello\r\n');
+        } finally {
+            dispose();
+        }
+    });
+
     it('registers Shift+Enter as a soft line break', () => {
         expect(SoftBreakLineShortcut).toMatchObject({
             id: BreakLineCommand.id,

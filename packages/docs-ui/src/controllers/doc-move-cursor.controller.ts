@@ -67,6 +67,8 @@ interface ILineSearchTarget {
 }
 
 export class DocMoveCursorController extends Disposable {
+    /** Whether a selection moved by key is published as being edited. */
+    protected readonly _isEditing: boolean = false;
     private _onInputSubscription: Nullable<Subscription>;
 
     constructor(
@@ -160,7 +162,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: direction === Direction.LEFT || direction === Direction.UP ? min : max,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             return;
         }
@@ -225,7 +227,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: normalizedNextOffset,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             this._scrollToFocusNodePosition(docDataModel.getUnitId(), normalizedNextOffset);
 
@@ -263,7 +265,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: focusOffset,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             this._scrollToFocusNodePosition(docDataModel.getUnitId(), focusOffset);
         } else {
@@ -295,7 +297,7 @@ export class DocMoveCursorController extends Disposable {
                         endOffset: newFocusOffset,
                         style,
                     },
-                ], undefined, false);
+                ], undefined, this._isEditing);
 
                 return;
             }
@@ -325,7 +327,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: newFocusOffset,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             this._scrollToFocusNodePosition(docDataModel.getUnitId(), newFocusOffset);
         }
@@ -415,7 +417,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: cursor,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             this._scrollToFocusNodePosition(docDataModel.getUnitId(), cursor);
 
@@ -481,7 +483,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: normalizedCursor,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             this._scrollToFocusNodePosition(docDataModel.getUnitId(), normalizedCursor);
         } else {
@@ -536,7 +538,7 @@ export class DocMoveCursorController extends Disposable {
                         endOffset: cursor,
                         style,
                     },
-                ], undefined, false);
+                ], undefined, this._isEditing);
 
                 return;
             }
@@ -566,7 +568,7 @@ export class DocMoveCursorController extends Disposable {
                     endOffset: cursor,
                     style,
                 },
-            ], undefined, false);
+            ], undefined, this._isEditing);
 
             this._scrollToFocusNodePosition(docDataModel.getUnitId(), cursor);
         }

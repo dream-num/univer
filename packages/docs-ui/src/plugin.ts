@@ -213,53 +213,7 @@ import { DocsRenderService } from './services/docs-render.service';
 import { EditorService, IEditorService } from './services/editor/editor-manager.service';
 import { DocFloatMenuService } from './services/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
-import {
-    BreakLineShortcut,
-    createCloseHeaderFooterShortcut,
-    DeleteLeftShortcut,
-    DeleteLineEndShortcut,
-    DeleteLineStartShortcut,
-    DeleteRightShortcut,
-    DeleteWordLeftShortcut,
-    DeleteWordRightShortcut,
-    SoftBreakLineShortcut,
-} from './shortcuts/core-editing.shortcut';
-import {
-    MoveCursorDocumentEndShortcut,
-    MoveCursorDocumentStartShortcut,
-    MoveCursorDownShortcut,
-    MoveCursorLeftShortcut,
-    MoveCursorLineEndShortcut,
-    MoveCursorLineStartShortcut,
-    MoveCursorParagraphDownShortcut,
-    MoveCursorParagraphUpShortcut,
-    MoveCursorRightShortcut,
-    MoveCursorUpShortcut,
-    MoveCursorWordLeftShortcut,
-    MoveCursorWordRightShortcut,
-    MoveSelectionDocumentEndShortcut,
-    MoveSelectionDocumentStartShortcut,
-    MoveSelectionDownShortcut,
-    MoveSelectionLeftShortcut,
-    MoveSelectionLineEndShortcut,
-    MoveSelectionLineStartShortcut,
-    MoveSelectionParagraphDownShortcut,
-    MoveSelectionParagraphUpShortcut,
-    MoveSelectionRightShortcut,
-    MoveSelectionUpShortcut,
-    MoveSelectionWordLeftShortcut,
-    MoveSelectionWordRightShortcut,
-    SelectAllShortcut,
-} from './shortcuts/cursor.shortcut';
-import { ShiftTabShortCut } from './shortcuts/format.shortcut';
-import {
-    H1HeadingShortcut,
-    H2HeadingShortcut,
-    H3HeadingShortcut,
-    H4HeadingShortcut,
-    H5HeadingShortcut,
-    NormalTextHeadingShortcut,
-} from './shortcuts/heading.shortcut';
+import { createDocEditingShortcuts } from './shortcuts/doc.shortcut';
 
 @DependentOn(UniverDocsPlugin, UniverRenderEnginePlugin)
 export class UniverDocsUIPlugin extends Plugin {
@@ -422,49 +376,7 @@ export class UniverDocsUIPlugin extends Plugin {
     }
 
     private _initializeShortcut(): void {
-        [
-            MoveCursorUpShortcut,
-            MoveCursorDownShortcut,
-            MoveCursorRightShortcut,
-            MoveCursorLeftShortcut,
-            MoveSelectionUpShortcut,
-            MoveSelectionDownShortcut,
-            MoveSelectionLeftShortcut,
-            MoveSelectionRightShortcut,
-            MoveCursorLineStartShortcut,
-            MoveCursorLineEndShortcut,
-            MoveSelectionLineStartShortcut,
-            MoveSelectionLineEndShortcut,
-            MoveCursorParagraphUpShortcut,
-            MoveCursorParagraphDownShortcut,
-            MoveSelectionParagraphUpShortcut,
-            MoveSelectionParagraphDownShortcut,
-            MoveCursorDocumentStartShortcut,
-            MoveCursorDocumentEndShortcut,
-            MoveSelectionDocumentStartShortcut,
-            MoveSelectionDocumentEndShortcut,
-            MoveCursorWordLeftShortcut,
-            MoveCursorWordRightShortcut,
-            MoveSelectionWordLeftShortcut,
-            MoveSelectionWordRightShortcut,
-            SelectAllShortcut,
-            DeleteLeftShortcut,
-            DeleteWordLeftShortcut,
-            DeleteWordRightShortcut,
-            DeleteLineStartShortcut,
-            DeleteLineEndShortcut,
-            DeleteRightShortcut,
-            createCloseHeaderFooterShortcut(this._injector),
-            BreakLineShortcut,
-            SoftBreakLineShortcut,
-            ShiftTabShortCut,
-            NormalTextHeadingShortcut,
-            H1HeadingShortcut,
-            H2HeadingShortcut,
-            H3HeadingShortcut,
-            H4HeadingShortcut,
-            H5HeadingShortcut,
-        ].forEach((shortcut) => {
+        createDocEditingShortcuts(this._injector).forEach((shortcut) => {
             this._injector.get(IShortcutService).registerShortcut(shortcut);
         });
     }

@@ -158,6 +158,7 @@ import { DocParagraphSettingController } from './controllers/doc-paragraph-setti
 import { DocSectionSettingController } from './controllers/doc-section-setting.controller';
 import { DocTableController } from './controllers/doc-table.controller';
 import { MobileComponentsController } from './controllers/mobile/components.controller';
+import { MobileDocMoveCursorController } from './controllers/mobile/doc-move-cursor.controller';
 import { DocMobileUIController } from './controllers/mobile/ui.controller';
 import { DocBackScrollRenderController } from './controllers/render-controllers/back-scroll.render-controller';
 import {
@@ -215,7 +216,7 @@ import { MobileDocSelectionRenderService } from './services/mobile/doc-selection
 import { MobileDocViewScaleService } from './services/mobile/doc-view-scale';
 import { MobileDocFloatMenuService } from './services/mobile/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
-import { BreakLineShortcut, DeleteLeftShortcut } from './shortcuts/core-editing.shortcut';
+import { createDocEditingShortcuts, DOC_FORMAT_SHORTCUTS } from './shortcuts/doc.shortcut';
 
 @DependentOn(UniverDocsPlugin, UniverRenderEnginePlugin, UniverMobileUIPlugin)
 export class UniverDocsMobileUIPlugin extends Plugin {
@@ -380,9 +381,9 @@ export class UniverDocsMobileUIPlugin extends Plugin {
     }
 
     private _initShortcuts(): void {
-        // Software keyboards report these two keys as keydown events, and text input handling ignores them.
+        // Backspace and Enter also come from software keyboards, the other keys from a hardware one.
         const shortcutService = this._injector.get(IShortcutService);
-        [DeleteLeftShortcut, BreakLineShortcut].forEach((shortcut) => {
+        [...createDocEditingShortcuts(this._injector), ...DOC_FORMAT_SHORTCUTS].forEach((shortcut) => {
             this.disposeWithMe(shortcutService.registerShortcut(shortcut));
         });
     }
@@ -396,7 +397,7 @@ export class UniverDocsMobileUIPlugin extends Plugin {
             [DocMobileUIController],
             [DocAutoFormatController],
             [DocTableController],
-            [DocMoveCursorController],
+            [DocMoveCursorController, { useClass: MobileDocMoveCursorController }],
             [DocParagraphSettingController],
             [DocSectionSettingController],
             [IEditorService, { useClass: EditorService }],

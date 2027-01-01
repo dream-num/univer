@@ -151,4 +151,19 @@ describe('document insertion style boundaries', () => {
         expect(getTextRunAtPosition(body, 2, {}, null).ts).toEqual(blue);
         expect(getTextRunAtPosition(body, 2, {}, null, true).ts).toEqual(red);
     });
+
+    it('preserves empty cell editor text runs even without cached style', () => {
+        const defaultStyle = { cl: { rgb: '#1B1C1F' }, ff: 'Arial', fs: 11 };
+        const cellStyle = { cl: { rgb: '#ff0000' }, fs: 20, bl: 1 as const };
+
+        expect(getTextRunAtPosition({
+            dataStream: '\r\n',
+            textRuns: [{ st: 0, ed: 0, ts: cellStyle }],
+        }, 0, defaultStyle, null, true).ts).toEqual(cellStyle);
+
+        expect(getTextRunAtPosition({
+            dataStream: '\r\n',
+            textRuns: [{ st: 0, ed: 1, ts: cellStyle }],
+        }, 0, defaultStyle, null, true).ts).toEqual(cellStyle);
+    });
 });

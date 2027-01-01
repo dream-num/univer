@@ -17,6 +17,7 @@
 import type { IDocumentData } from '@univerjs/core';
 import {
     CustomRangeType,
+    DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentDataModel,
     DocumentFlavor,
     HorizontalAlign,
@@ -290,6 +291,57 @@ describe('CutContentCommand whole-document selection', () => {
             expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
             expect(doc.getBody()?.dataStream).toBe('\r\n');
             expect(selections.getActiveTextRange()).toMatchObject({ startOffset: 0, endOffset: 0, collapsed: true });
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('preserves sheet editor text formatting when clearing the whole body', async () => {
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([DocStateEmitService]);
+        injector.add([DocStateChangeManagerService]);
+        injector.add([DocLayoutExecutorService]);
+        injector.get(DocStateChangeManagerService);
+        const ts = { fs: 20, bl: 1, cl: { rgb: '#ff0000' } };
+        const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            id: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+            documentStyle: { textStyle: ts },
+            body: {
+                dataStream: 'Hello\r\n',
+                paragraphs: [{ paragraphId: 'cell-para', startIndex: 5 }],
+                textRuns: [{ st: 0, ed: 5, ts }],
+            },
+        });
+        const renderManager = injector.get(IRenderManagerService);
+        renderManager.registerRenderModule(UniverInstanceType.UNIVER_DOC, [DocSkeletonManagerService]);
+        renderManager.createRender(doc.getUnitId());
+        const commands = injector.get(ICommandService);
+        [CutContentCommand, RichTextEditingMutation, SetTextSelectionsOperation].forEach((command) => commands.registerCommand(command));
+        injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
+        const selections = injector.get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId: doc.getUnitId(), subUnitId: doc.getUnitId() });
+        const range = { startOffset: 0, endOffset: 5, collapsed: false, isActive: true };
+        selections.replaceSelectionInfoWithoutRefresh({
+            textRanges: [range],
+            rectRanges: [],
+            segmentId: '',
+            segmentPage: -1,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        });
+        try {
+            expect(await commands.executeCommand(CutContentCommand.id, {
+                unitId: doc.getUnitId(),
+                segmentId: '',
+                selections: [range],
+                textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true }],
+            })).toBe(true);
+            expect(doc.getBody()?.dataStream).toBe('\r\n');
+            expect(doc.getBody()?.textRuns).toEqual([{ st: 0, ed: 1, ts }]);
         } finally {
             univer.dispose();
         }

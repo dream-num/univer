@@ -353,6 +353,161 @@ export function getListLevelsBefore(levels: IParagraphList[][], offset: number):
     return retained;
 }
 
+export function trimTrailingEmptyListLevels(levels: IParagraphList[][]): IParagraphList[][] {
+    let end = levels.length;
+    while (end > 0 && (levels[end - 1]?.length ?? 0) === 0) {
+        end--;
+    }
+    return end === levels.length ? levels : levels.slice(0, end);
+}
+
+function cloneParagraphListEntryAtOffset(entry: IParagraphList, startIndex: number): IParagraphList {
+    return {
+        ...entry,
+        bullet: {
+            ...entry.bullet,
+            ...(entry.bullet.counterStartsApplied == null
+                ? {}
+                : { counterStartsApplied: [...entry.bullet.counterStartsApplied] }),
+        },
+        paragraph: {
+            ...entry.paragraph,
+            startIndex,
+        },
+    };
+}
+
+export function cloneParagraphListEntry(entry: IParagraphList): IParagraphList {
+    const cloned = cloneParagraphListEntryAtOffset(entry, entry.paragraph.startIndex);
+    if (entry.closedLevels != null) {
+        cloned.closedLevels = Array.from(
+            entry.closedLevels,
+            (level) => (level ?? []).map(cloneParagraphListEntry)
+        );
+    }
+    return cloned;
+}
+
+function hasAnyListEntries(levels: ReadonlyArray<IParagraphList[] | undefined>): boolean {
+    for (let level = 0; level < levels.length; level++) {
+        if ((levels[level]?.length ?? 0) > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function shiftPureTailListEntry(
+    entry: IParagraphList,
+    previousBoundaryEnd: number,
+    delta: number
+): IParagraphList | null {
+    if (entry.paragraph.startIndex <= previousBoundaryEnd) {
+        return null;
+    }
+    const shifted = cloneParagraphListEntryAtOffset(entry, entry.paragraph.startIndex + delta);
+    if (entry.closedLevels != null) {
+        const shiftedClosed = shiftPureTailListLevels(entry.closedLevels, previousBoundaryEnd, delta);
+        if (shiftedClosed == null) {
+            return null;
+        }
+        shifted.closedLevels = shiftedClosed;
+    }
+    return shifted;
+}
+
+function shiftPureTailListLevels(
+    levels: ReadonlyArray<IParagraphList[] | undefined>,
+    previousBoundaryEnd: number,
+    delta: number
+): IParagraphList[][] | null {
+    const result: IParagraphList[][] = [];
+    for (let level = 0; level < levels.length; level++) {
+        const entries = levels[level] ?? [];
+        const shiftedEntries: IParagraphList[] = [];
+        for (const entry of entries) {
+            const shifted = shiftPureTailListEntry(entry, previousBoundaryEnd, delta);
+            if (shifted == null) {
+                return null;
+            }
+            shiftedEntries.push(shifted);
+        }
+        result.push(shiftedEntries);
+    }
+    return result;
+}
+
+/**
+ * Reconstructs `skeListLevel` when reusing tail pages after `previousBoundaryEnd`.
+ * Preserves parent-level `closedLevels` boundaries recursively and returns `null`
+ * if the previous hierarchy cannot be safely stitched without leaking stale counters.
+ */
+export function mergeListLevelsTail(
+    prefixLevels: ReadonlyArray<IParagraphList[] | undefined>,
+    previousLevels: ReadonlyArray<IParagraphList[] | undefined>,
+    previousBoundaryEnd: number,
+    delta: number
+): IParagraphList[][] | null {
+    const merged: IParagraphList[][] = [];
+    const maxLevels = Math.max(prefixLevels.length, previousLevels.length);
+    for (let level = 0; level < maxLevels; level++) {
+        const prefixEntries = (prefixLevels[level] ?? []).map(cloneParagraphListEntry);
+        const previousEntries = previousLevels[level] ?? [];
+        const firstTailIndex = previousEntries.findIndex(
+            ({ paragraph }) => paragraph.startIndex > previousBoundaryEnd
+        );
+        if (firstTailIndex < 0) {
+            merged.push(prefixEntries);
+            continue;
+        }
+
+        const firstTail = previousEntries[firstTailIndex];
+        const deeperPrefix = prefixLevels.slice(level + 1);
+        const shiftedFirstTail = cloneParagraphListEntryAtOffset(
+            firstTail,
+            firstTail.paragraph.startIndex + delta
+        );
+        if (firstTail.closedLevels != null) {
+            const mergedClosed = mergeListLevelsTail(
+                deeperPrefix,
+                firstTail.closedLevels,
+                previousBoundaryEnd,
+                delta
+            );
+            if (mergedClosed == null) {
+                return null;
+            }
+            shiftedFirstTail.closedLevels = mergedClosed;
+        } else if (hasAnyListEntries(deeperPrefix)) {
+            return null;
+        }
+
+        const laterTailEntries: IParagraphList[] = [];
+        for (let index = firstTailIndex + 1; index < previousEntries.length; index++) {
+            const shifted = shiftPureTailListEntry(previousEntries[index], previousBoundaryEnd, delta);
+            if (shifted == null) {
+                return null;
+            }
+            laterTailEntries.push(shifted);
+        }
+
+        merged.push([...prefixEntries, shiftedFirstTail, ...laterTailEntries]);
+
+        const shiftedDeeperTail = shiftPureTailListLevels(
+            previousLevels.slice(level + 1),
+            previousBoundaryEnd,
+            delta
+        );
+        if (shiftedDeeperTail == null) {
+            return null;
+        }
+        merged.push(...shiftedDeeperTail);
+        return trimTrailingEmptyListLevels(merged);
+    }
+
+    return trimTrailingEmptyListLevels(merged);
+}
+
 function _updateListLevelAncestors(
     paragraph: IParagraph,
     bullet?: IBullet,

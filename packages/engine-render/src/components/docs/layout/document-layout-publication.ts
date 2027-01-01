@@ -61,6 +61,8 @@ export interface IDocumentLayoutPageGeometryPublication extends IDocumentLayoutG
     /** Ranges refer to the last complete version acknowledged by Main. */
     baseLayoutVersion?: string;
     completedLayoutVersion?: string;
+    /** Physical page index of the priority anchor materialized in this publication when didPublishAnchor is true. */
+    anchorPageIndex?: number;
     reusedPages?: IDocumentLayoutPageReuse[];
     pages: IDocumentLayoutPagePublication[];
 }

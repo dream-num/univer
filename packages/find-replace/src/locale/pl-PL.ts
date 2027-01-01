@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'Zakres wyszukiwania',
                 'current-sheet': 'Bieżący arkusz',
+                selection: 'Bieżące zaznaczenie',
                 workbook: 'Skoroszyt',
             },
             'find-by': {

@@ -20,21 +20,18 @@ import { ILayoutService, IMessageService, useDebounceFn, useDependency, useObser
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { fromEvent } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
+import type { FindScope } from '../../services/find-replace.service';
 import { ReplaceAllMatchesCommand, ReplaceCurrentMatchCommand } from '../../commands/commands/replace.command';
 import { OpenReplaceDialogOperation } from '../../commands/operations/find-replace.operation';
 import { FIND_REPLACE_DIALOG_FOCUS, FIND_REPLACE_INPUT_FOCUS } from '../../services/context-keys';
-import { FindBy, FindDirection, FindScope, IFindReplaceService } from '../../services/find-replace.service';
+import { FindBy, FindDirection, IFindReplaceService } from '../../services/find-replace.service';
+import { useFindScopeOptions } from '../use-find-scope-options';
 import { SearchInput } from './SearchInput';
 
 interface ISubFormRef {
     focus(): void;
     selectHasFocus(): boolean;
 }
-
-const FIND_SCOPE_OPTIONS: Array<{ label: LocaleKey; value: FindScope }> = [
-    { label: 'find-replace.dialog.find-scope.current-sheet', value: FindScope.SUBUNIT },
-    { label: 'find-replace.dialog.find-scope.workbook', value: FindScope.UNIT },
-];
 
 const FIND_DIRECTION_OPTIONS: Array<{ label: LocaleKey; value: FindDirection }> = [
     { label: 'find-replace.dialog.find-direction.row', value: FindDirection.ROW },
@@ -180,7 +177,7 @@ export const ReplaceDialog = forwardRef(function ReplaceDialogImpl(_props, ref) 
         findReplaceService.changeFindBy(findBy as FindBy);
     }, [findReplaceService]);
 
-    const findScopeOptions = FIND_SCOPE_OPTIONS.map((option) => ({ ...option, label: localeService.t(option.label) }));
+    const findScopeOptions = useFindScopeOptions();
     const findDirectionOptions = FIND_DIRECTION_OPTIONS.map((option) => ({ ...option, label: localeService.t(option.label) }));
     const findByOptions = FIND_BY_OPTIONS.map((option) => ({ ...option, label: localeService.t(option.label) }));
 

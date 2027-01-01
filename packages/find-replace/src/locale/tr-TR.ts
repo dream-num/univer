@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'Arama Aralığı',
                 'current-sheet': 'Geçerli sayfa',
+                selection: 'Geçerli seçim',
                 workbook: 'Çalışma kitabı',
             },
             'find-by': {

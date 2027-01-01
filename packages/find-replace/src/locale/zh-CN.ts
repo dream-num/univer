@@ -48,6 +48,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: '查找范围',
                 'current-sheet': '当前子表',
+                selection: '当前选区',
                 workbook: '整个工作簿',
             },
             'find-direction': {

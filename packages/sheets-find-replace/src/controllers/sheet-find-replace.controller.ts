@@ -83,7 +83,7 @@ import {
 } from '@univerjs/sheets';
 
 import { getCoordByCell, getSheetObject, ScrollToCellCommand, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
-import { debounceTime, filter, merge, skip, Subject, throttleTime } from 'rxjs';
+import { debounceTime, distinctUntilChanged, filter, map, merge, of, skip, startWith, Subject, switchMap, throttleTime } from 'rxjs';
 import { SheetReplaceCommand } from '../commands/commands/sheet-replace.command';
 import { SheetFindReplaceHighlightShape } from '../views/shapes/find-replace-highlight.shape';
 import {
@@ -94,6 +94,11 @@ import {
     isSamePosition,
     isSelectionSingleCell,
 } from './utils';
+
+function shouldFindInSelections(workbook: Workbook, selections: WorkbookSelectionModel): boolean {
+    const worksheet = workbook.getActiveSheet();
+    return !!worksheet && selections.getCurrentSelections().some((selection) => !isSelectionSingleCell(selection, worksheet));
+}
 
 export class SheetsFindReplaceController extends Disposable implements IDisposable {
     private _provider!: SheetsFindReplaceProvider;
@@ -122,6 +127,24 @@ export class SheetsFindReplaceController extends Disposable implements IDisposab
         this._provider = provider;
 
         this.disposeWithMe(this._findReplaceService.registerFindReplaceProvider(provider));
+
+        // The scope is visible before the first query, when no SheetFindModel exists yet.
+        const instances = this._injector.get(IUniverInstanceService);
+        const selectionService = this._injector.get(SheetsSelectionsService);
+        this.disposeWithMe(this._findReplaceService.state$.pipe(
+            map(() => this._findReplaceService.revealed),
+            distinctUntilChanged(),
+            switchMap((visible) => visible ? instances.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET) : of(null)),
+            switchMap((workbook) => {
+                if (!workbook) return of(false);
+                const selections = selectionService.getWorkbookSelections(workbook.getUnitId());
+                return merge(workbook.activeSheet$, selections.selectionChanged$).pipe(
+                    startWith(null),
+                    map(() => shouldFindInSelections(workbook, selections))
+                );
+            }),
+            distinctUntilChanged()
+        ).subscribe((inSelection) => this._contextService.setContextValue('FIND_REPLACE_IN_SELECTION', inSelection)));
 
         // The find replace panel should be closed when sheet cell editor is activated, or the formula editor is focused.
         this.disposeWithMe(this._contextService.subscribeContextValue$(EDITOR_ACTIVATED)
@@ -359,14 +382,6 @@ export class SheetFindModel extends FindModel {
     findInActiveWorksheet(query: IFindQuery): IFindComplete {
         const unitId = this._workbook.getUnitId();
 
-        const checkShouldFindInSelections = (): boolean => {
-            const currentWorksheet = this._workbook.getActiveSheet();
-            if (!currentWorksheet) return false;
-            const currentSelections = this._workbookSelections.getCurrentSelections();
-            const shouldFindInSelections = currentSelections?.some((selection) => !isSelectionSingleCell(selection, currentWorksheet)) ?? false;
-            return shouldFindInSelections;
-        };
-
         let complete: IFindComplete;
         let firstSearch = true;
         let findBySelections = false;
@@ -377,7 +392,7 @@ export class SheetFindModel extends FindModel {
 
             const lastMatch = this.currentMatch; // temporarily store the last match to restore the position after the model changes
 
-            findBySelections = checkShouldFindInSelections();
+            findBySelections = shouldFindInSelections(this._workbook, this._workbookSelections);
             const currentSelections = this._workbookSelections.getCurrentSelections();
             const newComplete = findBySelections
                 ? this._findInSelections(currentWorksheet, currentSelections as ISelectionWithStyle[], query, unitId)
@@ -411,7 +426,7 @@ export class SheetFindModel extends FindModel {
 
                         // If selections changes, we should re-search.
                         if (command.id === SetSelectionsOperation.id && (command.params as ISetSelectionsOperationParams).unitId === unitId) {
-                            const shouldFindBySelections = checkShouldFindInSelections();
+                            const shouldFindBySelections = shouldFindInSelections(this._workbook, this._workbookSelections);
                             if (shouldFindBySelections === false && findBySelections === false) {
                                 return false;
                             }

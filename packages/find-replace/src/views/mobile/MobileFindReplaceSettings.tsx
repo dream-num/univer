@@ -18,12 +18,9 @@ import { LocaleService } from '@univerjs/core';
 import { Checkbox, MobileSelect } from '@univerjs/design';
 import { useDependency, useObservable } from '@univerjs/ui';
 import type { LocaleKey } from '../../locale/types';
-import { FindBy, FindDirection, FindScope, IFindReplaceService } from '../../services/find-replace.service';
-
-const FIND_SCOPE_OPTIONS: Array<{ label: LocaleKey; value: FindScope }> = [
-    { label: 'find-replace.dialog.find-scope.current-sheet', value: FindScope.SUBUNIT },
-    { label: 'find-replace.dialog.find-scope.workbook', value: FindScope.UNIT },
-];
+import type { FindScope } from '../../services/find-replace.service';
+import { FindBy, FindDirection, IFindReplaceService } from '../../services/find-replace.service';
+import { useFindScopeOptions } from '../use-find-scope-options';
 
 const FIND_DIRECTION_OPTIONS: Array<{ label: LocaleKey; value: FindDirection }> = [
     { label: 'find-replace.dialog.find-direction.row', value: FindDirection.ROW },
@@ -47,10 +44,7 @@ export function MobileFindReplaceSettings() {
         }
     }
 
-    const findScopeOptions = FIND_SCOPE_OPTIONS.map((option) => ({
-        ...option,
-        label: localeService.t<LocaleKey>(option.label),
-    }));
+    const findScopeOptions = useFindScopeOptions();
     const findDirectionOptions = FIND_DIRECTION_OPTIONS.map((option) => ({
         ...option,
         label: localeService.t<LocaleKey>(option.label),

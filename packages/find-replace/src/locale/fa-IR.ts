@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'محدوده جستجو',
                 'current-sheet': 'شیت فعلی',
+                selection: 'انتخاب فعلی',
                 workbook: 'کتاب کار',
             },
             'find-by': {

@@ -53,6 +53,7 @@ const locale: typeof enUS = {
             'find-scope': {
                 title: 'ช่วงการค้นหา',
                 'current-sheet': 'แผ่นงานปัจจุบัน',
+                selection: 'ช่วงที่เลือก',
                 workbook: 'เวิร์กบุ๊ก',
             },
             'find-by': {

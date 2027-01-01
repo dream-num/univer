@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Gaya',
             openTools: 'Buka alat lembar',
             closeTools: 'Tutup alat lembar',
+            expandTools: 'Perluas alat lembar',
+            collapseTools: 'Ciutkan alat lembar',
             addSheet: 'Tambah lembar',
             sheetMenu: 'Buka menu lembar',
             borderColor: 'Warna batas',

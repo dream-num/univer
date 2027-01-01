@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Стиль',
             openTools: 'Открыть инструменты листа',
             closeTools: 'Закрыть инструменты листа',
+            expandTools: 'Развернуть инструменты листа',
+            collapseTools: 'Свернуть инструменты листа',
             addSheet: 'Добавить лист',
             sheetMenu: 'Открыть меню листа',
             borderColor: 'Цвет границы',

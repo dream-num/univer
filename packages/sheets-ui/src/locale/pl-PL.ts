@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Styl',
             openTools: 'Otwórz narzędzia arkusza',
             closeTools: 'Zamknij narzędzia arkusza',
+            expandTools: 'Rozwiń narzędzia arkusza',
+            collapseTools: 'Zwiń narzędzia arkusza',
             addSheet: 'Dodaj arkusz',
             sheetMenu: 'Otwórz menu arkusza',
             borderColor: 'Kolor obramowania',

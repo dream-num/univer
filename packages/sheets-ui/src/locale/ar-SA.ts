@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'نمط',
             openTools: 'فتح أدوات الورقة',
             closeTools: 'إغلاق أدوات الورقة',
+            expandTools: 'توسيع أدوات الورقة',
+            collapseTools: 'طي أدوات الورقة',
             addSheet: 'إضافة ورقة',
             sheetMenu: 'فتح قائمة الورقة',
             borderColor: 'لون الحدود',

@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Stil',
             openTools: 'Tabellenwerkzeuge öffnen',
             closeTools: 'Tabellenwerkzeuge schließen',
+            expandTools: 'Tabellenwerkzeuge erweitern',
+            collapseTools: 'Tabellenwerkzeuge reduzieren',
             addSheet: 'Tabelle hinzufügen',
             sheetMenu: 'Tabellenmenü öffnen',
             borderColor: 'Rahmenfarbe',

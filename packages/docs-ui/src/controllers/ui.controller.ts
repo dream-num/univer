@@ -53,21 +53,8 @@ import {
     IDocEmbedRuntimeFocusCoordinator,
 } from '../services/doc-embed-integration.service';
 import { DocSelectionRenderService } from '../services/selection/doc-selection-render.service';
-import { TabShortCut, UpdateDocFieldsShortcut } from '../shortcuts/format.shortcut';
-import {
-    AlignCenterShortCut,
-    AlignJustifyShortCut,
-    AlignLeftShortCut,
-    AlignRightShortCut,
-    BoldShortCut,
-    BulletListShortCut,
-    ItalicShortCut,
-    OrderListShortCut,
-    StrikeThroughShortCut,
-    SubscriptShortCut,
-    SuperscriptShortCut,
-    UnderlineShortCut,
-} from '../shortcuts/toolbar.shortcut';
+import { DOC_FORMAT_SHORTCUTS } from '../shortcuts/doc-shortcuts';
+import { UpdateDocFieldsShortcut } from '../shortcuts/format.shortcut';
 import { DocFooter } from '../views/doc-footer';
 import { DocSideMenu } from '../views/DocSideMenu';
 
@@ -102,19 +89,7 @@ export class DocUIController extends Disposable {
 
     private _initShortCut() {
         [
-            BoldShortCut,
-            ItalicShortCut,
-            UnderlineShortCut,
-            StrikeThroughShortCut,
-            SubscriptShortCut,
-            SuperscriptShortCut,
-            AlignCenterShortCut,
-            AlignJustifyShortCut,
-            AlignRightShortCut,
-            AlignLeftShortCut,
-            OrderListShortCut,
-            BulletListShortCut,
-            TabShortCut,
+            ...DOC_FORMAT_SHORTCUTS,
             UpdateDocFieldsShortcut,
         ].forEach((shortcut) => {
             this.disposeWithMe(this._shortcutService.registerShortcut(shortcut));

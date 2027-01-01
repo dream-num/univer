@@ -20,9 +20,13 @@ import { UniverDocsPlugin } from '@univerjs/docs';
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { ILayoutService, IShortcutService, KeyCode, UniverMobileUIPlugin } from '@univerjs/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EnterCommand } from '../commands/commands/auto-format.command';
-import { DeleteLeftCommand } from '../commands/commands/doc-delete.command';
+import { EnterCommand, TabCommand } from '../commands/commands/auto-format.command';
+import { BreakLineCommand } from '../commands/commands/break-line.command';
+import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
+import { SetInlineFormatBoldCommand } from '../commands/commands/inline-format.command';
+import { MoveCursorOperation, MoveSelectionOperation } from '../commands/operations/doc-cursor.operation';
 import { UniverDocsMobileUIPlugin } from '../mobile-plugin';
+import { createDocEditingShortcuts, DOC_FORMAT_SHORTCUTS } from '../shortcuts/doc-shortcuts';
 
 describe('UniverDocsMobileUIPlugin', () => {
     const disposables: Array<() => void> = [];
@@ -51,8 +55,8 @@ describe('UniverDocsMobileUIPlugin', () => {
             executed.push(id);
             return true as never;
         });
-        const press = (key: string, keyCode: KeyCode, isComposing = false) => {
-            const event = new KeyboardEvent('keydown', { key, keyCode, isComposing, bubbles: true, cancelable: true });
+        const press = (key: string, keyCode: KeyCode, init: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent('keydown', { ...init, key, keyCode, bubbles: true, cancelable: true });
             input.dispatchEvent(event);
             return event.defaultPrevented;
         };
@@ -81,18 +85,41 @@ describe('UniverDocsMobileUIPlugin', () => {
         expect(press('Enter', KeyCode.ENTER)).toBe(false);
 
         setFocused(true);
-        expect(press('Backspace', KeyCode.BACKSPACE, true)).toBe(false);
-        expect(press('Enter', KeyCode.ENTER, true)).toBe(false);
+        expect(press('Backspace', KeyCode.BACKSPACE, { isComposing: true })).toBe(false);
+        expect(press('Enter', KeyCode.ENTER, { isComposing: true })).toBe(false);
         expect(executed).toEqual([]);
     });
 
-    it('releases both keys when the plugin is disposed', () => {
+    it('moves, selects, deletes and formats from a hardware keyboard', () => {
+        const { executed, press, setFocused } = createMobileDocs();
+        setFocused(true);
+
+        press('ArrowLeft', KeyCode.ARROW_LEFT);
+        press('ArrowRight', KeyCode.ARROW_RIGHT, { shiftKey: true });
+        press('Delete', KeyCode.DELETE);
+        press('Enter', KeyCode.ENTER, { shiftKey: true });
+        press('Tab', KeyCode.TAB);
+        press('b', KeyCode.B, { ctrlKey: true });
+        expect(executed).toEqual([
+            MoveCursorOperation.id,
+            MoveSelectionOperation.id,
+            DeleteRightCommand.id,
+            BreakLineCommand.id,
+            TabCommand.id,
+            SetInlineFormatBoldCommand.id,
+        ]);
+    });
+
+    it('has a command for every key it binds and releases them when disposed', () => {
         const { injector } = createMobileDocs();
         const shortcuts = injector.get(IShortcutService);
-        const bound = () => shortcuts.getAllShortcuts().filter(({ id }) => id === DeleteLeftCommand.id || id === EnterCommand.id);
-        expect(bound()).toHaveLength(2);
+        const commands = injector.get(ICommandService);
+        const ids = new Set([...createDocEditingShortcuts(injector), ...DOC_FORMAT_SHORTCUTS].map(({ id }) => id));
+        const bound = () => new Set(shortcuts.getAllShortcuts().map(({ id }) => id).filter((id) => ids.has(id)));
+        expect([...ids].filter((id) => !commands.hasCommand(id))).toEqual([]);
+        expect(bound()).toEqual(ids);
 
         disposables.shift()!();
-        expect(bound()).toHaveLength(0);
+        expect(bound().size).toBe(0);
     });
 });

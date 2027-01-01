@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Tarih',
         },
+        time: {
+            title: 'Saat',
+        },
         textLength: {
             errorMsg: {
                 between: 'Metin uzunluğu {0} ile {1} arasında olmalıdır',
@@ -108,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Lütfen sayı veya formül girin',
             formula: 'Lütfen formül girin',
             date: 'Lütfen tarih veya formül girin',
+            time: 'Lütfen saat veya formül girin',
             list: 'Lütfen seçenekleri girin',
             listInvalid: 'Liste kaynağı ayrılmış bir liste veya tek bir satır ya da sütuna başvuru olmalıdır',
             checkboxEqual: 'İşaretli ve işaretsiz hücre içerikleri için farklı değerler girin.',

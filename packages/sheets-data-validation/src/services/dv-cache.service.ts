@@ -24,15 +24,21 @@ import {
     IUniverInstanceService,
     ObjectMatrix,
     Range,
+    Rectangle,
+    Tools,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DataValidationModel } from '@univerjs/data-validation';
+import { FormulaDataModel } from '@univerjs/engine-formula';
 import { RemoveSheetMutation, SetRangeValuesMutation } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
+import { usesSpillValue } from '../utils/get-cell-data-origin';
 import { getRangesInWorksheet } from '../utils/range';
 
 export class DataValidationCacheService extends Disposable {
     private _cacheMatrix: Map<string, Map<string, ObjectMatrix<Nullable<DataValidationStatus>>>> = new Map();
+    // Keep just the previous spill extents for the lifetime of the sheet's validation cache.
+    private readonly _spillRanges = new WeakMap<ObjectMatrix<Nullable<DataValidationStatus>>, ObjectMatrix<IRange>>();
     private _dirtyRanges$ = new Subject<{ unitId: string; subUnitId: string; ranges: IRange[]; isSetRange?: boolean }>();
 
     readonly dirtyRanges$ = this._dirtyRanges$.asObservable();
@@ -40,6 +46,7 @@ export class DataValidationCacheService extends Disposable {
     constructor(
         @Inject(ICommandService) private readonly _commandService: ICommandService,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService,
+        @Inject(FormulaDataModel) private readonly _formulaDataModel: FormulaDataModel,
         @Inject(DataValidationModel) private readonly _sheetDataValidationModel: DataValidationModel
     ) {
         super();
@@ -54,31 +61,70 @@ export class DataValidationCacheService extends Disposable {
     private _initDirtyRanges() {
         this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo, options) => {
             const formulaResult = options?.applyFormulaCalculationResult;
-            if (commandInfo.id === SetRangeValuesMutation.id && (!options?.onlyLocal || formulaResult)) {
-                const { cellValue, unitId, subUnitId } = commandInfo.params as ISetRangeValuesMutationParams;
-                if (cellValue) {
-                    const range = new ObjectMatrix(cellValue).getDataRange();
-                    if (range.endRow === -1) return;
-                    const rules = this._sheetDataValidationModel.getRules(unitId, subUnitId);
-                    const ranges: IRange[] = [];
-                    for (const rule of rules) {
-                        ranges.push(...rule.ranges);
-                    }
+            if (commandInfo.id !== SetRangeValuesMutation.id || (options?.onlyLocal && !formulaResult)) return;
 
-                    const intersectsRanges: IRange[] = [];
-                    for (const ruleRange of ranges) {
-                        const intersect = getIntersectRange(ruleRange, range);
-                        if (intersect) {
-                            intersectsRanges.push(intersect);
-                        }
+            const params = commandInfo.params as ISetRangeValuesMutationParams;
+            const { cellValue, unitId, subUnitId } = params;
+            if (!cellValue) return;
+            const rules = this._sheetDataValidationModel.getRules(unitId, subUnitId);
+            if (!rules.length) return;
+            const range = new ObjectMatrix(cellValue).getDataRange();
+            if (range.endRow === -1) return;
+
+            const changed = this._getChangedSpills(params, range);
+            const direct: IRange[] = [];
+            const children: IRange[] = [];
+            for (const rule of rules) {
+                const checkSpills = changed.length > 0 && usesSpillValue(rule);
+                for (const ruleRange of rule.ranges) {
+                    const intersect = getIntersectRange(ruleRange, range);
+                    if (intersect) {
+                        direct.push(intersect);
                     }
-                    if (intersectsRanges.length) {
-                        // Invalidate the cell without scheduling another calculation of the same formula.
-                        this.markRangeDirty(unitId, subUnitId, intersectsRanges, !formulaResult);
+                    if (!checkSpills) continue;
+                    for (const spill of changed) {
+                        const child = getIntersectRange(ruleRange, spill);
+                        if (child) {
+                            children.push(child);
+                        }
                     }
                 }
             }
+            if (direct.length) {
+                this.markRangeDirty(unitId, subUnitId, direct, !formulaResult);
+            }
+            if (children.length) {
+                // Spill results must not schedule another calculation of the same formula.
+                this.markRangeDirty(unitId, subUnitId, children, false);
+            }
         }));
+    }
+
+    private _getChangedSpills({ unitId, subUnitId, cellValue }: ISetRangeValuesMutationParams, written: IRange) {
+        const previous = this._spillRanges.get(this._ensureCache(unitId, subUnitId));
+        const changed: IRange[] = [];
+        if (!previous || !cellValue) return changed;
+
+        // A write only includes the anchor. A shrinking spill also clears children outside its new extent.
+        const current = this._formulaDataModel.getArrayFormulaRange()[unitId]?.[subUnitId];
+        if (Tools.isEmptyObject(current) && Tools.isEmptyObject(previous.getMatrix())) return changed;
+
+        new ObjectMatrix(cellValue).forValue((row, col) => {
+            const before = previous.getValue(row, col);
+            const after = current?.[row]?.[col];
+            if (before && (!after || !Rectangle.contains(after, before)) && !Rectangle.contains(written, before)) {
+                changed.push(before);
+            }
+            if (after) {
+                previous.setValue(row, col, after);
+                if (!Rectangle.contains(written, after)) {
+                    changed.push(after);
+                }
+            } else if (before) {
+                previous.realDeleteValue(row, col);
+            }
+        });
+        return changed;
     }
 
     private _initSheetRemove() {
@@ -119,6 +165,19 @@ export class DataValidationCacheService extends Disposable {
     }
 
     addRule(unitId: string, subUnitId: string, rule: ISheetDataValidationRule) {
+        const cache = this._ensureCache(unitId, subUnitId);
+        if (usesSpillValue(rule) && !this._spillRanges.has(cache)) {
+            const ranges = new ObjectMatrix<IRange>();
+            const spills = this._formulaDataModel.getArrayFormulaRange()[unitId]?.[subUnitId];
+            if (spills) {
+                new ObjectMatrix(spills).forValue((row, col, spill) => {
+                    if (spill) {
+                        ranges.setValue(row, col, spill);
+                    }
+                });
+            }
+            this._spillRanges.set(cache, ranges);
+        }
         this.markRangeDirty(unitId, subUnitId, rule.ranges);
     }
 

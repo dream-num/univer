@@ -20,7 +20,9 @@ import { DataValidationModel, DataValidatorRegistryService } from '@univerjs/dat
 import {
     ActiveDirtyManagerService,
     FormulaCalculationSessionService,
+    FormulaDataModel,
     IActiveDirtyManagerService,
+    LexerTreeBuilder,
     OtherFormulaMarkDirty,
     RegisterOtherFormulaService,
     RemoveOtherFormulaMutation,
@@ -38,6 +40,8 @@ beforeEach(() => {
     const injector = univer.__getInjector();
     injector.add([DataValidationModel]);
     injector.add([DataValidatorRegistryService]);
+    injector.add([FormulaDataModel]);
+    injector.add([LexerTreeBuilder]);
     injector.add([DataValidationCacheService]);
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
     injector.add([FormulaCalculationSessionService]);

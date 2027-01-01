@@ -27,8 +27,10 @@ import type {
 } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import {
+    CellValueType,
     DataValidationRenderMode,
     DataValidationType,
+    getDisplayValueFromCell,
     isFormulaString,
     IUniverInstanceService,
     numfmt,
@@ -203,8 +205,11 @@ export class ListValidator extends BaseSheetValidator {
                 rule
             ).list
             : deserializeListOptions(formula1);
+        const listValue = cellInfo.isInArrayFormulaRange && cellInfo.t === CellValueType.BOOLEAN
+            ? getDisplayValueFromCell({ v: value, t: CellValueType.BOOLEAN })
+            : value;
         const selected = rule.type === DataValidationType.LIST
-            ? (value === undefined || value === null || value === '' ? [] : [`${value}`])
+            ? (listValue === undefined || listValue === null || listValue === '' ? [] : [`${listValue}`])
             : this.parseCellValue(value!);
         // Google Sheets ignores case for list validation, and so does our dropdown search, so "green"
         // must match the "Green" option. Excel only ignores case for range-referenced lists.

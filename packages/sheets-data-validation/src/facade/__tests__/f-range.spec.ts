@@ -15,14 +15,18 @@
  */
 
 import type { Injector, Univer } from '@univerjs/core';
-import type { FUniver } from '@univerjs/core/facade';
 import {
+    CellValueType,
     DataValidationErrorStyle,
     DataValidationOperator,
     DataValidationStatus,
     DataValidationType,
     ICommandService,
+    InterceptorEffectEnum,
+    LifecycleService,
+    LifecycleStages,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import {
     FormulaExecuteStageType,
     OtherFormulaMarkDirty,
@@ -32,7 +36,7 @@ import {
     SetFormulaCalculationStartMutation,
     SetOtherFormulaMutation,
 } from '@univerjs/engine-formula';
-import { SetRangeValuesMutation } from '@univerjs/sheets';
+import { INTERCEPTOR_POINT, SetRangeValuesMutation, SheetInterceptorService } from '@univerjs/sheets';
 import {
     AddSheetDataValidationCommand,
     ClearRangeDataValidationCommand,
@@ -40,13 +44,175 @@ import {
     DataValidationCustomFormulaService,
     DataValidationFormulaService,
     RemoveSheetDataValidationCommand,
+    UniverSheetsDataValidationPlugin,
     UpdateSheetDataValidationOptionsCommand,
     UpdateSheetDataValidationRangeCommand,
     UpdateSheetDataValidationSettingCommand,
 } from '@univerjs/sheets-data-validation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFacadeTestBed } from './create-test-bed';
+import { createHeadlessDvTestBed } from '../../controllers/__tests__/create-headless-dv-test-bed';
+import { createFacadeTestBed, createValidationTestUniver } from './create-test-bed';
 import '@univerjs/sheets-formula/facade';
+
+describe('Spilled formula results', () => {
+    it('uses calculated numbers and logical values before display formatting', async () => {
+        const { api, active, injector, univer } = createHeadlessDvTestBed();
+        try {
+            const { VALID, INVALID } = DataValidationStatus;
+            injector.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+                displayOnly: true,
+                effect: InterceptorEffectEnum.Value,
+                priority: 0,
+                handler: (cell, { row, col }, next) => {
+                    if (row === 1 && col < 2 && cell?.isInArrayFormulaRange) {
+                        return next({ ...cell, v: col === 0 ? '1' : '12:00', t: CellValueType.STRING });
+                    }
+                    return next(cell);
+                },
+            });
+            active.getRange('A1:D1').setValues([[
+                '=SEQUENCE(2,1,0.25,1)',
+                '=SEQUENCE(2,1,0.25,0.25)',
+                '=SEQUENCE(2)=2',
+                '=SEQUENCE(2,1,0.1,0.2)',
+            ]]);
+            await api.getFormula().onCalculationResultApplied(5000);
+            expect(active.getRange('A2:D2').getValues()).toEqual([[1.25, 0.5, true, 0.3]]);
+            expect(active.getSheet().getCellValueOnly(1, 0)?.v).toBe('1');
+            expect(active.getSheet().getCellValueOnly(1, 1)?.v).toBe('12:00');
+            active.getRange('A2').setDataValidation(api.newDataValidation().requireNumberEqualTo(1, true).setAllowBlank(false).build());
+            const time = api.newDataValidation().requireNumberEqualTo(0.5).setAllowBlank(true).build();
+            time.rule.type = DataValidationType.TIME;
+            active.getRange('B2').setDataValidation(time);
+            active.getRange('C2').setDataValidation(api.newDataValidation().requireValueInList(['1', '2']).setAllowBlank(false).build());
+            active.getRange('D2').setDataValidation(api.newDataValidation().requireNumberEqualTo(0.3).setAllowBlank(false).build());
+            expect(await active.getRange('A2:D2').getValidatorStatus()).toEqual([[INVALID], [VALID], [INVALID], [VALID]]);
+            active.getRange('C2').setDataValidation(api.newDataValidation().requireValueInList(['TRUE']).setAllowBlank(false).build());
+            active.getRange('D2').setDataValidation(api.newDataValidation().requireNumberGreaterThan(0.3).setAllowBlank(false).build());
+            expect(await active.getRange('C2:D2').getValidatorStatus()).toEqual([[VALID], [INVALID]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('compares spill values and both decimal bounds at the same precision', async () => {
+        const { api, active, univer } = createHeadlessDvTestBed();
+        try {
+            const { VALID, INVALID } = DataValidationStatus;
+            active.getRange('A1').setValue('=SEQUENCE(3,1,0,1)/3');
+            await api.getFormula().onCalculationResultApplied(5000);
+
+            const cells = active.getRange('A2:A3');
+            cells.setDataValidation(api.newDataValidation().requireNumberBetween(1 / 3, 2 / 3).setAllowBlank(false).build());
+            expect(await cells.getValidatorStatus()).toEqual([[VALID, VALID]]);
+            cells.setDataValidation(api.newDataValidation().requireNumberLessThan(1 / 3).setAllowBlank(false).build());
+            expect(await cells.getValidatorStatus()).toEqual([[INVALID, INVALID]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('retains significant spill digits and checks whole numbers before decimal rounding', async () => {
+        const { api, active, univer } = createHeadlessDvTestBed();
+        try {
+            active.getRange('A1:B1').setValues([['=SEQUENCE(2,1,1,1E-12)', '=SEQUENCE(2,1,2.8,-1.8)']]);
+            await api.getFormula().onCalculationResultApplied(5000);
+            const cells = active.getRange('A2:B2');
+            cells.setDataValidation(api.newDataValidation().requireNumberEqualTo(1, true).setAllowBlank(false).build());
+            expect(await cells.getValidatorStatus()).toEqual([[DataValidationStatus.INVALID, DataValidationStatus.INVALID]]);
+            active.getRange('A2').setDataValidation(api.newDataValidation().requireNumberEqualTo(1.000000000001).setAllowBlank(false).build());
+            active.getRange('B2').setDataValidation(api.newDataValidation().requireNumberEqualTo(1).setAllowBlank(false).build());
+            expect(await cells.getValidatorStatus()).toEqual([[DataValidationStatus.VALID], [DataValidationStatus.VALID]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('distinguishes empty formula results from real blanks and compares numeric spills by value', async () => {
+        const { univer, injector } = createValidationTestUniver();
+        try {
+            univer.registerPlugin(UniverSheetsDataValidationPlugin);
+            const api = FUniver.newAPI(injector);
+            const workbook = api.createWorkbook({
+                id: 'spill',
+                sheetOrder: ['sheet'],
+                sheets: {
+                    sheet: {
+                        id: 'sheet',
+                        name: 'Sheet1',
+                        cellData: {
+                            0: {
+                                0: { f: '=IF(SEQUENCE(2)=2,"",1)' },
+                                3: { f: '=SEQUENCE(2)' },
+                                6: { f: '=IF(SEQUENCE(2)=2,"",1)' },
+                            },
+                            1: {
+                                1: { f: '=""' },
+                                4: { v: 2 },
+                                5: { v: 0 },
+                                6: { s: { bl: 1 } },
+                                7: { v: '', t: CellValueType.STRING },
+                            },
+                            3: {
+                                0: { f: '=SEQUENCE(2)=1' },
+                                1: { f: '=IF(SEQUENCE(2)=2,"0",1)' },
+                                2: { f: '=IF(SEQUENCE(2)=2,NA(),1)' },
+                                3: { f: '=IF(SEQUENCE(2)=2,"#N/A",1)' },
+                            },
+                        },
+                    },
+                },
+            });
+            injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+            const sheet = workbook.getActiveSheet();
+            const row = sheet.getRange('A2:H2');
+            await vi.waitFor(() => expect(row.getValues()).toEqual([['', '', null, 2, 2, 0, '', '']]));
+            const { VALID, INVALID } = DataValidationStatus;
+            for (const type of [
+                DataValidationType.WHOLE,
+                DataValidationType.DECIMAL,
+                DataValidationType.DATE,
+                DataValidationType.TIME,
+            ]) {
+                const rule = api.newDataValidation().requireNumberEqualTo(0).setAllowBlank(false).build();
+                rule.rule.type = type;
+                row.setDataValidation(rule);
+                expect(await row.getValidatorStatus(), type).toEqual([
+                    [INVALID, INVALID, VALID, INVALID, INVALID, VALID, INVALID, INVALID],
+                ]);
+            }
+            row.setDataValidation(api.newDataValidation().requireNumberEqualTo(2, true).setAllowBlank(false).build());
+            expect(await row.getValidatorStatus()).toEqual([
+                [INVALID, INVALID, INVALID, VALID, VALID, INVALID, INVALID, INVALID],
+            ]);
+            row.setDataValidation(
+                api.newDataValidation().requireNumberBetween(0, 2, true).setAllowBlank(false).build()
+            );
+            expect(await row.getValidatorStatus()).toEqual([
+                [INVALID, INVALID, VALID, VALID, VALID, VALID, INVALID, INVALID],
+            ]);
+
+            const spills = sheet.getRange('A5:D5');
+            expect(spills.getValues()).toEqual([[false, '0', '#N/A', '#N/A']]);
+            for (const integer of [true, false]) {
+                spills.setDataValidation(
+                    api.newDataValidation().requireNumberEqualTo(0, integer).setAllowBlank(false).build()
+                );
+                expect(await spills.getValidatorStatus()).toEqual([[INVALID, INVALID, INVALID, INVALID]]);
+                spills.setDataValidation(
+                    api.newDataValidation().requireNumberGreaterThan(2, integer).setAllowBlank(false).build()
+                );
+                expect(await spills.getValidatorStatus()).toEqual([[VALID, INVALID, INVALID, INVALID]]);
+            }
+            const length = api.newDataValidation().requireNumberBetween(4, 5).setAllowBlank(false).build();
+            length.rule.type = DataValidationType.TEXT_LENGTH;
+            spills.setDataValidation(length);
+            expect(await spills.getValidatorStatus()).toEqual([[VALID, INVALID, INVALID, VALID]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+});
 
 describe('Test FRange', () => {
     let get: Injector['get'];

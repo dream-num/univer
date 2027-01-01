@@ -14,17 +14,18 @@
  * limitations under the License.
  */
 
-import type { DataValidationType, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
+import type { ISheetDataValidationRule, Worksheet } from '@univerjs/core';
 import type { IRuleChange } from '@univerjs/data-validation';
 import type { IRemoveSheetMutationParams, ISheetLocation } from '@univerjs/sheets';
-import { DataValidationStatus, Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
+import { CellValueType, DataValidationStatus, DataValidationType, Disposable, ICommandService, Inject, isRealNum, IUniverInstanceService } from '@univerjs/core';
 import { DataValidationModel, DataValidatorRegistryService, UpdateRuleType } from '@univerjs/data-validation';
+import { FormulaDataModel, strip } from '@univerjs/engine-formula';
 import { RemoveSheetMutation } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 import { DataValidationCacheService } from '../services/dv-cache.service';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
 import { DataValidationFormulaService } from '../services/dv-formula.service';
-import { getCellValueOrigin } from '../utils/get-cell-data-origin';
+import { getCellValueOrigin, usesSpillValue } from '../utils/get-cell-data-origin';
 import { RuleMatrix } from './rule-matrix';
 
 export interface IValidStatusChange {
@@ -60,6 +61,7 @@ export class SheetDataValidationModel extends Disposable {
         @Inject(DataValidationModel) private readonly _dataValidationModel: DataValidationModel,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DataValidatorRegistryService) private _dataValidatorRegistryService: DataValidatorRegistryService,
+        @Inject(FormulaDataModel) private readonly _formulaDataModel: FormulaDataModel,
         @Inject(DataValidationCacheService) private _dataValidationCacheService: DataValidationCacheService,
         @Inject(DataValidationFormulaService) private _dataValidationFormulaService: DataValidationFormulaService,
         @Inject(DataValidationCustomFormulaService) private _dataValidationCustomFormulaService: DataValidationCustomFormulaService,
@@ -321,25 +323,40 @@ export class SheetDataValidationModel extends Disposable {
             this._validStatusChange$.next({ unitId, subUnitId, ruleId: rule.uid, status, row, col });
         };
         try {
-            validator.validator(this._getValidationData(pos), rule).then(finish, (error) => finish({ error }));
+            validator.validator(this._getValidationData(pos, rule), rule).then(finish, (error) => finish({ error }));
         } catch (error) {
             finish({ error });
         }
         return DataValidationStatus.VALIDATING;
     }
 
-    private _getValidationData({ worksheet, workbook, unitId, subUnitId, row, col }: ISheetLocation) {
-        const cellRaw = worksheet.getCellRaw(row, col);
+    private _getValidationData({ worksheet, workbook, unitId, subUnitId, row, col }: ISheetLocation, rule: ISheetDataValidationRule) {
+        const cell = worksheet.getCellValueOnly(row, col);
+        const useSpillValue = cell?.isInArrayFormulaRange === true && usesSpillValue(rule);
+        let validationCell = worksheet.getCellRaw(row, col);
+        if (useSpillValue) {
+            // Both display formats and the array interceptor can round away significant digits.
+            const spill = this._formulaDataModel.getArrayFormulaCellData()[unitId]?.[subUnitId]?.[row]?.[col];
+            validationCell = spill?.t == null && spill?.v == null ? cell : spill;
+        }
+        let value = getCellValueOrigin(validationCell);
+        if (useSpillValue && validationCell?.t === CellValueType.NUMBER && isRealNum(value)) {
+            // Numeric validators need the original value for integrality or comparison with their bounds.
+            const { type } = rule;
+            const numeric = type === DataValidationType.WHOLE || type === DataValidationType.DECIMAL || type === DataValidationType.TIME;
+            value = numeric ? Number(value) : strip(Number(value));
+        }
         return {
-            value: getCellValueOrigin(cellRaw),
+            value,
             unitId,
             subUnitId,
             row,
             column: col,
             worksheet,
             workbook,
-            interceptValue: getCellValueOrigin(worksheet.getCellValueOnly(row, col)),
-            t: cellRaw?.t,
+            interceptValue: getCellValueOrigin(cell),
+            t: validationCell?.t,
+            isInArrayFormulaRange: useSpillValue,
         };
     }
 

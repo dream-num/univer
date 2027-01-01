@@ -136,16 +136,17 @@ it('clears the operator for detached NONE without clearing an applied rule on a 
 });
 
 it('uses the registered validator to decide whether an applied rule needs an operator', () => {
-    class TimeValidator extends AnyValidator {
-        override id = DataValidationType.TIME;
+    const type = 'test-operatorless' as DataValidationType;
+    class OperatorlessValidator extends AnyValidator {
+        override id = type;
     }
     const { active, api, injector, univer, workbook } = createHeadlessDvTestBed();
-    injector.add([TimeValidator]);
-    const registration = injector.get(DataValidatorRegistryService).register(injector.get(TimeValidator));
+    injector.add([OperatorlessValidator]);
+    const registration = injector.get(DataValidatorRegistryService).register(injector.get(OperatorlessValidator));
     try {
         const cell = active.getRange('A1').setDataValidation(api.newDataValidation().requireNumberEqualTo(1).build());
         const applied = cell.getDataValidation()!;
-        applied.setCriteria(DataValidationType.TIME, [DataValidationOperator.EQUAL, '', '']);
+        applied.setCriteria(type, [DataValidationOperator.EQUAL, '', '']);
         expect(applied.getCriteriaValues()[0]).toBeUndefined();
         expect(cell.getDataValidation()!.getCriteriaValues()[0]).toBeUndefined();
         workbook.undo();

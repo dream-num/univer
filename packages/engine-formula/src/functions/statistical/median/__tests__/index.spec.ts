@@ -14,10 +14,16 @@
  * limitations under the License.
  */
 
-import { describe, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
-import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
+import type { Median } from '../index';
+import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
+import { getMedianResult } from '../../../../basics/statistical';
+import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
+import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
+import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
@@ -56,5 +62,64 @@ const cases: IRegisteredFunctionCase[] = [
 describe('MEDIAN', () => {
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.MEDIAN, testCase);
+    });
+});
+
+describe('Finite median midpoints', () => {
+    let median: Median;
+
+    beforeEach(() => {
+        median = getRegisteredFunction<Median>(FUNCTION_NAMES_STATISTICAL.MEDIAN);
+    });
+
+    it('keeps finite medians when the two middle values overflow their sum', () => {
+        const fixtures: [number[], number][] = [
+            [[Number.MAX_VALUE, Number.MAX_VALUE], Number.MAX_VALUE],
+            [[-Number.MAX_VALUE, -Number.MAX_VALUE], -Number.MAX_VALUE],
+            [[2 ** 1023, 1.5 * 2 ** 1023], 1.25 * 2 ** 1023],
+            [[-(2 ** 1023), -1.5 * 2 ** 1023], -1.25 * 2 ** 1023],
+            [[0, Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE], Number.MAX_VALUE],
+        ];
+        for (const [values, expected] of fixtures) {
+            expect(getObjectValue(median.calculate(...values.map((value) => NumberValueObject.create(value))))).toBe(expected);
+            expect(getObjectValue(median.calculate(ArrayValueObject.createByArray([values])))).toBe(expected);
+        }
+    });
+
+    it('retains the value-object zero cutoff for subnormal midpoints', () => {
+        const fixtures = [
+            [Number.MIN_VALUE, Number.MIN_VALUE],
+            [-Number.MIN_VALUE, -Number.MIN_VALUE],
+            [Number.MIN_VALUE, 2 * Number.MIN_VALUE],
+        ];
+        for (const values of fixtures) {
+            expect(getObjectValue(getMedianResult([...values]))).toBe(0);
+            expect(getObjectValue(median.calculate(ArrayValueObject.createByArray([values])))).toBe(0);
+        }
+    });
+
+    it('retains cancellation and ordinary medians', () => {
+        const fixtures: [number[], number][] = [
+            [[-Number.MAX_VALUE, Number.MAX_VALUE], 0],
+            [[1, 2, 9, 10], 5.5],
+            [[3, Number.MAX_VALUE, 1], 3],
+            [[Number.MAX_VALUE], Number.MAX_VALUE],
+        ];
+        for (const [values, expected] of fixtures) {
+            expect(getObjectValue(median.calculate(ArrayValueObject.createByArray([values])))).toBe(expected);
+        }
+    });
+
+    it('retains non-finite helper results and formula error propagation', () => {
+        for (const [values, expected] of [
+            [[Infinity, Infinity], Infinity],
+            [[-Infinity, -Infinity], -Infinity],
+            [[-Infinity, Infinity], NaN],
+            [[NaN, 1], NaN],
+        ] as const) {
+            expect(getObjectValue(getMedianResult([...values]))).toBe(expected);
+        }
+        expect(getObjectValue(median.calculate(NumberValueObject.create(Number.MAX_VALUE), ErrorValueObject.create(ErrorType.REF)))).toBe(ErrorType.REF);
+        expect(getObjectValue(median.calculate(ArrayValueObject.createByArray([[null, true, 'text']])))).toBe(ErrorType.NUM);
     });
 });

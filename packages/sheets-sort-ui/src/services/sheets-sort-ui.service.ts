@@ -17,7 +17,6 @@
 import type { IRange, Nullable, Workbook, Worksheet } from '@univerjs/core';
 import type { ISheetRangeLocation } from '@univerjs/sheets';
 import type { ISortOption } from '@univerjs/sheets-sort';
-import type { LocaleKey } from '../locale/types';
 import {
     Disposable,
     ICommandService,
@@ -32,6 +31,7 @@ import {
 import { expandToContinuousRange, getPrimaryForRange, SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
 import { SheetsSortService, SortType } from '@univerjs/sheets-sort';
 import { BehaviorSubject } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { createExtendConfirm } from '../views/ExtendConfirm';
 import { createSortCheckError } from '../views/SortCheckError';
 
@@ -236,7 +236,10 @@ export class SheetsSortUIService extends Disposable {
         }
         let range: IRange;
         if (extend === true) {
-            range = expandToContinuousRange(selection.range, { up: true, down: true, left: true, right: true }, worksheet);
+            // A selected run of sort keys defines the rows. Include adjacent fields without pulling in headers or totals.
+            const { startRow, endRow, startColumn, endColumn } = selection.range;
+            const expandRows = startRow === endRow || startColumn !== endColumn;
+            range = expandToContinuousRange(selection.range, { up: expandRows, down: expandRows, left: true, right: true }, worksheet);
             this.setSelection(unitId, subUnitId, range);
         } else if (extend === false) {
             range = selection.range;

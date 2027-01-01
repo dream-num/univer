@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { ICellData, Injector, Nullable, Univer } from '@univerjs/core';
-import { ICommandService, IConfirmService, RANGE_TYPE, TestConfirmService } from '@univerjs/core';
-import { ReorderRangeCommand, ReorderRangeMutation, SetRangeValuesMutation, SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
+import type { ICellData, Injector, Nullable, Univer, Workbook } from '@univerjs/core';
+import { ICommandService, IConfirmService, IUniverInstanceService, RANGE_TYPE, RedoCommand, TestConfirmService, UndoCommand } from '@univerjs/core';
+import { getPrimaryForRange, ReorderRangeCommand, ReorderRangeMutation, SetRangeValuesMutation, SetSelectionsOperation, SheetSkeletonService, SheetsSelectionsService } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SheetsSortUIService } from '../../../services/sheets-sort-ui.service';
 import {
@@ -47,6 +47,7 @@ describe('Sheets sort commands integration', () => {
     beforeEach(() => {
         const testBed = createCommandTestBed(undefined, [
             [IConfirmService, { useClass: TestConfirmService }],
+            [SheetSkeletonService],
         ]);
 
         univer = testBed.univer;
@@ -154,6 +155,59 @@ describe('Sheets sort commands integration', () => {
 
         expect(await commandService.executeCommand(SortRangeDescCommand.id)).toBe(true);
         expectDescendingSortResult();
+    });
+
+    it.each([
+        { command: SortRangeAscExtCommand, order: ['C', 'A', 'B'] },
+        { command: SortRangeDescExtCommand, order: ['B', 'A', 'C'] },
+        { command: SortRangeAscExtInCtxMenuCommand, order: ['C', 'A', 'B'] },
+        { command: SortRangeDescExtInCtxMenuCommand, order: ['B', 'A', 'C'] },
+    ])('keeps headers and totals outside the selected rows for $command.id', async ({ command, order }) => {
+        const sheet = get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 1 };
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: {
+                0: { 0: { v: 'Item' }, 1: { v: 'Qty' }, 2: { v: 'Price' } },
+                1: { 0: { v: 'A' }, 1: { v: 0 }, 2: { v: 10 } },
+                2: { 0: { v: 'B' }, 1: { v: 5 }, 2: { v: 20 } },
+                3: { 0: { v: 'C' }, 1: { v: -1 }, 2: { v: 30 } },
+                4: { 0: { v: 'Total' }, 1: { f: '=SUM(B2:B4)', v: 4 } },
+            },
+        })).toBe(true);
+        get(SheetsSelectionsService).setSelections([{ range, primary: getPrimaryForRange(range, sheet), style: null }]);
+
+        expect(await commandService.executeCommand(command.id)).toBe(true);
+        expect(get(SheetsSelectionsService).getCurrentLastSelection()?.range).toMatchObject({
+            ...range,
+            startColumn: 0,
+            endColumn: 2,
+        });
+        const records = () => getValues(1, 0, 3, 2)?.map((row) => row.map((cell) => cell?.v));
+        const original = [['A', 0, 10], ['B', 5, 20], ['C', -1, 30]];
+        const sorted = order.map((key) => original.find(([item]) => item === key));
+        expect(records()).toEqual(sorted);
+        expect(sheet.getCellRaw(0, 1)?.v).toBe('Qty');
+        expect(sheet.getCellRaw(4, 1)?.f).toBe('=SUM(B2:B4)');
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(records()).toEqual(original);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(records()).toEqual(sorted);
+    });
+
+    it('still expands a single cell vertically to the entire continuous region', async () => {
+        const sheet = get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 2, endRow: 2, startColumn: 9, endColumn: 9 };
+        get(SheetsSelectionsService).setSelections([{ range, primary: getPrimaryForRange(range, sheet), style: null }]);
+        expect(await commandService.executeCommand(SortRangeAscExtCommand.id)).toBe(true);
+        expect(get(SheetsSelectionsService).getCurrentLastSelection()?.range).toMatchObject({
+            startRow: 0,
+            endRow: 7,
+            startColumn: 9,
+            endColumn: 10,
+        });
+        expect(getValues(0, 9, 7, 9)?.map(([cell]) => cell?.v)).toEqual([1, 1, 2, 3, 4, 5, 6, 7]);
     });
 
     it('sorts ascending from the extended range menu command', async () => {

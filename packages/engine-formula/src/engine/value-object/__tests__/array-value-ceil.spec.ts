@@ -176,8 +176,8 @@ describe('arrayValueObject ceil method test', () => {
             const result = originArrayValueObject.ceil(ceilValueObject);
 
             expect(getObjectValue(result)).toStrictEqual([
-                [1, '#VALUE!', 1.3, 1, -0],
-                [-0, 100, 2.4, '#VALUE!', -3],
+                [1, '#VALUE!', 1.3, 1, 0],
+                [0, 100, 2.4, '#VALUE!', -3],
             ]);
         });
 

@@ -428,8 +428,38 @@ export function erf(x: number): number {
         return 0;
     }
 
-    const complement = erfComplement(Math.abs(x));
+    const absX = Math.abs(x);
+
+    // For small |x|, 1 - erfc(x) loses about log10(1 / x) digits to
+    // cancellation because erfc(x) is close to 1, so evaluate the Maclaurin
+    // series of erf directly instead.
+    if (absX < 1) {
+        const result = erfSeries(absX);
+        return x < 0 ? -result : result;
+    }
+
+    const complement = erfComplement(absX);
     return x < 0 ? complement - 1 : 1 - complement;
+}
+
+/**
+ * erf(x) = 2 / sqrt(pi) * sum_{n=0..inf} (-1)^n x^(2n+1) / (n! (2n+1)).
+ * Accurate to double precision for |x| < 1, where the series converges fast.
+ */
+function erfSeries(x: number): number {
+    const x2 = x * x;
+    let term = x;
+    let sum = x;
+
+    for (let n = 1; n < 100; n++) {
+        term *= -x2 / n;
+        sum += term / (2 * n + 1);
+        if (Math.abs(term) <= Math.abs(sum) * 1e-17) {
+            break;
+        }
+    }
+
+    return (2 / Math.sqrt(Math.PI)) * sum;
 }
 
 function erfComplement(x: number): number {

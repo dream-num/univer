@@ -68,6 +68,7 @@ import {
 } from '@univerjs/sheets';
 import { PLAIN_TEXT_CLIPBOARD_MIME_TYPE } from '@univerjs/ui';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { IClipboardPropertyItem } from '../type';
 import type { IClipboardItem } from './mock-clipboard';
 import { SheetCopyCommand, SheetCutCommand } from '../../../commands/commands/clipboard.command';
 import {
@@ -1253,6 +1254,51 @@ describe('Test clipboard', () => {
             );
             expect(getMergedCells(targetRange.startRow, targetRange.startColumn, targetRange.endRow, targetRange.endColumn, targetSubUnitId)).toEqual([targetRange]);
         });
+    });
+
+    it('pastes default and custom column widths without replacing cell content and supports undo and redo', async () => {
+        const sheet = get(IUniverInstanceService).getUnit<Workbook>('test')!.getSheetBySheetId('sheet1')!;
+        const columns = sheet.getColumnManager();
+        const defaultWidth = sheet.getConfig().defaultColumnWidth;
+        columns.setColumnWidth(1, 105);
+        columns.setColumnWidth(3, 135);
+        columns.setColumnWidth(4, 65);
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 30: { 0: { v: 'first' }, 1: { v: 'second' }, 3: { f: '=1+2', v: 3 }, 4: { v: 'keep' } } },
+        })).toBe(true);
+        const before = Tools.deepClone(getValues(30, 3, 30, 4));
+        get(SheetsSelectionsService).setSelections([{
+            range: { startRow: 30, endRow: 30, startColumn: 0, endColumn: 1 },
+            primary: null,
+            style: null,
+        }]);
+        expect(await sheetClipboardService.copy()).toBe(true);
+        const copyId = sheetClipboardService.copyContentCache().getLastCopyId()!;
+        const target = { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 30, endRow: 30, startColumn: 3, endColumn: 4 } };
+        const widths = () => [columns.getColumnWidth(3), columns.getColumnWidth(4)];
+        expect(await sheetClipboardService.pasteByCopyId(copyId, PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH, target)).toBe(true);
+        expect(widths()).toEqual([defaultWidth, 105]);
+        expect(columns.getColumn(3)?.w).toBeUndefined();
+        expect(getValues(30, 3, 30, 4)).toEqual(before);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(widths()).toEqual([135, 65]);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(widths()).toEqual([defaultWidth, 105]);
+        expect(getValues(30, 3, 30, 4)).toEqual(before);
+    });
+
+    it('repeats explicit widths and skips missing or invalid widths during a width-only paste', () => {
+        const pasteType = PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH;
+        const hook = sheetClipboardService.getClipboardHooks().find((item) => item.id === pasteType)!;
+        const target = { unitId: 'test', subUnitId: 'sheet1', range: { rows: [0], cols: [0, 1, 2, 3, 4, 5] } };
+        const widths: IClipboardPropertyItem[] = [{ width: '88' }, {}, { width: ' ' }, { width: 'bad' }, { width: '-7' }];
+        const result = hook.onPasteColumns!(target, widths, { pasteType });
+        expect(result?.redos).toEqual([{
+            id: SetWorksheetColWidthMutation.id,
+            params: expect.objectContaining({ colWidth: { 0: 88, 5: 88 } }),
+        }]);
     });
 
     it('copies displayed formula values to text, HTML and values-only paste without changing public values', async () => {

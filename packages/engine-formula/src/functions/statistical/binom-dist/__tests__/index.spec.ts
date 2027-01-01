@@ -14,11 +14,33 @@
  * limitations under the License.
  */
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
-import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
+import { BaseValueObject } from '../../../../engine/value-object/base-value-object';
+import { BooleanValueObject, NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
+
+function exactCombination(n: number, k: number): bigint {
+    let result = 1n;
+    const integerN = BigInt(n);
+    for (let i = 1; i <= Math.min(k, n - k); i++) {
+        result = result * (integerN - BigInt(i) + 1n) / BigInt(i);
+    }
+    return result;
+}
+
+function expectRelative(result: unknown, expected: number) {
+    if (!(result instanceof BaseValueObject)) {
+        throw new TypeError('Expected a registered formula value');
+    }
+    const actual = getObjectValue(result);
+    expect(typeof actual).toBe('number');
+    expect(Number.isFinite(actual)).toBe(true);
+    expect(Math.abs((actual as number) / expected - 1)).toBeLessThan(1e-14);
+}
 
 const cases: IRegisteredFunctionCase[] = [
     { label: 'Cumulative value test', args: [6, 10, 0.5, false], expected: 0.20507812500017614 },
@@ -46,5 +68,16 @@ const cases: IRegisteredFunctionCase[] = [
 describe('BINOM.DIST', () => {
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.BINOM_DIST, testCase);
+    });
+
+    it('preserves binomial probabilities using finite coefficients', () => {
+        const testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.BINOM_DIST);
+        const number = NumberValueObject.create;
+        const trials = 1024;
+        const midpoint = trials / 2;
+        const pmf = Number(exactCombination(trials, midpoint)) * 2 ** -trials;
+        expectRelative(testFunction.calculate(number(midpoint), number(trials), number(0.5), BooleanValueObject.create(false)), pmf);
+        // Symmetry of a fair even binomial: P(X <= n/2) = (1 + P(X = n/2)) / 2.
+        expectRelative(testFunction.calculate(number(midpoint), number(trials), number(0.5), BooleanValueObject.create(true)), (1 + pmf) / 2);
     });
 });

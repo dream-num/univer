@@ -53,7 +53,7 @@ import {
     IDocEmbedRuntimeFocusCoordinator,
 } from '../services/doc-embed-integration.service';
 import { DocSelectionRenderService } from '../services/selection/doc-selection-render.service';
-import { DOC_FORMAT_SHORTCUTS } from '../shortcuts/doc-shortcuts';
+import { DOC_FORMAT_SHORTCUTS } from '../shortcuts/doc.shortcut';
 import { UpdateDocFieldsShortcut } from '../shortcuts/format.shortcut';
 import { DocFooter } from '../views/doc-footer';
 import { DocSideMenu } from '../views/DocSideMenu';

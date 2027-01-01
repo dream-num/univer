@@ -216,7 +216,7 @@ import { MobileDocSelectionRenderService } from './services/mobile/doc-selection
 import { MobileDocViewScaleService } from './services/mobile/doc-view-scale';
 import { MobileDocFloatMenuService } from './services/mobile/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
-import { createDocEditingShortcuts, DOC_FORMAT_SHORTCUTS } from './shortcuts/doc-shortcuts';
+import { createDocEditingShortcuts, DOC_FORMAT_SHORTCUTS } from './shortcuts/doc.shortcut';
 
 @DependentOn(UniverDocsPlugin, UniverRenderEnginePlugin, UniverMobileUIPlugin)
 export class UniverDocsMobileUIPlugin extends Plugin {

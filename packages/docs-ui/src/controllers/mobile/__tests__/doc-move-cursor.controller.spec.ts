@@ -14,57 +14,26 @@
  * limitations under the License.
  */
 
-import type { DocSelectionManagerService } from '@univerjs/docs';
-import type { IRenderManagerService } from '@univerjs/engine-render';
-import { Direction, ICommandService, IUniverInstanceService, RANGE_DIRECTION, Univer, UniverInstanceType } from '@univerjs/core';
-import { UniverDocsPlugin } from '@univerjs/docs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MoveSelectionOperation } from '../../../commands/operations/doc-cursor.operation';
-import { DocMoveCursorController } from '../../doc-move-cursor.controller';
-import { MobileDocMoveCursorController } from '../doc-move-cursor.controller';
+import { describe, expect, it } from 'vitest';
+import { createDocsEditorTestBed } from '../../../__tests__/create-docs-editor-test-bed';
 
 describe('MobileDocMoveCursorController', () => {
-    const instances: Univer[] = [];
-
-    afterEach(() => instances.splice(0).forEach((univer) => univer.dispose()));
-
+    // The mobile editor hides the caret once a selection is published as not being edited.
     it.each([
-        ['desktop', DocMoveCursorController, false],
-        ['mobile', MobileDocMoveCursorController, true],
-    ])('publishes a selection moved by key on %s', (_name, Controller, isEditing) => {
-        const univer = new Univer();
-        instances.push(univer);
-        univer.registerPlugin(UniverDocsPlugin);
-        univer.createUnit(UniverInstanceType.UNIVER_DOC, {
-            id: 'doc',
-            documentStyle: {},
-            body: { dataStream: 'hello\r\n', paragraphs: [{ startIndex: 5, paragraphId: 'p' }] },
-        });
-        const injector = univer.__getInjector();
-        const ranges = [
-            { startOffset: 0, endOffset: 1, collapsed: false, direction: RANGE_DIRECTION.FORWARD },
-            { startOffset: 2, endOffset: 3, collapsed: false, direction: RANGE_DIRECTION.FORWARD },
-        ];
-        const replaceDocRanges = vi.fn();
-        const commandService = injector.get(ICommandService);
-        commandService.registerCommand(MoveSelectionOperation);
-        const controller = new Controller(
-            injector.get(IUniverInstanceService),
-            {
-                getRenderUnitById: () => ({ with: () => ({ getSkeleton: () => ({}) }), components: new Map() }),
-            } as unknown as IRenderManagerService,
-            {
-                getActiveTextRange: () => ranges[1],
-                getTextRanges: () => ranges,
-                replaceDocRanges,
-            } as unknown as DocSelectionManagerService,
-            commandService
-        );
+        ['mobile', true],
+        ['desktop', false],
+    ] as const)('moves the caret and the selection by key on %s', async (platform, isEditing) => {
+        const { dispose, getSelection, press, selectionRenderService } = await createDocsEditorTestBed(platform);
+        try {
+            await press('ArrowLeft');
+            expect(getSelection()).toEqual([[4, 4]]);
+            expect(selectionRenderService.isEditing).toBe(isEditing);
 
-        commandService.syncExecuteCommand(MoveSelectionOperation.id, { direction: Direction.RIGHT });
-
-        expect(replaceDocRanges).toHaveBeenCalledTimes(1);
-        expect(replaceDocRanges.mock.calls[0][2]).toBe(isEditing);
-        controller.dispose();
+            await press('ArrowLeft', { shiftKey: true });
+            expect(getSelection()).toEqual([[3, 4]]);
+            expect(selectionRenderService.isEditing).toBe(isEditing);
+        } finally {
+            dispose();
+        }
     });
 });

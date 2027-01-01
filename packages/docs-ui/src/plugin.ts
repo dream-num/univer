@@ -213,7 +213,7 @@ import { DocsRenderService } from './services/docs-render.service';
 import { EditorService, IEditorService } from './services/editor/editor-manager.service';
 import { DocFloatMenuService } from './services/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
-import { createDocEditingShortcuts } from './shortcuts/doc-shortcuts';
+import { createDocEditingShortcuts } from './shortcuts/doc.shortcut';
 
 @DependentOn(UniverDocsPlugin, UniverRenderEnginePlugin)
 export class UniverDocsUIPlugin extends Plugin {

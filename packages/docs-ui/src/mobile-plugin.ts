@@ -15,7 +15,6 @@
  */
 
 import type { Dependency, DocumentDataModel } from '@univerjs/core';
-import type { IUniverDocsUIConfig } from './config/config';
 import {
     DependentOn,
     ICommandService,
@@ -36,7 +35,8 @@ import {
     UniverDocsPlugin,
 } from '@univerjs/docs';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
-import { UniverMobileUIPlugin } from '@univerjs/ui';
+import { IShortcutService, UniverMobileUIPlugin } from '@univerjs/ui';
+import type { IUniverDocsUIConfig } from './config/config';
 import pkg from '../package.json';
 import { AfterSpaceCommand, EnterCommand, TabCommand } from './commands/commands/auto-format.command';
 import { BreakLineCommand } from './commands/commands/break-line.command';
@@ -215,6 +215,7 @@ import { MobileDocSelectionRenderService } from './services/mobile/doc-selection
 import { MobileDocViewScaleService } from './services/mobile/doc-view-scale';
 import { MobileDocFloatMenuService } from './services/mobile/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
+import { BreakLineShortcut, DeleteLeftShortcut } from './shortcuts/core-editing.shortcut';
 
 @DependentOn(UniverDocsPlugin, UniverRenderEnginePlugin, UniverMobileUIPlugin)
 export class UniverDocsMobileUIPlugin extends Plugin {
@@ -244,6 +245,10 @@ export class UniverDocsMobileUIPlugin extends Plugin {
 
         this._initDependencies(_injector);
         this._initCommand();
+    }
+
+    override onStarting(): void {
+        this._initShortcuts();
     }
 
     override onReady(): void {
@@ -372,6 +377,14 @@ export class UniverDocsMobileUIPlugin extends Plugin {
         });
 
         [DocCopyCommand, DocCutCommand, DocPasteCommand, DeleteCurrentParagraphCommand].forEach((command) => this.disposeWithMe(this._commandService.registerMultipleCommand(command)));
+    }
+
+    private _initShortcuts(): void {
+        // Software keyboards report these two keys as keydown events, and text input handling ignores them.
+        const shortcutService = this._injector.get(IShortcutService);
+        [DeleteLeftShortcut, BreakLineShortcut].forEach((shortcut) => {
+            this.disposeWithMe(shortcutService.registerShortcut(shortcut));
+        });
     }
 
     private _initDependencies(injector: Injector) {

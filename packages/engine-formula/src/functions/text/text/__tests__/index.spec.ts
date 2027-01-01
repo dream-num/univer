@@ -15,7 +15,7 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, it } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
 import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
@@ -54,6 +54,14 @@ const cases: IRegisteredFunctionCase[] = [
 ];
 
 describe('TEXT', () => {
+    // A date text without a year, such as 06-Sep, takes the current one.
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(Date.UTC(2026, 6, 1));
+    });
+
+    afterEach(() => vi.useRealTimers());
+
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.TEXT, testCase);
     });

@@ -7738,6 +7738,84 @@ describe('doc skeleton', () => {
         measureSpy.mockRestore();
     });
 
+    it.each([32, 34])('places endnotes directly below balanced columns before a continuous section (%i paragraphs)', (count) => {
+        mockCanvasTextMetrics();
+        // At 32 paragraphs a stale column height leaves a gap. At 34 it also pushes the next section onto a new page.
+        const first = `${'Text\r'.repeat(count - 1)}Note \uFFFC\r\n`;
+        const dataStream = `${first}Following\r\n`;
+        const reference = first.indexOf('\uFFFC');
+        const noteText = 'Endnote text';
+        const snapshot = {
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map(({ index }, i) => ({ startIndex: index, paragraphId: `p-${i}` })),
+                sectionBreaks: [
+                    {
+                        sectionId: 'columns',
+                        startIndex: first.length - 1,
+                        columnProperties: [{ width: 130, paddingEnd: 20 }, { width: 130, paddingEnd: 0 }],
+                    },
+                    {
+                        sectionId: 'following',
+                        startIndex: dataStream.length - 1,
+                        sectionType: SectionType.CONTINUOUS,
+                        columnProperties: [{ width: 280, paddingEnd: 0 }],
+                    },
+                ],
+                customRanges: [{
+                    startIndex: reference,
+                    endIndex: reference,
+                    rangeId: 'ref',
+                    rangeType: CustomRangeType.ENDNOTE,
+                    wholeEntity: true,
+                    properties: { noteId: 'note' },
+                }],
+            },
+            notes: {
+                note: {
+                    noteId: 'note',
+                    type: 'endnote',
+                    body: {
+                        dataStream: `${noteText}\r\n`,
+                        paragraphs: [{ startIndex: noteText.length, paragraphId: 'note' }],
+                        sectionBreaks: [{ startIndex: noteText.length + 1, sectionId: 'note' }],
+                    },
+                },
+            },
+            noteSettings: { endnote: { position: 'sectEnd' } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        } satisfies Partial<IDocumentData>;
+
+        for (const incremental of [false, true]) {
+            const { injector } = createDocumentLayoutTestBed(structuredClone(snapshot));
+            const skeleton = injector.get(DocumentSkeleton);
+            if (incremental) {
+                completeIncrementalLayout(skeleton);
+            } else {
+                skeleton.calculate();
+            }
+
+            const { pages } = skeleton.getSkeletonData()!;
+            expect(pages).toHaveLength(1);
+            const [page] = pages;
+            const [columnSection, following] = page.sections;
+            const [separator] = page.noteDecorations!;
+            const [note] = page.notes!;
+            expect(columnSection.columns.map((column) => column.lines.length)).toEqual([count / 2, count / 2]);
+            expect(separator.top).toBeCloseTo(page.marginTop + columnSection.top + columnSection.height);
+            expect(note.top).toBeCloseTo(separator.top + separator.page.height);
+            expect(page.marginTop + following.top).toBeCloseTo(note.top + note.page.height);
+            expect(following.columns[0].lines).toHaveLength(1);
+        }
+    });
+
     it('keeps column flow when a continuous section has unchanged column geometry', () => {
         const measureSpy = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string) => ({
             width: text.length * 8,

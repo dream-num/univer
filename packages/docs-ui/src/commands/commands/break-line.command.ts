@@ -19,6 +19,7 @@ import type {
     ICommand,
     IDocumentBody,
     IMutationInfo,
+    IParagraph,
     IParagraphBorder,
     ITextRangeParam,
 } from '@univerjs/core';
@@ -50,6 +51,9 @@ import { getTextRunAtPosition, isTopLevelStructuralGap } from '../../basics/para
 import { DocMenuStyleService } from '../../services/doc-menu-style.service';
 
 export { generateParagraphs };
+
+// IParagraphProperties.outlineLevel uses the OOXML body-text value to exclude a paragraph from the outline.
+const BODY_TEXT_OUTLINE_LEVEL = 9;
 
 export enum BreakLineInsertionMode {
     SplitParagraph = 'split-paragraph',
@@ -111,7 +115,7 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
 
         const unitId = docDataModel.getUnitId();
 
-        const { startOffset, endOffset } = activeTextRange;
+        const { startOffset, endOffset, collapsed } = activeTextRange;
 
         const paragraphs = originBody.paragraphs ?? [];
         const isBareStructuralGap = isTopLevelStructuralGap(originBody.dataStream, startOffset) &&
@@ -145,17 +149,41 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
             }
         }
         const isAtParagraphEnd = startOffset === prevParagraph?.startIndex;
-        const prevParagraphIndex = prevParagraph?.startIndex;
+        // At the end of a paragraph its mark owns the existing paragraph and heading
+        // targets. Keep that mark in place. A horizontal rule decorates the left side.
+        const appendParagraph = collapsed && isAtParagraphEnd && !horizontalLine;
         const defaultTextStyle = docMenuStyleService.getDefaultStyle();
         const styleCache = docMenuStyleService.getStyleCache();
         const curTextRun = getTextRunAtPosition(originBody, endOffset, defaultTextStyle, styleCache);
+        const insertParagraphs = generateParagraphs(DataStreamTreeTokenType.PARAGRAPH, prevParagraph, horizontalLine);
+        const appendedStyle = appendParagraph ? insertParagraphs[0].paragraphStyle : undefined;
+        if (appendedStyle?.outlineLevel != null && appendedStyle.outlineLevel < BODY_TEXT_OUTLINE_LEVEL) {
+            delete appendedStyle.outlineLevel;
+        }
+
+        const previousBullet = prevParagraph && resolveDocumentParagraphBullet(docDataModel.getSnapshot(), prevParagraph);
+        const isHeading = Boolean(prevParagraph?.paragraphStyle?.headingId);
+        let nextParagraph: IParagraph | undefined;
+        if (prevParagraph && (isHeading || previousBullet?.listType === PresetListType.CHECK_LIST_CHECKED)) {
+            nextParagraph = appendParagraph ? insertParagraphs[0] : { ...prevParagraph, startIndex: 0 };
+            if (isHeading) {
+                nextParagraph.bullet = undefined;
+                if (isAtParagraphEnd) {
+                    nextParagraph.styleId = undefined;
+                    nextParagraph.paragraphStyle = {
+                        ...nextParagraph.paragraphStyle,
+                        headingId: undefined,
+                        namedStyleType: undefined,
+                    };
+                }
+            } else {
+                nextParagraph.bullet = { ...nextParagraph.bullet, listType: PresetListType.CHECK_LIST };
+            }
+        }
+
         const insertBody: IDocumentBody = {
             dataStream: DataStreamTreeTokenType.PARAGRAPH,
-            paragraphs: generateParagraphs(
-                DataStreamTreeTokenType.PARAGRAPH,
-                prevParagraph,
-                horizontalLine
-            ),
+            paragraphs: insertParagraphs,
             textRuns: [{
                 st: 0,
                 ed: 1,
@@ -176,7 +204,6 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         if (originBody == null) {
             return false;
         }
-        const { collapsed } = activeTextRange;
         const cursorMove = insertsAtStructuralGap ? 0 : insertBody.dataStream.length;
         const textRanges = [
             {
@@ -202,10 +229,11 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         const jsonX = JSONX.getInstance();
 
         if (collapsed) {
-            if (startOffset > 0) {
+            const insertOffset = appendParagraph ? startOffset + 1 : startOffset;
+            if (insertOffset > 0) {
                 textX.push({
                     t: TextXActionType.RETAIN,
-                    len: startOffset,
+                    len: insertOffset,
                 });
             }
 
@@ -220,15 +248,11 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         }
 
         const preserveEmptyParagraphStyle = collapsed && isAtParagraphEnd;
-        const previousBullet = prevParagraph && resolveDocumentParagraphBullet(docDataModel.getSnapshot(), prevParagraph);
-        const resetParagraphType = previousBullet?.listType === PresetListType.CHECK_LIST_CHECKED ||
-            prevParagraph?.paragraphStyle?.headingId;
-
-        if (prevParagraph && (preserveEmptyParagraphStyle || resetParagraphType)) {
-            if (prevParagraphIndex != null && activeTextRange.endOffset < prevParagraphIndex) {
+        if (!appendParagraph && prevParagraph && (preserveEmptyParagraphStyle || nextParagraph)) {
+            if (endOffset < prevParagraph.startIndex) {
                 textX.push({
                     t: TextXActionType.RETAIN,
-                    len: prevParagraphIndex - activeTextRange.endOffset,
+                    len: prevParagraph.startIndex - endOffset,
                 });
             }
 
@@ -237,41 +261,8 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
                 len: 1,
                 body: {
                     dataStream: '',
-                    ...preserveEmptyParagraphStyle
-                        ? {
-                            textRuns: [{
-                                st: 0,
-                                ed: 1,
-                                ts: { ...curTextRun.ts },
-                            }],
-                        }
-                        : null,
-                    ...resetParagraphType
-                        ? {
-                            paragraphs: [
-                                {
-                                    ...prevParagraph,
-                                    styleId: isAtParagraphEnd && prevParagraph.paragraphStyle?.headingId ? undefined : prevParagraph.styleId,
-                                    paragraphStyle: {
-                                        ...prevParagraph.paragraphStyle,
-                                        ...isAtParagraphEnd
-                                            ? {
-                                                headingId: undefined,
-                                                namedStyleType: undefined,
-                                            }
-                                            : null,
-                                    },
-                                    startIndex: 0,
-                                    bullet: prevParagraph.paragraphStyle?.headingId
-                                        ? undefined
-                                        : {
-                                            ...prevParagraph.bullet!,
-                                            listType: PresetListType.CHECK_LIST,
-                                        },
-                                },
-                            ],
-                        }
-                        : null,
+                    ...(preserveEmptyParagraphStyle ? { textRuns: [{ st: 0, ed: 1, ts: { ...curTextRun.ts } }] } : null),
+                    ...(nextParagraph ? { paragraphs: [nextParagraph] } : null),
                 },
                 coverType: UpdateDocsAttributeType.REPLACE,
             });

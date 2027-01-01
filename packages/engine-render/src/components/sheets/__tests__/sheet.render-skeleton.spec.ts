@@ -737,6 +737,49 @@ describe('Custom number display', () => {
         vi.restoreAllMocks();
     });
 
+    it('keeps the digits when a narrow numeric cell switches to a text format', () => {
+        const environment = setupRenderTestEnv();
+        vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text) => ({
+            fontBoundingBoxAscent: 0,
+            fontBoundingBoxDescent: 0,
+            actualBoundingBoxAscent: 0,
+            actualBoundingBoxDescent: 0,
+            width: text.length * 7,
+        }));
+        const univer = new Univer({ locale: LocaleType.EN_US });
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'text-format',
+            sheetOrder: ['sheet'],
+            sheets: { sheet: {
+                id: 'sheet',
+                rowCount: 1,
+                columnCount: 1,
+                defaultColumnWidth: 24,
+                cellData: { 0: { 0: { v: 123456789, t: CellValueType.NUMBER } } },
+            } },
+        });
+        const sheet = workbook.getActiveSheet()!;
+        const skeleton = univer.__getInjector().createInstance(SpreadsheetSkeleton, sheet, workbook.getStyles());
+        try {
+            skeleton.calculate();
+            const cell = sheet.getCellRaw(0, 0)!;
+            const display = (pattern: string) => {
+                skeleton._setFontStylesCache(0, 0, cell, { n: { pattern } });
+                return skeleton.getFont(0, 0)?.displayText;
+            };
+
+            expect(display('General')).toMatch(/^#+$/);
+            expect(display('@')).toBe('123456789');
+            expect(display('@@@')).toBe('123456789');
+            expect(display('0.00')).toMatch(/^#+$/);
+            expect(cell.t).toBe(CellValueType.NUMBER);
+        } finally {
+            skeleton.dispose();
+            univer.dispose();
+            environment.restore();
+        }
+    });
+
     it('uses hashes when a formatted number does not fit', () => {
         vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text) => ({
             fontBoundingBoxAscent: 0,

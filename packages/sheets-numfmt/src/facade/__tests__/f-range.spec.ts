@@ -59,6 +59,29 @@ describe('Test FRange', () => {
         ]);
     });
 
+    it('does not report a value change when clearing a format on an implicitly numeric cell', () => {
+        const activeSheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const cell = activeSheet.getRange('A1');
+        activeSheet.getSheet().getCellMatrix().setValue(0, 0, { v: 123456789 });
+        cell.setNumberFormat('0.00');
+        expect(cell.getNumberFormat()).toBe('0.00');
+        const changes: string[] = [];
+        const listener = univerAPI.addEvent(univerAPI.Event.SheetValueChanged, ({ payload }) => {
+            changes.push(payload.id);
+        });
+        try {
+            cell.setNumberFormat('');
+            expect(cell.getNumberFormat()).toBe('');
+            expect(cell.getValue()).toBe(123456789);
+            expect(changes).toEqual([]);
+
+            cell.setValue(42);
+            expect(changes).toEqual([SetRangeValuesMutation.id]);
+        } finally {
+            listener.dispose();
+        }
+    });
+
     it('sets workbook number format locale through the facade API', () => {
         const workbook = univerAPI.getActiveWorkbook()!;
         expect(workbook.setNumfmtLocal('fr')).toBe(workbook);

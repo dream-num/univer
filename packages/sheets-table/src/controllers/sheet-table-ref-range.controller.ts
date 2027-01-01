@@ -14,42 +14,50 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo } from '@univerjs/core';
+import type { IMutationInfo, IRange } from '@univerjs/core';
 import type {
     IInsertColCommandParams,
     IInsertRowCommandParams,
     IInsertRowMutationParams,
     IRemoveColMutationParams,
+    IRemoveRowByRangeCommandParams,
     IRemoveRowColCommandParams,
     IRemoveRowsMutationParams,
 } from '@univerjs/sheets';
 import {
+    CustomCommandExecutionError,
     Disposable,
+    ErrorService,
     getIntersectRange,
     ICommandService,
     Inject,
     Injector,
     IUniverInstanceService,
+    LocaleService,
     Tools,
 } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
     getSheetCommandTarget,
+    getVisibleRanges,
     InsertColCommand,
     InsertColMutation,
     InsertRowCommand,
     InsertRowMutation,
     RemoveColCommand,
     RemoveColMutation,
+    RemoveRowByRangeCommand,
     RemoveRowCommand,
     RemoveRowMutation,
     SheetInterceptorService,
 } from '@univerjs/sheets';
+import type { LocaleKey } from '../locale/types';
 import type { ITableColumnJson, ITableJson } from '../types/type';
 import { AddSheetTableMutation } from '../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../commands/mutations/delete-sheet-table.mutation';
 import { SetSheetTableMutation } from '../commands/mutations/set-sheet-table.mutation';
 import { getCalculatedColumnFillMutation } from '../commands/utils/calculated-column';
+import { buildRemovedColumnFilterMutations, computeLostFilterOutRows } from '../commands/utils/table-filter-undo';
 import { hasTableDxfStyles } from '../models/table-dxf';
 import { TableManager } from '../models/table-manager';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../types/type';
@@ -63,15 +71,79 @@ export class SheetTableRefRangeController extends Disposable {
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(Injector) private _injector: Injector,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
-        @Inject(TableManager) private _tableManager: TableManager
+        @Inject(TableManager) private _tableManager: TableManager,
+        @Inject(LocaleService) private readonly _localeService: LocaleService,
+        @Inject(ErrorService) private readonly _errorService: ErrorService
     ) {
         super();
         this._initCommandInterceptor();
         this._initCommandListener();
     }
 
+    private _wouldEmptyAnyTableBody(unitId: string, subUnitId: string, range: IRange): boolean {
+        const tables = this._tableManager.getTablesBySubunitId(unitId, subUnitId);
+        if (!tables.length) return false;
+        const visibleRanges = getVisibleRanges([range], this._injector, unitId, subUnitId);
+        if (!visibleRanges.length) return false;
+
+        for (const table of tables) {
+            const body = table.getValidDataRange();
+            // A table with no data rows must not block deleting rows elsewhere on the sheet.
+            if (!body) continue;
+
+            const tableRange = table.getRange();
+            const deletesWholeTable = table.isShowHeader()
+                ? visibleRanges.some((visible) => visible.startRow <= tableRange.startRow && visible.endRow >= tableRange.startRow)
+                : visibleRanges.reduce((sum, visible) => {
+                    const overlap = getIntersectRange(tableRange, visible);
+                    return sum + (overlap ? overlap.endRow - overlap.startRow + 1 : 0);
+                }, 0) >= (tableRange.endRow - tableRange.startRow + 1);
+            if (deletesWholeTable) continue;
+
+            let removedBodyRows = 0;
+            for (const visible of visibleRanges) {
+                const overlap = getIntersectRange(body, visible);
+                if (overlap) {
+                    removedBodyRows += overlap.endRow - overlap.startRow + 1;
+                }
+            }
+            if (removedBodyRows >= body.endRow - body.startRow + 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private _initCommandInterceptor() {
-        this._sheetInterceptorService.interceptCommand({
+        this.disposeWithMe(this._sheetInterceptorService.interceptBeforeCommand({
+            performCheck: async (commandInfo) => {
+                if (commandInfo.id !== RemoveRowCommand.id) return true;
+                const params = commandInfo.params as IRemoveRowColCommandParams | undefined;
+                if (!params?.range) return true;
+                const target = getSheetCommandTarget(this._univerInstanceService, params);
+                if (!target) return true;
+                if (this._wouldEmptyAnyTableBody(target.unitId, target.subUnitId, params.range)) {
+                    this._errorService.emit(this._localeService.t<LocaleKey>('sheets-table.removeAllDataRowsError'));
+                    return false;
+                }
+                return true;
+            },
+        }));
+
+        this.disposeWithMe(this._commandService.beforeCommandExecuted((commandInfo) => {
+            if (commandInfo.id !== RemoveRowByRangeCommand.id) return;
+            const params = commandInfo.params as IRemoveRowByRangeCommandParams | undefined;
+            if (!params?.range) return;
+            const target = getSheetCommandTarget(this._univerInstanceService, params);
+            if (!target) return;
+            if (this._wouldEmptyAnyTableBody(target.unitId, target.subUnitId, params.range)) {
+                const message = this._localeService.t<LocaleKey>('sheets-table.removeAllDataRowsError');
+                this._errorService.emit(message);
+                throw new CustomCommandExecutionError(message);
+            }
+        }));
+
+        this.disposeWithMe(this._sheetInterceptorService.interceptCommand({
             priority: -1,
             getMutations: (commandInfo) => {
                 const defaultReturn = { redos: [], undos: [] };
@@ -89,7 +161,7 @@ export class SheetTableRefRangeController extends Disposable {
 
                 return defaultReturn;
             },
-        });
+        }));
     }
 
     private _generateTableMutationWithInsertRow(insertParams: IInsertRowCommandParams) {
@@ -119,11 +191,11 @@ export class SheetTableRefRangeController extends Disposable {
                         subUnitId,
                         tableId: table.getId(),
                         config: {
-                            updateRange: {
-                                newRange: {
-                                    ...tableRange,
-                                    endRow: tableRange.endRow + insertRowCount,
-                                },
+                            rowColOperation: {
+                                operationType: IRangeOperationTypeEnum.Insert,
+                                rowColType: IRowColTypeEnum.Row,
+                                index: range.startRow,
+                                count: insertRowCount,
                             },
                         },
                     },
@@ -148,10 +220,11 @@ export class SheetTableRefRangeController extends Disposable {
                         subUnitId,
                         tableId: table.getId(),
                         config: {
-                            updateRange: {
-                                newRange: {
-                                    ...tableRange,
-                                },
+                            rowColOperation: {
+                                operationType: IRangeOperationTypeEnum.Delete,
+                                rowColType: IRowColTypeEnum.Row,
+                                index: range.startRow,
+                                count: insertRowCount,
                             },
                         },
                     },
@@ -193,6 +266,7 @@ export class SheetTableRefRangeController extends Disposable {
                                 index: range.startColumn,
                                 count: insertColCount,
                                 columnsJson: this._tableManager.createInsertedColumns(table, insertColCount),
+                                startColumn: tableRange.startColumn,
                             },
                         },
                     },
@@ -210,6 +284,7 @@ export class SheetTableRefRangeController extends Disposable {
                                 rowColType: IRowColTypeEnum.Col,
                                 index: range.startColumn,
                                 count: insertColCount,
+                                startColumn: tableRange.startColumn,
                             },
                         },
                     },
@@ -246,6 +321,25 @@ export class SheetTableRefRangeController extends Disposable {
             const shift = overlap.startRow - range.startRow;
             const removed = overlap.endRow - overlap.startRow + 1;
             const removesFooter = table.isShowFooter() && overlap.endRow === tableRange.endRow;
+            const rowOperation = {
+                operationType: IRangeOperationTypeEnum.Delete,
+                rowColType: IRowColTypeEnum.Row,
+                // When shift > 0, RemoveRowMutation has already shifted the table up by `shift`.
+                index: overlap.startRow - shift,
+                count: removed,
+            };
+            const lostRows = computeLostFilterOutRows(
+                table,
+                { ...tableRange, endRow: tableRange.endRow - removed },
+                table.isShowHeader(),
+                removesFooter ? false : table.isShowFooter(),
+                {
+                    operationType: IRangeOperationTypeEnum.Delete,
+                    rowColType: IRowColTypeEnum.Row,
+                    index: overlap.startRow,
+                    count: removed,
+                }
+            );
             redos.push({
                 id: SetSheetTableMutation.id,
                 params: {
@@ -253,9 +347,7 @@ export class SheetTableRefRangeController extends Disposable {
                     subUnitId,
                     tableId: table.getId(),
                     config: {
-                        updateRange: {
-                            newRange: { ...tableRange, startRow: tableRange.startRow - shift, endRow: tableRange.endRow - shift - removed },
-                        },
+                        rowColOperation: rowOperation,
                         ...(removesFooter && { options: { showFooter: false } }),
                     },
                 },
@@ -266,10 +358,26 @@ export class SheetTableRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     tableId: table.getId(),
-                    config: {
-                        updateRange: { newRange: tableRange },
-                        ...(removesFooter && { options: { showFooter: true } }),
-                    },
+                    config: shift === 0
+                        ? {
+                            rowColOperation: {
+                                operationType: IRangeOperationTypeEnum.Insert,
+                                rowColType: IRowColTypeEnum.Row,
+                                index: overlap.startRow,
+                                count: removed,
+                            },
+                            ...(removesFooter && { options: { showFooter: true } }),
+                            ...(lostRows?.length ? { restoredFilterOutRows: lostRows } : {}),
+                        }
+                        : {
+                            // InsertRowMutation on undo already shifted the headerless table and surviving
+                            // hidden rows down by `shift + removed`; restore the exact pre-edit bounds.
+                            updateRange: {
+                                newRange: { ...tableRange },
+                            },
+                            ...(removesFooter && { options: { showFooter: true } }),
+                            ...(lostRows?.length ? { restoredFilterOutRows: lostRows } : {}),
+                        },
                 },
             });
         });
@@ -315,6 +423,9 @@ export class SheetTableRefRangeController extends Disposable {
 
             const firstField = overlap.startColumn - tableRange.startColumn;
             const count = overlap.endColumn - overlap.startColumn + 1;
+            const removedRelIndexes = Array.from({ length: count }, (_, offset) => firstField + offset);
+            const removedFilters = buildRemovedColumnFilterMutations(unitId, table, removedRelIndexes);
+            preRedos.push(...removedFilters.preRedos);
             redos.push({
                 id: SetSheetTableMutation.id,
                 params: {
@@ -328,12 +439,14 @@ export class SheetTableRefRangeController extends Disposable {
                             // The worksheet mutation has already shifted the table past the deleted columns on its left.
                             index: range.startColumn,
                             count,
+                            startColumn: tableRange.startColumn - Math.max(0, tableRange.startColumn - range.startColumn),
                         },
                     },
                 },
             });
             preUndos.push(this._getDeleteTableMutation(unitId, subUnitId, tableId));
             undos.push(this._getAddTableMutation(unitId, subUnitId, tableJson));
+            undos.push(...removedFilters.postUndos);
             this._appendTableColumnFormulaMutations(redos, undos, {
                 unitId,
                 subUnitId,
@@ -424,13 +537,12 @@ export class SheetTableRefRangeController extends Disposable {
                 allTables.forEach((table) => {
                     const tableRange = table.getRange();
                     if (range.startRow <= tableRange.startRow) {
-                        this._tableManager.updateTableRange(unitId, table.getId(), {
-                            newRange: {
-                                ...tableRange,
-                                startRow: tableRange.startRow + insertCount,
-                                endRow: tableRange.endRow + insertCount,
-                            },
-                        });
+                        const newRange = {
+                            ...tableRange,
+                            startRow: tableRange.startRow + insertCount,
+                            endRow: tableRange.endRow + insertCount,
+                        };
+                        this._tableManager.moveTable(unitId, table.getId(), subUnitId, newRange);
                     }
                 });
             } else if (commandInfo.id === InsertColMutation.id) {
@@ -459,11 +571,7 @@ export class SheetTableRefRangeController extends Disposable {
                     const shift = Math.min(range[end] + 1, tableRange[start]) - range[start];
                     if (shift <= 0) continue;
                     const newRange = { ...tableRange, [start]: tableRange[start] - shift, [end]: tableRange[end] - shift };
-                    if (rows) {
-                        this._tableManager.updateTableRange(unitId, table.getId(), { newRange });
-                    } else {
-                        this._tableManager.moveTable(unitId, table.getId(), subUnitId, newRange);
-                    }
+                    this._tableManager.moveTable(unitId, table.getId(), subUnitId, newRange);
                 }
             }
         });

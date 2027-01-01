@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'ستون',
         tablePrefix: 'جدول',
         moveTableOverlapError: 'محدودهٔ مقصد با جدول دیگری هم‌پوشانی دارد.',
+        removeAllDataRowsError: 'نمی‌توان همه ردیف‌های داده یک جدول را حذف کرد.',
         tableNameError: 'نام جدول نمی‌تواند شامل فاصله باشد، نمی‌تواند با عدد شروع شود و نمی‌تواند با نام جدول‌های موجود تکراری باشد',
     },
 };

@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Stĺpec',
         tablePrefix: 'Tabuľka',
         moveTableOverlapError: 'Cieľový rozsah sa prekrýva s inou tabuľkou.',
+        removeAllDataRowsError: 'Nie je možné odstrániť všetky riadky údajov tabuľky.',
         tableNameError: 'Názov tabuľky nesmie obsahovať medzery, nesmie začínať číslom a nesmie byť zhodný s existujúcim názvom tabuľky',
     },
 };

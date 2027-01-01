@@ -47,8 +47,10 @@ import {
 } from '@univerjs/sheets';
 import type { LocaleKey } from '../../locale/types';
 import type { Table } from '../../models/table';
+import type { ITableRangeEditBatch } from '../../services/table-range.service';
 import type { ITableColumnJson, ITableSetConfig } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID } from '../../services/table-range.service';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 import { convertCellDataToString, getStringFromDataStream } from '../../util';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
@@ -309,27 +311,44 @@ export const ExpandSheetTableCommand: ICommand<IExpandSheetTableParams> = {
         const redos: IMutationInfo[] = [redo];
         const undos: IMutationInfo[] = [undo];
         if (row > range.endRow) {
-            const extensions = getRowExtensions(accessor, ExpandSheetTableCommand.id, params, {
+            const sourceRange = table.getValidDataRange();
+            if (sourceRange) {
+                const extensions = getRowExtensions(accessor, ExpandSheetTableCommand.id, params, {
+                    unitId,
+                    subUnitId: params.subUnitId,
+                    sourceRange,
+                    targetRange: strip,
+                });
+                if (!extensions) return false;
+                const tableRow = { tableId, editId: params.redoUndoId };
+                const inherited = getRowInheritanceMutations(
+                    accessor,
+                    table,
+                    target.worksheet,
+                    params,
+                    tableRow,
+                    getInheritanceSource(accessor, table, target.worksheet),
+                    (c) => c === col,
+                    (c) => c === col && !!written.s && typeof written.s !== 'string' && written.s.n !== undefined
+                );
+                redos.push(...inherited.redos, ...extensions.redos);
+                undos.unshift(...extensions.undos, ...inherited.undos);
+            }
+        }
+        const tableRangeIntercept = accessor.get(SheetInterceptorService).afterCommandExecute({
+            id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+            params: {
                 unitId,
                 subUnitId: params.subUnitId,
-                sourceRange: table.getTableFilterRange(),
-                targetRange: strip,
-            });
-            if (!extensions) return false;
-            const tableRow = { tableId, editId: params.redoUndoId };
-            const inherited = getRowInheritanceMutations(
-                accessor,
-                table,
-                target.worksheet,
-                params,
-                tableRow,
-                getInheritanceSource(accessor, table, target.worksheet),
-                (c) => c === col,
-                (c) => c === col && !!written.s && typeof written.s !== 'string' && written.s.n !== undefined
-            );
-            redos.push(...inherited.redos, ...extensions.redos);
-            undos.unshift(...extensions.undos, ...inherited.undos);
-        }
+                events: [{
+                    tableId,
+                    editId: params.redoUndoId,
+                    edits: [row > range.endRow
+                        ? { kind: 'insert', axis: 'row', index: row, count: 1 }
+                        : { kind: 'insert', axis: 'column', index: col, count: 1 }],
+                }],
+            } satisfies ITableRangeEditBatch,
+        });
         const { result, index, error } = sequenceExecute(redos, commands);
         if (!result) {
             accessor.get(ILogService).error(ExpandSheetTableCommand.id, redos[index].id, error);
@@ -350,6 +369,26 @@ export const ExpandSheetTableCommand: ICommand<IExpandSheetTableParams> = {
             // Header OT expects the column before its cell in both directions.
             redos.push(header.redo);
             undos.push(header.undo);
+        }
+        if (tableRangeIntercept.redos.length) {
+            const chartRes = sequenceExecute(tableRangeIntercept.redos, commands);
+            if (!chartRes.result) {
+                accessor.get(ILogService).error(ExpandSheetTableCommand.id, tableRangeIntercept.redos[chartRes.index]?.id, chartRes.error);
+                const committedChartUndos = chartRes.index > 0
+                    ? tableRangeIntercept.undos.slice(0, Math.min(chartRes.index, tableRangeIntercept.undos.length))
+                    : [];
+                const rollback = sequenceExecute([...undos, ...committedChartUndos], commands);
+                if (!rollback.result) {
+                    accessor.get(ILogService).error(
+                        `${ExpandSheetTableCommand.id} rollback failed`,
+                        [...undos, ...committedChartUndos][rollback.index]?.id,
+                        rollback.error
+                    );
+                }
+                return false;
+            }
+            redos.push(...tableRangeIntercept.redos);
+            undos.push(...tableRangeIntercept.undos);
         }
         accessor.get(IUndoRedoService).pushUndoRedo({ unitID: unitId, redoMutations: redos, undoMutations: undos });
         return true;

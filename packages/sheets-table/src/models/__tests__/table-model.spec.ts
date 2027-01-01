@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { ITableColorFilterItem } from '../../types/type';
 import { CellValueType, ThemeColorType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import type { ITableColorFilterItem } from '../../types/type';
 import { TABLE_FILTER_EMPTY_VALUE } from '../../const';
 import {
     SheetsTableButtonStateEnum,
@@ -41,6 +41,7 @@ describe('Table model', () => {
         );
 
         expect(table.isShowFooter()).toBe(true);
+        expect(table.getTableInfo().showFooter).toBe(true);
         expect(table.getTableFilterRange()).toEqual({
             startRow: 1,
             endRow: 3,
@@ -178,6 +179,32 @@ describe('Table model', () => {
         restored.dispose();
         expect(restored.getColumnsCount()).toBe(0);
     });
+
+    it('defaults omitted showFooter to false in fromJSON and reports valid data rows consistently', () => {
+        const table = new Table('placeholder', 'Placeholder', { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }, ['A', 'B']);
+        table.fromJSON({
+            id: 'table-legacy',
+            name: 'Legacy',
+            range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 },
+            options: {},
+            filters: {},
+            columns: [
+                { id: 'c1', displayName: 'A', dataType: TableColumnDataTypeEnum.String, formula: '', meta: {}, style: {} },
+                { id: 'c2', displayName: 'B', dataType: TableColumnDataTypeEnum.String, formula: '', meta: {}, style: {} },
+            ],
+            meta: {},
+        });
+
+        expect(table.isShowHeader()).toBe(true);
+        expect(table.isShowFooter()).toBe(false);
+        expect(table.hasDataRows()).toBe(true);
+        expect(table.getValidDataRange()).toEqual({ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 });
+
+        // A header-only range has no data rows.
+        table.setRange({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 });
+        expect(table.hasDataRows()).toBe(false);
+        expect(table.getValidDataRange()).toBeNull();
+    });
 });
 
 describe('TableFilters', () => {
@@ -240,6 +267,7 @@ describe('TableFilters', () => {
                 },
             ],
             tableSortInfo: { columnIndex: 0, sortState: SheetsTableSortStateEnum.Asc },
+            cachedFilteredOut: [1],
         });
 
         filters.setColumnFilter(0, undefined);

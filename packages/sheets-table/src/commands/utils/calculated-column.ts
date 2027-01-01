@@ -14,11 +14,15 @@
  * limitations under the License.
  */
 
-import type { ICellData, IMutationInfo, IObjectMatrixPrimitiveType } from '@univerjs/core';
-import type { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { BooleanNumber, FormulaType } from '@univerjs/core';
-import { serializeRange } from '@univerjs/engine-formula';
-import { SetRangeValuesMutation } from '@univerjs/sheets';
+import type { IAccessor, ICellData, IMutationInfo, IObjectMatrixPrimitiveType, IRange, Worksheet } from '@univerjs/core';
+import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
+import { BooleanNumber, FormulaType, isNullCell } from '@univerjs/core';
+import { LexerTreeBuilder, serializeRange } from '@univerjs/engine-formula';
+import {
+    checkRangesEditablePermission,
+    SetRangeValuesMutation,
+    SetRangeValuesUndoMutationFactory,
+} from '@univerjs/sheets';
 import type { Table } from '../../models/table';
 import type { ITableCalculatedColumnConfig } from '../../types/type';
 
@@ -29,10 +33,11 @@ export function getCalculatedColumnFillMutation(
     startRow: number,
     endRow: number,
     getLexerTreeBuilder: () => LexerTreeBuilder,
-    config?: ITableCalculatedColumnConfig
+    config?: ITableCalculatedColumnConfig,
+    excludeColumns?: ReadonlySet<number>
 ): IMutationInfo | undefined {
     const tableInfo = table.getTableInfo?.();
-    if (!tableInfo) {
+    if (!tableInfo || startRow > endRow) {
         return;
     }
     const firstDataRow = tableInfo.range.startRow + (tableInfo.showHeader ? 1 : 0);
@@ -43,6 +48,10 @@ export function getCalculatedColumnFillMutation(
         if (config && column.id !== config.columnId) {
             return;
         }
+        const sheetColumn = tableInfo.range.startColumn + columnIndex;
+        if (excludeColumns?.has(sheetColumn)) {
+            return;
+        }
         const formula = (config?.formula ?? column.formula)?.trim();
         const formulaIsArray = config?.formulaIsArray ?? column.formulaIsArray;
         if (!formula) {
@@ -50,7 +59,6 @@ export function getCalculatedColumnFillMutation(
         }
 
         const baseFormula = normalizeCalculatedColumnFormula(formula, tableInfo.name);
-        const sheetColumn = tableInfo.range.startColumn + columnIndex;
         lexerTreeBuilder ??= getLexerTreeBuilder();
         for (let row = startRow; row <= endRow; row++) {
             cellValue[row] ??= {};
@@ -83,6 +91,65 @@ export function getCalculatedColumnFillMutation(
     return {
         id: SetRangeValuesMutation.id,
         params: { unitId, subUnitId, cellValue },
+    };
+}
+
+export function isEmptyPlaceholderRow(worksheet: Worksheet, row: number, range: IRange): boolean {
+    for (let col = range.startColumn; col <= range.endColumn; col++) {
+        const cell = worksheet.getCellRaw(row, col);
+        if (!isNullCell(cell) || cell?.ref || cell?.custom) return false;
+    }
+    return true;
+}
+
+/**
+ * Restores stored calculated-column templates on the first non-empty write into a single-row empty Table body,
+ * skipping any calculated columns explicitly overwritten by the user's input or paste.
+ * When `worksheet` is provided, verifies the placeholder row is currently empty before filling.
+ */
+export function getPlaceholderRowCalculatedColumnFill(
+    accessor: IAccessor,
+    table: Table,
+    unitId: string,
+    subUnitId: string,
+    writtenColumns: ReadonlySet<number>,
+    hasNonEmptyWrite: boolean,
+    worksheet?: Worksheet
+): { redos: IMutationInfo[]; undos: IMutationInfo[] } | undefined {
+    if (!hasNonEmptyWrite) return undefined;
+    const body = table.getValidDataRange();
+    if (!body || body.startRow !== body.endRow) return undefined;
+    if (worksheet && !isEmptyPlaceholderRow(worksheet, body.startRow, body)) return undefined;
+
+    const fill = getCalculatedColumnFillMutation(
+        table,
+        unitId,
+        subUnitId,
+        body.startRow,
+        body.startRow,
+        () => accessor.get(LexerTreeBuilder),
+        undefined,
+        writtenColumns
+    );
+    if (!fill) return undefined;
+
+    const params = fill.params as ISetRangeValuesMutationParams;
+    const rowCells = params.cellValue?.[body.startRow];
+    if (!rowCells) return undefined;
+    const targetRanges: IRange[] = Object.keys(rowCells).map((colKey) => {
+        const col = Number(colKey);
+        return { startRow: body.startRow, endRow: body.startRow, startColumn: col, endColumn: col };
+    });
+    if (!targetRanges.length || !checkRangesEditablePermission(accessor, unitId, subUnitId, targetRanges)) {
+        return undefined;
+    }
+
+    return {
+        redos: [fill],
+        undos: [{
+            id: SetRangeValuesMutation.id,
+            params: SetRangeValuesUndoMutationFactory(accessor, params),
+        }],
     };
 }
 

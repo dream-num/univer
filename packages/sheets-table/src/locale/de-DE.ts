@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Spalte',
         tablePrefix: 'Tabelle',
         moveTableOverlapError: 'Der Zielbereich überschneidet sich mit einer anderen Tabelle.',
+        removeAllDataRowsError: 'Es können nicht alle Datenzeilen einer Tabelle gelöscht werden.',
         tableNameError: 'Tabellenname darf keine Leerzeichen enthalten, darf nicht mit einer Zahl beginnen und darf nicht mit einem vorhandenen Tabellennamen identisch sein',
     },
 };

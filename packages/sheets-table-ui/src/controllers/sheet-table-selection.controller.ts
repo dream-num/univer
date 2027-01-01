@@ -43,7 +43,8 @@ export class SheetTableSelectionController extends Disposable {
                 const { unitId, subUnitId, origin, direction, defaultTarget, visibility } = context;
                 const findTable = (cell: IRange) => {
                     const table = this._tables.getContainerTableWithRange(unitId, subUnitId, cell);
-                    return table && cell.startRow <= table.getTableFilterRange().endRow ? table : undefined;
+                    const data = table?.getValidDataRange();
+                    return table && data && cell.startRow <= data.endRow ? table : undefined;
                 };
                 const table = findTable(origin);
                 if (!table) {
@@ -52,8 +53,8 @@ export class SheetTableSelectionController extends Disposable {
                 }
 
                 if (direction == null) return { target: origin };
-                const data = table.getTableFilterRange();
-                if (data.startRow > data.endRow) return next(value);
+                const data = table.getValidDataRange();
+                if (!data) return next(value);
                 // The sheet already resolved the next visible column. Only wrap at the table edge.
                 if (defaultTarget && !Rectangle.equals(defaultTarget, origin) && Rectangle.contains(table.getRange(), defaultTarget)) {
                     return { target: defaultTarget };

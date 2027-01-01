@@ -50,10 +50,13 @@ import {
     getSheetCommandTarget,
     MoveRangeMutation,
     SetRangeValuesMutation,
+    SheetInterceptorService,
 } from '@univerjs/sheets';
 import type { Table } from '../../models/table';
+import type { ITableRangeEditBatch, ITableRangeEditStep } from '../../services/table-range.service';
 import type { IExpandSheetTableParams } from './expand-sheet-table.command';
 import { TableManager } from '../../models/table-manager';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID } from '../../services/table-range.service';
 import { getInheritanceSource, getRowInheritanceMutations } from '../utils/table-row-inheritance';
 import {
     canExtend,
@@ -87,7 +90,8 @@ function continuous({ rows, cols }: IDiscreteRange) {
 function pasteCandidate(table: Table, target: IRange) {
     const { startRow, startColumn, endRow, endColumn } = target;
     const range = table.getRange();
-    const data = table.getTableFilterRange();
+    const data = table.getValidDataRange();
+    if (!data) return false;
     const inside = startRow >= data.startRow && startRow <= data.endRow && startColumn >= data.startColumn && startColumn <= data.endColumn;
     const below = startRow === range.endRow + 1 && startColumn >= range.startColumn && endColumn <= range.endColumn;
     const beside = startColumn === range.endColumn + 1 && startRow >= range.startRow && endRow <= range.endRow;
@@ -134,27 +138,36 @@ function getCoverage(sheet: Worksheet, range: IRange, target: IRange, writes: IC
     return { values, formats, changed, down, right };
 }
 
+interface IAtomicExpansionStep {
+    editId: string;
+    step: ITableRangeEditStep;
+    redos: IMutationInfo[];
+    undos: IMutationInfo[];
+}
+
 function prepareColumns(accessor: IAccessor, sheet: Worksheet, table: Table, base: IExpandSheetTableParams, endColumn: number, written: ObjectMatrix<boolean>) {
     const names = getColumnNames(table);
     const columns = accessor.get(TableManager).createInsertedColumns(table, endColumn - base.range.endColumn);
-    const redos: IMutationInfo[] = [];
-    const undos: IMutationInfo[] = [];
+    const steps: IAtomicExpansionStep[] = [];
     for (const [index, column] of columns.entries()) {
         const col = base.range.endColumn + index + 1;
         const range = { ...base.range, endColumn: col - 1 };
         const row = written.getValue(range.startRow, col) ? range.startRow : range.startRow + 1;
-        const params = { ...base, range, row, col, redoUndoId: generateRandomId() };
+        const editId = generateRandomId();
+        const params = { ...base, range, row, col, redoUndoId: editId };
         const plan = prepareExpansion(accessor, table, params, sheet.getCellRaw(row, col) ?? {}, sheet, { column, names });
         if (!plan) return;
         // Header OT expects the column before its cell in both directions.
-        redos.push(plan.redo);
-        if (plan.header) {
-            redos.push(plan.header.redo);
-            undos.unshift(plan.header.undo);
-        }
-        undos.unshift(plan.undo);
+        const stepRedos: IMutationInfo[] = [plan.redo, ...(plan.header ? [plan.header.redo] : [])];
+        const stepUndos: IMutationInfo[] = [plan.undo, ...(plan.header ? [plan.header.undo] : [])];
+        steps.push({
+            editId,
+            step: { kind: 'insert', axis: 'column', index: col, count: 1 },
+            redos: stepRedos,
+            undos: stepUndos,
+        });
     }
-    return { redos, undos };
+    return steps;
 }
 
 function prepareRows(
@@ -166,8 +179,7 @@ function prepareRows(
     coverage: ICoverage,
     fill?: IAutoFillLocation
 ) {
-    const redos: IMutationInfo[] = [];
-    const rowUndos: IMutationInfo[][] = [];
+    const steps: IAtomicExpansionStep[] = [];
     const source = getInheritanceSource(accessor, table, sheet, coverage.changed);
     // The shared context lets extensions check the entire strip once and advance their rule state row by row.
     const context = {
@@ -179,10 +191,11 @@ function prepareRows(
     const commandId = fill ? AutoFillCommand.id : PASTE_EXPANSION_ID;
     for (let row = strip.startRow; row <= strip.endRow; row++) {
         const range = { ...base.range, endRow: row - 1 };
-        const params = { ...base, range, row, redoUndoId: row === strip.startRow ? base.redoUndoId : generateRandomId() };
+        const editId = row === strip.startRow ? base.redoUndoId : generateRandomId();
+        const params = { ...base, range, row, redoUndoId: editId };
         const plan = prepareExpansion(accessor, table, params, {}, sheet);
         if (!plan) return;
-        const owner = { tableId: base.tableId, editId: params.redoUndoId };
+        const owner = { tableId: base.tableId, editId };
         const inherited = getRowInheritanceMutations(
             accessor,
             table,
@@ -195,21 +208,25 @@ function prepareRows(
         );
         const extensions = getRowExtensions(accessor, commandId, params, context, fill);
         if (!extensions) return;
-        redos.push(...extensions.preRedos, plan.redo, ...inherited.redos, ...extensions.redos);
-        rowUndos.push([...extensions.undos, ...inherited.undos, plan.undo, ...extensions.preUndos]);
+        steps.push({
+            editId,
+            step: { kind: 'insert', axis: 'row', index: row, count: 1 },
+            redos: [...extensions.preRedos, plan.redo, ...inherited.redos, ...extensions.redos],
+            undos: [...extensions.undos, ...inherited.undos, plan.undo, ...extensions.preUndos],
+        });
     }
     if (fill) fill.rangeInheritance = context;
-    return { redos, undos: rowUndos.reverse().flat() };
+    return steps;
 }
 
-function prepareExpansionMutations(
+function collectAtomicExpansionSteps(
     accessor: IAccessor,
     sheet: Worksheet,
     table: Table,
     target: IRange,
     writes: ICellWrite[],
     fill?: IAutoFillLocation
-) {
+): { unitId: string; subUnitId: string; tableId: string; steps: IAtomicExpansionStep[] } | undefined {
     const range = table.getRange();
     const coverage = getCoverage(sheet, range, target, writes, !fill);
     const base = {
@@ -229,14 +246,88 @@ function prepareExpansionMutations(
     const columns = coverage.right && allowed(cols)
         ? prepareColumns(accessor, sheet, table, { ...base, range: { ...range, endRow } }, cols.endColumn, coverage.values)
         : undefined;
-    if (!down) return columns;
+    if (!down) {
+        if (!columns?.length) return;
+        return { unitId: base.unitId, subUnitId: base.subUnitId, tableId: base.tableId, steps: columns };
+    }
     if (columns && !allowed({ ...cols, startRow: rows.startRow, endRow })) return;
-    const rowMutations = prepareRows(accessor, sheet, table, base, rows, coverage, fill);
-    if (!rowMutations || !columns) return rowMutations;
+    const rowSteps = prepareRows(accessor, sheet, table, base, rows, coverage, fill);
+    if (!rowSteps?.length) return;
     return {
-        redos: [...rowMutations.redos, ...columns.redos],
-        undos: [...columns.undos, ...rowMutations.undos],
+        unitId: base.unitId,
+        subUnitId: base.subUnitId,
+        tableId: base.tableId,
+        steps: columns ? [...rowSteps, ...columns] : rowSteps,
     };
+}
+
+function prepareExpansionMutations(
+    accessor: IAccessor,
+    sheet: Worksheet,
+    table: Table,
+    target: IRange,
+    writes: ICellWrite[],
+    fill?: IAutoFillLocation
+) {
+    const collected = collectAtomicExpansionSteps(accessor, sheet, table, target, writes, fill);
+    if (!collected) return;
+    const { unitId, subUnitId, tableId, steps } = collected;
+    if (steps.length === 1) {
+        const [{ editId, step, redos, undos }] = steps;
+        const tableRangeIntercept = accessor.get(SheetInterceptorService).afterCommandExecute({
+            id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+            params: {
+                unitId,
+                subUnitId,
+                events: [{ tableId, editId, edits: [step] }],
+            } satisfies ITableRangeEditBatch,
+        });
+        return {
+            redos: [...redos, ...tableRangeIntercept.redos],
+            undos: [...undos, ...tableRangeIntercept.undos],
+        };
+    }
+
+    const groupedByEditId = new Map<string, { redos: IMutationInfo[]; undos: IMutationInfo[] }>();
+    for (const { editId } of steps) {
+        groupedByEditId.set(editId, { redos: [], undos: [] });
+    }
+    const ungroupedRedos: IMutationInfo[] = [];
+    const ungroupedUndos: IMutationInfo[] = [];
+    const tableRangeIntercept = accessor.get(SheetInterceptorService).afterCommandExecute({
+        id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+        params: {
+            unitId,
+            subUnitId,
+            events: steps.map(({ editId, step }) => ({ tableId, editId, edits: [step] })),
+            collectGroup: (group) => {
+                const bucket = group.editId ? groupedByEditId.get(group.editId) : undefined;
+                if (bucket) {
+                    bucket.redos.push(...group.redos);
+                    bucket.undos.push(...group.undos);
+                } else {
+                    ungroupedRedos.push(...group.redos);
+                    ungroupedUndos.push(...group.undos);
+                }
+            },
+        } satisfies ITableRangeEditBatch,
+    });
+
+    const redos: IMutationInfo[] = [];
+    for (const atomic of steps) {
+        const group = groupedByEditId.get(atomic.editId)!;
+        redos.push(...atomic.redos, ...group.redos);
+    }
+    redos.push(...ungroupedRedos, ...tableRangeIntercept.redos);
+
+    const undos: IMutationInfo[] = [];
+    for (const atomic of steps.slice().reverse()) {
+        const group = groupedByEditId.get(atomic.editId)!;
+        undos.push(...atomic.undos, ...group.undos);
+    }
+    undos.push(...ungroupedUndos, ...tableRangeIntercept.undos);
+
+    return { redos, undos };
 }
 
 export function prepareTableFill(accessor: IAccessor, location: IAutoFillLocation, direction: Direction, cells: CellMatrix) {
@@ -249,7 +340,10 @@ export function prepareTableFill(accessor: IAccessor, location: IAutoFillLocatio
     const right = direction === Direction.RIGHT && dest.startColumn === src.endColumn + 1
         && dest.startRow === src.startRow && dest.endRow === src.endRow;
     if (!down && !right) return;
-    const table = accessor.get(TableManager).getTablesBySubunitId(unitId, subUnitId).find((t) => Rectangle.contains(t.getTableFilterRange(), src));
+    const table = accessor.get(TableManager).getTablesBySubunitId(unitId, subUnitId).find((t) => {
+        const data = t.getValidDataRange();
+        return data ? Rectangle.contains(data, src) : false;
+    });
     if (!table || Rectangle.contains(table.getRange(), dest)) return;
     const sheet = getSheetCommandTarget(accessor.get(IUniverInstanceService), location)?.worksheet;
     if (sheet) return prepareExpansionMutations(accessor, sheet, table, dest, [{ matrix: cells, isPatch: false }], location);
@@ -302,14 +396,54 @@ export const ExpandSheetTableOnPasteCommand: ICommand<IPasteExpansionParams> = {
             const strips = Rectangle.subtractMulti([Rectangle.union(range, target)], [range]);
             if (Rectangle.doAnyRangesIntersect(cutSources, [target, ...strips])) return false;
         }
-        const plan = prepareExpansionMutations(accessor, sheet, table, target, writes);
-        if (!plan) return false;
-        const result = sequenceExecute(plan.redos, accessor.get(ICommandService));
-        if (!result.result) {
-            accessor.get(ILogService).error(ExpandSheetTableOnPasteCommand.id, result.index, result.error);
-            return false;
+        const collected = collectAtomicExpansionSteps(accessor, sheet, table, target, writes);
+        if (!collected) return false;
+        const commands = accessor.get(ICommandService);
+        const sheetInterceptorService = accessor.get(SheetInterceptorService);
+        const allRedos: IMutationInfo[] = [];
+        const allUndos: IMutationInfo[] = [];
+        // Pair each expansion with its dependent edits so a concurrent change can cancel one
+        // pasted row or column without discarding the others.
+        for (const atomic of collected.steps) {
+            const tableRangeIntercept = sheetInterceptorService.afterCommandExecute({
+                id: TABLE_RANGE_EDIT_INTERCEPT_ID,
+                params: {
+                    unitId: collected.unitId,
+                    subUnitId: collected.subUnitId,
+                    events: [{ tableId: collected.tableId, editId: atomic.editId, edits: [atomic.step] }],
+                } satisfies ITableRangeEditBatch,
+            });
+            const stepRedos = [...atomic.redos, ...tableRangeIntercept.redos];
+            const stepUndos = [...atomic.undos, ...tableRangeIntercept.undos];
+            const result = sequenceExecute(stepRedos, commands);
+            if (!result.result) {
+                accessor.get(ILogService).error(ExpandSheetTableOnPasteCommand.id, result.index, result.error);
+                const partialChartUndos = result.index > atomic.redos.length
+                    ? tableRangeIntercept.undos.slice(
+                        0,
+                        Math.min(result.index - atomic.redos.length, tableRangeIntercept.undos.length)
+                    )
+                    : [];
+                const partialStepUndos = result.index >= atomic.redos.length
+                    ? [...atomic.undos, ...partialChartUndos]
+                    : (result.index > 0 ? atomic.undos : []);
+                const rollbackMutations = [...partialStepUndos, ...allUndos];
+                if (rollbackMutations.length) {
+                    const rollback = sequenceExecute(rollbackMutations, commands);
+                    if (!rollback.result) {
+                        accessor.get(ILogService).error(
+                            `${ExpandSheetTableOnPasteCommand.id} rollback failed`,
+                            rollbackMutations[rollback.index]?.id,
+                            rollback.error
+                        );
+                    }
+                }
+                return false;
+            }
+            allRedos.push(...stepRedos);
+            allUndos.unshift(...stepUndos);
         }
-        history.pushUndoRedo({ id: pasteId, unitID: unitId, undoMutations: plan.undos, redoMutations: plan.redos });
+        history.pushUndoRedo({ id: pasteId, unitID: unitId, undoMutations: allUndos, redoMutations: allRedos });
         return true;
     },
 };

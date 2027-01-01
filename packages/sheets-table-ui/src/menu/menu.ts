@@ -17,7 +17,6 @@
 import type { IAccessor, Workbook } from '@univerjs/core';
 import type { IMenuItem, IMenuSelectorItem } from '@univerjs/ui';
 import type { Observable } from 'rxjs';
-import type { LocaleKey } from '../locale/types';
 import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { SheetsSelectionsService } from '@univerjs/sheets';
 import {
@@ -30,6 +29,7 @@ import {
 import { getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
 import { of, startWith, switchMap } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { OpenTableSelectorOperation } from '../commands/operations/open-table-selector.operation';
 
 export const SHEET_TABLE_CONTEXT_INSERT_MENU_ID = 'sheet.table.context-insert_menu-id';
@@ -161,8 +161,8 @@ export function getSheetTableHeaderOperationHidden$(accessor: IAccessor): Observ
                             if (!isInTable) {
                                 return of(true);
                             }
-                            const tableRange = isInTable.getRange();
-                            if (range.startRow === tableRange.startRow) {
+                            const dataRange = isInTable.getValidDataRange();
+                            if (!dataRange || range.startRow < dataRange.startRow || range.endRow > dataRange.endRow) {
                                 return of(true);
                             }
                             return of(false);

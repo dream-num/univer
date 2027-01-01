@@ -46,9 +46,11 @@ import {
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import type { ITableRangeEditBatch } from '../../../services/table-range.service';
 import enUS from '../../../locale/en-US';
 import { TableManager } from '../../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../../plugin';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from '../../../services/table-range.service';
 import { AddSheetTableMutation } from '../../mutations/add-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../mutations/set-sheet-table.mutation';
 import { SetSheetTableCommand } from '../set-sheet-table.command';
@@ -497,4 +499,297 @@ describe('table removal', () => {
             expect(cell(2, 8)?.v).toBe(42);
         }
     );
+});
+
+describe('table row limits, neighboring tables, and range edit events', () => {
+    it('keeps a blank placeholder row when deleting all data rows, preserves styles and formula templates, and restores on undo', () => {
+        const { select, run, table, seed, cell, history } = setup();
+        // Table is B2:D4 (header row 1, data rows 2..3). Seed below-table row 5 and style + formula template.
+        seed(2, 2, { v: 35, s: { bl: 1 } });
+        seed(5, 2, { v: 'Below' });
+        table.getTableColumnByIndex(2)!.formula = '=C3*2';
+
+        select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        // Shrinks from B2:D4 to B2:D3 (keeps row 2 as blank placeholder), pulls row 5 up to row 4.
+        expect(table.getRange()).toEqual({ startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(cell(2, 1)?.v ?? null).toBeNull();
+        expect(cell(2, 2)?.v ?? null).toBeNull();
+        expect(cell(2, 2)?.s).toBeTruthy();
+        expect(cell(2, 3)?.f ?? null).toBeNull();
+        expect(cell(4, 2)?.v).toBe('Below');
+        expect(table.getTableColumnByIndex(2)!.formula).toBe('=C3*2');
+
+        // Deleting the already-blank sole placeholder row is a no-op with no new undo entry.
+        const undosBefore = history.getUndoRedoStatus(sheet.unitId).undos;
+        select({ startRow: 2, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(table.getRange()).toEqual({ startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(history.getUndoRedoStatus(sheet.unitId).undos).toBe(undosBefore);
+
+        // Writing into the sole row and deleting it clears content in place with undo support.
+        seed(2, 1, { v: 'NewItem' });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(cell(2, 1)?.v ?? null).toBeNull();
+        expect(history.getUndoRedoStatus(sheet.unitId).undos).toBe(undosBefore + 1);
+
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(cell(2, 1)?.v).toBe('NewItem');
+
+        // Undo the original all-data-row removal: full range, values, and below-table cell restored.
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        expect(cell(2, 2)?.v).toBe(35);
+        expect(cell(3, 2)?.v).toBe(50);
+        expect(cell(5, 2)?.v).toBe('Below');
+    });
+
+    it('keeps a blank placeholder row and shifts the footer up when deleting all data rows of a table with footer', () => {
+        const rangeWithFooter = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+        const { select, run, table, seed, cell, commands } = setup(rangeWithFooter);
+        expect(commands.syncExecuteCommand(SetSheetTableCommand.id, { ...target, options: { showFooter: true } })).toBe(true);
+        seed(4, 1, { v: 'Total' });
+        seed(4, 2, { v: 85 });
+
+        select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(table.getRange()).toEqual({ startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(table.getValidDataRange()).toEqual({ startRow: 2, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(cell(2, 1)?.v ?? null).toBeNull();
+        expect(cell(3, 1)?.v).toBe('Total');
+        expect(cell(3, 2)?.v).toBe(85);
+
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(rangeWithFooter);
+        expect(cell(4, 1)?.v).toBe('Total');
+        expect(cell(4, 2)?.v).toBe(85);
+    });
+
+    it('preserves a single blank row when deleting the sole data row of a headerless table', () => {
+        const { select, run, table, seed, cell, commands } = setup({ startRow: 1, endRow: 1, startColumn: 1, endColumn: 3 });
+        // Turn off header directly on a 2-row table first so AddSheetTable passes, then test 1-row headerless table.
+        expect(table.getRange()).toEqual({ startRow: 1, endRow: 1, startColumn: 1, endColumn: 3 });
+        table.setShowHeader(false);
+        seed(1, 1, { v: 'Solo' });
+
+        select({ startRow: 1, endRow: 1, startColumn: 1, endColumn: 3 });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(table.getRange()).toEqual({ startRow: 1, endRow: 1, startColumn: 1, endColumn: 3 });
+        expect(cell(1, 1)?.v ?? null).toBeNull();
+
+        expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(cell(1, 1)?.v).toBe('Solo');
+    });
+
+    it('rejects table row removal when a partially intersecting table, merge, or protected cell sits below', () => {
+        // 1) Partially intersecting neighbor table below (table B2:D4, neighbor C6:E7)
+        const env1 = setup();
+        env1.injector.get(TableManager).addTable(sheet.unitId, sheet.subUnitId, 'Neighbor', { startRow: 5, endRow: 6, startColumn: 2, endColumn: 4 }, ['N1', 'N2', 'N3'], 'neighbor');
+        env1.seed(5, 2, { v: 'N1' });
+        env1.seed(5, 4, { v: 'N3' });
+        env1.select({ startRow: 3, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(env1.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(env1.table.getRange()).toEqual(original);
+        expect(env1.cell(5, 2)?.v).toBe('N1');
+        expect(env1.history.pitchTopUndoElement()).toBeFalsy();
+
+        // 2) Partially intersecting merge below (cols 2..4 vs table cols 1..3)
+        const env2 = setup(original, [{ startRow: 6, endRow: 6, startColumn: 2, endColumn: 4 }]);
+        env2.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(env2.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(env2.table.getRange()).toEqual(original);
+        expect(env2.history.pitchTopUndoElement()).toBeFalsy();
+
+        // 3) Protected range below
+        const env3 = setup();
+        env3.seed(6, 2, { v: 'Protected' });
+        expect(env3.commands.syncExecuteCommand(AddRangeProtectionMutation.id, {
+            unitId: sheet.unitId,
+            subUnitId: sheet.subUnitId,
+            rules: [{
+                permissionId: 'perm-below',
+                id: 'rule-below',
+                ranges: [{ startRow: 6, endRow: 6, startColumn: 2, endColumn: 2 }],
+                editState: EditStateEnum.OnlyMe,
+                viewState: ViewStateEnum.OthersCanView,
+            }],
+        })).toBe(true);
+        env3.injector.get(IPermissionService).updatePermissionPoint(
+            new RangeProtectionPermissionEditPoint(sheet.unitId, sheet.subUnitId, 'perm-below').id,
+            false
+        );
+        env3.select({ startRow: 2, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(env3.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(env3.table.getRange()).toEqual(original);
+        expect(env3.cell(6, 2)?.v).toBe('Protected');
+    });
+
+    it('moves a fully contained neighbor table below cleanly on row removal and restores both on undo', () => {
+        const env = setup();
+        const neighborRange = { startRow: 5, endRow: 6, startColumn: 1, endColumn: 3 };
+        const manager = env.injector.get(TableManager);
+        manager.addTable(sheet.unitId, sheet.subUnitId, 'Neighbor', neighborRange, ['N1', 'N2', 'N3'], 'neighbor');
+        env.seed(5, 1, { v: 'N1' });
+        env.seed(6, 1, { v: 'RowA' });
+
+        env.select({ startRow: 2, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(env.table.getRange()).toEqual({ ...original, endRow: 2 });
+        expect(manager.getTableById(sheet.unitId, 'neighbor')!.getRange()).toEqual({ startRow: 4, endRow: 5, startColumn: 1, endColumn: 3 });
+        expect(env.cell(4, 1)?.v).toBe('N1');
+        expect(env.cell(5, 1)?.v).toBe('RowA');
+
+        expect(env.run(UndoCommand.id)).toBe(true);
+        expect(env.table.getRange()).toEqual(original);
+        expect(manager.getTableById(sheet.unitId, 'neighbor')!.getRange()).toEqual(neighborRange);
+        expect(env.cell(5, 1)?.v).toBe('N1');
+        expect(env.cell(6, 1)?.v).toBe('RowA');
+    });
+
+    it('preserves filtered-out hidden records when deleting all visible data rows and restores on undo', () => {
+        const tall = { startRow: 1, endRow: 5, startColumn: 1, endColumn: 3 };
+        const env = setup(tall);
+        env.seed(2, 1, { v: 'Vis1' });
+        env.seed(3, 1, { v: 'Hidden1' });
+        env.seed(4, 1, { v: 'Vis2' });
+        env.seed(5, 1, { v: 'Hidden2' });
+        env.table.getTableFilters().setFilterOutRows(new Set([3, 5]));
+        // Refresh TableFilterController cache by triggering filter event or intercepting via table filter.
+        env.injector.get(TableManager).addFilter(sheet.unitId, target.tableId, 0, undefined);
+        env.table.getTableFilters().setFilterOutRows(new Set([3, 5]));
+        // Register row-filtered interceptor mirroring active table filter on rows 3 and 5.
+        const disp = env.injector.get(SheetInterceptorService).interceptRowFiltered({
+            handler: (filtered, location, next) => filtered || location.row === 3 || location.row === 5 || next(false),
+        });
+        onTestFinished(() => disp.dispose());
+
+        env.select({ startRow: 2, endRow: 5, startColumn: 1, endColumn: 3 });
+        expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(env.table.getRange()).toEqual({ startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(env.cell(2, 1)?.v).toBe('Hidden1');
+        expect(env.cell(3, 1)?.v).toBe('Hidden2');
+
+        expect(env.run(UndoCommand.id)).toBe(true);
+        expect(env.table.getRange()).toEqual(tall);
+        expect(env.cell(2, 1)?.v).toBe('Vis1');
+        expect(env.cell(3, 1)?.v).toBe('Hidden1');
+        expect(env.cell(4, 1)?.v).toBe('Vis2');
+        expect(env.cell(5, 1)?.v).toBe('Hidden2');
+    });
+
+    it('reports cellMove before a column deletion only when trailing cells will shift', () => {
+        const env = setup();
+        const events: ITableRangeEditBatch[] = [];
+        const disp = env.injector.get(SheetInterceptorService).interceptAfterCommand({
+            getMutations(command) {
+                if (command.id === TABLE_RANGE_EDIT_INTERCEPT_ID) {
+                    const batch = command.params as ITableRangeEditBatch;
+                    // The interceptor needs the original table bounds to identify affected references.
+                    expect(env.injector.get(TableRangeService).getTableRange(sheet.unitId, sheet.subUnitId, env.table.getRange())).toBeTruthy();
+                    events.push(batch);
+                }
+                return { redos: [], undos: [] };
+            },
+        });
+        onTestFinished(() => disp.dispose());
+
+        // Delete middle column 2 (shifts col 3 -> col 2, so cellMove is present).
+        expect(env.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+            unitId: sheet.unitId,
+            subUnitId: sheet.subUnitId,
+            events: [{
+                tableId: target.tableId,
+                editId: expect.any(String),
+                undoEditId: expect.any(String),
+                edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
+            }],
+            cellMove: {
+                unitId: sheet.unitId,
+                subUnitId: sheet.subUnitId,
+                fromRange: { startRow: 1, endRow: 3, startColumn: 3, endColumn: 3 },
+                toRange: { startRow: 1, endRow: 3, startColumn: 2, endColumn: 2 },
+            },
+        });
+
+        // Delete trailing last column 2 (no trailing cells to right, so cellMove is omitted).
+        events.length = 0;
+        expect(env.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(true);
+        expect(events).toHaveLength(1);
+        expect(events[0]).toEqual({
+            unitId: sheet.unitId,
+            subUnitId: sheet.subUnitId,
+            events: [{
+                tableId: target.tableId,
+                editId: expect.any(String),
+                undoEditId: expect.any(String),
+                edits: [{ kind: 'remove', axis: 'column', index: 2, count: 1 }],
+            }],
+        });
+    });
+
+    it('rejects row/column removal when a merge intersects the removed region without tearing or leaving dangling merges', () => {
+        // Removing row 4 would split the vertical merge B3:B4.
+        const envRowTail = setup(original, [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
+        envRowTail.select({ startRow: 3, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(envRowTail.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(envRowTail.table.getRange()).toEqual(original);
+        expect(envRowTail.worksheet.getMergeData()).toEqual([{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
+
+        // Removing column C would split the horizontal merge B3:C3.
+        const envColTail = setup(original, [{ startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 }]);
+        expect(envColTail.run(SheetTableRemoveColumnAtCommand.id, { ...target, index: 2, count: 1 })).toBe(false);
+        expect(envColTail.table.getRange()).toEqual(original);
+        expect(envColTail.worksheet.getMergeData()).toEqual([{ startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 }]);
+
+        // Clearing all records keeps row 3 blank, so a merge contained in B3:C3 can stay.
+        const keptMerge = { startRow: 2, endRow: 2, startColumn: 1, endColumn: 2 };
+        const envKept = setup(original, [keptMerge]);
+        envKept.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(envKept.run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(envKept.table.getRange()).toEqual({ startRow: 1, endRow: 2, startColumn: 1, endColumn: 3 });
+        expect(envKept.worksheet.getMergeData()).toEqual([keptMerge]);
+
+        // A merge spanning B3:B4 crosses the boundary between the retained and removed rows.
+        const envCrossB1 = setup(original, [{ startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 }]);
+        envCrossB1.select({ startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 });
+        expect(envCrossB1.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(envCrossB1.table.getRange()).toEqual(original);
+    });
+
+    it('rolls back earlier committed spans cleanly if a later span fails during filtered multi-span row removal', () => {
+        const tall = { startRow: 1, endRow: 5, startColumn: 1, endColumn: 3 };
+        const env = setup(tall);
+        env.seed(2, 1, { v: 'Vis1' });
+        env.seed(3, 1, { v: 'Hidden1' });
+        env.seed(4, 1, { v: 'Vis2' });
+        env.seed(5, 1, { v: 'Hidden2' });
+
+        const filterDisp = env.injector.get(SheetInterceptorService).interceptRowFiltered({
+            handler: (filtered, location, next) => filtered || location.row === 3 || location.row === 5 || next(false),
+        });
+        onTestFinished(() => filterDisp.dispose());
+
+        // Inject an unregistered mutation only on the second (upper) span so the first span commits then fails on the second.
+        let calls = 0;
+        const failSecondDisp = env.injector.get(SheetInterceptorService).interceptAfterCommand({
+            getMutations(command) {
+                if (command.id === TABLE_RANGE_EDIT_INTERCEPT_ID && ++calls === 2) {
+                    return { redos: [{ id: 'test.unregistered.mutation', params: {} }], undos: [] };
+                }
+                return { redos: [], undos: [] };
+            },
+        });
+        onTestFinished(() => failSecondDisp.dispose());
+
+        env.select({ startRow: 2, endRow: 5, startColumn: 1, endColumn: 3 });
+        expect(env.run(SheetTableRemoveRowCommand.id, target)).toBe(false);
+        expect(env.table.getRange()).toEqual(tall);
+        expect(env.cell(2, 1)?.v).toBe('Vis1');
+        expect(env.cell(3, 1)?.v).toBe('Hidden1');
+        expect(env.cell(4, 1)?.v).toBe('Vis2');
+        expect(env.cell(5, 1)?.v).toBe('Hidden2');
+        expect(env.history.pitchTopUndoElement()).toBeFalsy();
+    });
 });

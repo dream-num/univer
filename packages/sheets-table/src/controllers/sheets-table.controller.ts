@@ -24,15 +24,20 @@ import {
     InterceptorEffectEnum,
     IResourceManagerService,
     IUniverInstanceService,
+    Optional,
     Rectangle,
     RTree,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import { DataSyncPrimaryController } from '@univerjs/rpc';
 import { CopySheetCommand, InterceptCellContentPriority, INTERCEPTOR_POINT, RangeThemeInterceptorId, RemoveSheetCommand, SheetInterceptorService } from '@univerjs/sheets';
 import type { ITableResource } from '../types/type';
 import { AddSheetTableMutation } from '../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../commands/mutations/delete-sheet-table.mutation';
+import { MoveSheetTableMutation } from '../commands/mutations/move-sheet-table.mutation';
+import { SetSheetTableMutation } from '../commands/mutations/set-sheet-table.mutation';
+import { SetSheetTableFilterMutation } from '../commands/mutations/set-table-filter.mutation';
 import { PLUGIN_NAME } from '../const';
 import { getTableDxfStyle, hasTableDxfStyles } from '../models/table-dxf';
 import { TableManager } from '../models/table-manager';
@@ -43,14 +48,32 @@ export class SheetsTableController extends Disposable {
         @Inject(IUniverInstanceService) private _univerInstanceService: IUniverInstanceService,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
         @Inject(TableManager) private _tableManager: TableManager,
-        @Inject(IResourceManagerService) private _resourceManagerService: IResourceManagerService
+        @Inject(IResourceManagerService) private _resourceManagerService: IResourceManagerService,
+        @Optional(DataSyncPrimaryController) private readonly _dataSyncPrimaryController?: DataSyncPrimaryController
     ) {
         super();
+        this._initSyncingMutations();
         this.registerTableChangeEvent();
         this._initSnapshot();
         this._initSheetChange();
         this.registerTableStyleInterceptor();
         this.registerTableHeaderInterceptor();
+    }
+
+    private _initSyncingMutations(): void {
+        const dataSyncPrimaryController = this._dataSyncPrimaryController;
+        if (!dataSyncPrimaryController) {
+            return;
+        }
+        [
+            AddSheetTableMutation,
+            SetSheetTableMutation,
+            DeleteSheetTableMutation,
+            MoveSheetTableMutation,
+            SetSheetTableFilterMutation,
+        ].forEach((mutation) => {
+            dataSyncPrimaryController.registerSyncingMutations(mutation);
+        });
     }
 
     getContainerTableWithRange(unitId: string, subUnitId: string, range: IRange) {
@@ -288,16 +311,20 @@ export class SheetsTableController extends Disposable {
                         const redos: IMutationInfo[] = [];
                         const undos: IMutationInfo[] = [];
 
+                        const reservedNames = new Set<string>();
+
                         tables.forEach((table) => {
                             const tableJson = table.toJSON();
                             const tableId = generateRandomId();
+                            const tableName = this._tableManager.getUniqueTableName(unitId, tableJson.name, reservedNames);
+                            reservedNames.add(tableName);
 
                             redos.push({
                                 id: AddSheetTableMutation.id,
                                 params: {
                                     unitId,
                                     subUnitId: targetSubUnitId,
-                                    name: tableJson.name,
+                                    name: tableName,
                                     range: {
                                         ...tableJson.range,
                                         sheetId: targetSubUnitId,

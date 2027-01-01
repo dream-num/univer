@@ -39,10 +39,13 @@ export { AddSheetTableMutation } from './commands/mutations/add-sheet-table.muta
 export type { IAddSheetTableParams } from './commands/mutations/add-sheet-table.mutation';
 export { DeleteSheetTableMutation } from './commands/mutations/delete-sheet-table.mutation';
 export type { IDeleteSheetTableParams } from './commands/mutations/delete-sheet-table.mutation';
+export { MoveSheetTableMutation } from './commands/mutations/move-sheet-table.mutation';
+export type { IMoveSheetTableMutationParams } from './commands/mutations/move-sheet-table.mutation';
 export { SetSheetTableMutation } from './commands/mutations/set-sheet-table.mutation';
 export type { ISetSheetTableMutationParams } from './commands/mutations/set-sheet-table.mutation';
 export { SetSheetTableFilterMutation } from './commands/mutations/set-table-filter.mutation';
 export type { ISetSheetTableParams } from './commands/mutations/set-table-filter.mutation';
+export { getPlaceholderRowCalculatedColumnFill } from './commands/utils/calculated-column';
 export type { ITableRowInheritance } from './commands/utils/table-row-inheritance';
 export type { IUniverSheetsTableConfig } from './config/config';
 export { SHEET_TABLE_CUSTOM_THEME_PREFIX, TABLE_FILTER_EMPTY_VALUE } from './const';
@@ -52,6 +55,20 @@ export { customEmptyThemeWithBorderStyle, processStyleWithBorderStyle } from './
 export { compileTableRecordFilter, getTableRecordValue } from './models/filter-util/record-filter';
 export { TableManager } from './models/table-manager';
 export { UniverSheetsTablePlugin } from './plugin';
+export { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from './services/table-range.service';
+export type {
+    ITableRangeBatchStepProjection,
+    ITableRangeCellMove,
+    ITableRangeChange,
+    ITableRangeEditBatch,
+    ITableRangeEditEvent,
+    ITableRangeEditMutationGroup,
+    ITableRangeEditStep,
+    ITableRangeMatch,
+    ITableRangeProjection,
+    ITableRangeReference,
+    ITableRangeTarget,
+} from './services/table-range.service';
 export { SheetTableService } from './services/table.service';
 export {
     SheetsTableButtonStateEnum,
@@ -90,5 +107,6 @@ export {
     isManualTableFilter,
     isRecordTableFilter,
 } from './util';
+export { hasTableDataRows } from './util/table-geometry';
 export { validateSheetTableName } from './util/table-name';
 export type { ISheetTableNameValidationResult, SheetTableNameValidationReason } from './util/table-name';

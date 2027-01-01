@@ -94,9 +94,9 @@ describe('sheets-table mutations', () => {
         expect(service.deleteTable).toHaveBeenCalledWith('u1', 's1', 't1');
     });
 
-    it('SetSheetTableMutation should return false without params and set config otherwise', () => {
+    it('SetSheetTableMutation should return false without params and propagate setTableByConfig result', () => {
         const tableManager = {
-            setTableByConfig: vi.fn(),
+            setTableByConfig: vi.fn(() => true),
         } as unknown as TableManager;
 
         expect(SetSheetTableMutation.handler(accessorForTableManager(tableManager), undefined as any)).toBe(false);
@@ -133,13 +133,12 @@ describe('sheets-table mutations', () => {
         const result = SetSheetTableFilterMutation.handler(accessorForTableManager(tableManager), params);
 
         expect(result).toBe(true);
-        expect(tableManager.addFilter).toHaveBeenCalledWith('u1', 't1', 0, { filterType: 'manual', values: ['A'] });
+        expect(tableManager.addFilter).toHaveBeenCalledWith('u1', 't1', 0, { filterType: 'manual', values: ['A'] }, undefined);
         expect(params).toMatchObject({ filterOutRows: [2, 4], subUnitId: 's1', tableFilteredOutRows: [2, 4] });
         expect(setFilterOutRows).not.toHaveBeenCalled();
     });
 
-    it('SetSheetTableFilterMutation should restore cached rows during undo', () => {
-        const setFilterOutRows = vi.fn();
+    it('SetSheetTableFilterMutation should forward cached rows to TableManager.addFilter during undo', () => {
         const params = {
             unitId: 'u1',
             tableId: 't1',
@@ -151,13 +150,13 @@ describe('sheets-table mutations', () => {
             addFilter: vi.fn(),
             getTable: vi.fn(() => ({
                 getSubunitId: () => 's1',
-                getTableFilters: () => ({ getFilterOutRows: () => new Set([3]), setFilterOutRows }),
+                getTableFilters: () => ({ getFilterOutRows: () => new Set([2, 5]) }),
             })),
             toJSON: vi.fn(() => ({ s1: { tables: [], tableFilteredOutRows: [2, 5] } })),
         } as unknown as TableManager;
 
         expect(SetSheetTableFilterMutation.handler(accessorForTableManager(tableManager), params)).toBe(true);
-        expect(setFilterOutRows).toHaveBeenCalledWith([2, 5]);
+        expect(tableManager.addFilter).toHaveBeenCalledWith('u1', 't1', 0, { filterType: 'manual', values: ['old'] }, [2, 5]);
         expect(params).toMatchObject({ subUnitId: 's1', tableFilteredOutRows: [2, 5] });
     });
 });

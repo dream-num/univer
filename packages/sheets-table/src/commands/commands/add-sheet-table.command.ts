@@ -32,6 +32,7 @@ import type { ITableOptions } from '../../types/type';
 import { TableColumn } from '../../models/table-column';
 import { TableManager } from '../../models/table-manager';
 import { getExistingNamesSet } from '../../util';
+import { hasTableDataRows } from '../../util/table-geometry';
 import { AddSheetTableMutation } from '../mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../mutations/delete-sheet-table.mutation';
 
@@ -49,6 +50,12 @@ export const AddSheetTableCommand: ICommand<IAddSheetTableCommandParams> = {
     type: CommandType.COMMAND,
     handler: (accessor, params) => {
         if (!params) {
+            return false;
+        }
+
+        const showHeader = params.options?.showHeader ?? true;
+        const showFooter = params.options?.showFooter ?? false;
+        if (!hasTableDataRows(params.range, showHeader, showFooter)) {
             return false;
         }
 

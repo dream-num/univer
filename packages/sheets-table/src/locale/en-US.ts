@@ -19,6 +19,7 @@ const locale = {
         columnPrefix: 'Column',
         tablePrefix: 'Table',
         moveTableOverlapError: 'The destination overlaps another table.',
+        removeAllDataRowsError: 'Cannot delete all data rows of a table.',
         tableNameError: 'Table name cannot contain spaces, cannot start with a number, and cannot be identical to an existing table name',
     },
 };

@@ -32,10 +32,12 @@ import {
 import { ISheetRowFilteredService, SheetRowFilteredService } from '@univerjs/engine-formula';
 import {
     ExclusiveRangeService,
+    getMoveRangeCommandMutations,
     IExclusiveRangeService,
     MoveRangeCommand,
     MoveRangeMutation,
     RangeProtectionRuleModel,
+    RefRangeService,
     SetSelectionsOperation,
     SheetInterceptorService,
     SheetRangeThemeModel,
@@ -53,6 +55,7 @@ import { MoveSheetTableMutation } from '../../commands/mutations/move-sheet-tabl
 import { FEATURE_TABLE_ID } from '../../const';
 import enUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
+import { TABLE_RANGE_EDIT_INTERCEPT_ID, TableRangeService } from '../../services/table-range.service';
 import { TableColumnFilterTypeEnum } from '../../types/enum';
 import { SheetTableMoveController } from '../sheet-table-move.controller';
 import { SheetTableRangeController } from '../sheet-table-range.controller';
@@ -70,6 +73,7 @@ describe('SheetTableMoveController', () => {
         univer = new Univer();
         const injector = univer.__getInjector();
         injector.add([TableManager]);
+        injector.add([TableRangeService]);
         injector.add([SheetInterceptorService]);
         injector.add([SheetsSelectionsService]);
         injector.add([RangeProtectionRuleModel]);
@@ -78,6 +82,7 @@ describe('SheetTableMoveController', () => {
         injector.add([WorkbookPermissionService]);
         injector.add([WorksheetPermissionService]);
         injector.add([SheetTableMoveController]);
+        injector.add([RefRangeService]);
         injector.add([SheetTableRangeController]);
         injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
         injector.add([SheetRangeThemeModel]);
@@ -344,5 +349,62 @@ describe('SheetTableMoveController', () => {
             toRange: SOURCE_RANGE,
         })).toBe(false);
         expect(manager.getTableById('test', id)!.getSubunitId()).toBe('sheet1');
+    });
+
+    it('emits TABLE_RANGE_EDIT_INTERCEPT_ID only for cross-sheet moves and skips excluded tables', async () => {
+        const injector = univer.__getInjector();
+        injector.get(SheetTableMoveController);
+        const manager = injector.get(TableManager);
+        const tableRangeService = injector.get(TableRangeService);
+        const tableId = manager.addTable('test', 'sheet1', 'Orders', SOURCE_RANGE, ['Name', 'Amount']);
+        const events: unknown[] = [];
+        injector.get(SheetInterceptorService).interceptAfterCommand({
+            getMutations(command) {
+                if (command.id === TABLE_RANGE_EDIT_INTERCEPT_ID) {
+                    events.push(command.params);
+                }
+                return { redos: [], undos: [] };
+            },
+        });
+
+        const commands = injector.get(ICommandService);
+        // MoveRangeCommand already updates references within the same sheet.
+        const sameSheetTarget = { startRow: 5, endRow: 8, startColumn: 4, endColumn: 5 };
+        expect(await commands.executeCommand(MoveRangeCommand.id, {
+            fromRange: SOURCE_RANGE,
+            toRange: sameSheetTarget,
+        })).toBe(true);
+        expect(events).toEqual([]);
+
+        // A cross-sheet move reports the source sheet and destination range in one batch.
+        const crossSheetTarget = { startRow: 2, endRow: 5, startColumn: 3, endColumn: 4 };
+        expect(await commands.executeCommand(MoveRangeCommand.id, {
+            fromRange: sameSheetTarget,
+            toSubUnitId: 'sheet2',
+            toRange: crossSheetTarget,
+        })).toBe(true);
+        expect(events).toEqual([{
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            events: [{
+                tableId,
+                editId: expect.any(String),
+                undoEditId: expect.any(String),
+                edits: [{ kind: 'move', toSubUnitId: 'sheet2', toRange: crossSheetTarget }],
+            }],
+        }]);
+
+        // Excluded table is skipped by SheetTableMoveController during getMoveRangeCommandMutations.
+        events.length = 0;
+        const excludedMoves = tableRangeService.withExcludedMoveTable(tableId, () => getMoveRangeCommandMutations(injector, {
+            fromSubUnitId: 'sheet2',
+            fromRange: crossSheetTarget,
+            toSubUnitId: 'sheet1',
+            toRange: SOURCE_RANGE,
+        }));
+        expect(excludedMoves).toBeTruthy();
+        expect(excludedMoves!.redos.some((m) => m.id === MoveSheetTableMutation.id)).toBe(false);
+        expect(events).toEqual([]);
+        expect(manager.getTableById('test', tableId)!.getSubunitId()).toBe('sheet2');
     });
 });

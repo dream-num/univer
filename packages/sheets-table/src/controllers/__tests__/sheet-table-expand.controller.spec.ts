@@ -1126,4 +1126,43 @@ describe('Table expansion after editor validation', () => {
         peer.manager.fromJSON('book', resource);
         expect(peer.manager.getTableById('book', 'orders')?.getTableColumnByIndex(3)).toMatchObject({ id: column.id, displayName: '列1' });
     });
+
+    it('restores calculated-column templates on first edit into an empty single-row placeholder in the same undo step and after reload', async () => {
+        const { commands, manager, table, sheet, write, undo, history } = setup({}, ['Product', 'Cost', 'Total'], 2);
+        const totalCol = table.getTableColumnByIndex(2)!;
+        totalCol.formula = '=B2*2';
+        // Clear the sole data row (simulating deleting all records while keeping the placeholder row).
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, {
+            ...target,
+            cellValue: { 2: { 1: null, 2: null, 3: null } },
+        })).toBe(true);
+
+        const undosBefore = history.getUndoRedoStatus('book').undos;
+        expect(write(2, 2, { v: 9 })).toBe(true);
+        expect(sheet.getCellRaw(2, 2)?.v).toBe(9);
+        expect(sheet.getCellRaw(2, 3)?.f).toBe('=B2*2');
+        // Input and restored calculated formula share one undo step.
+        expect(history.getUndoRedoStatus('book').undos).toBe(undosBefore + 1);
+
+        undo();
+        expect(sheet.getCellRaw(2, 2)?.v ?? null).toBeNull();
+        expect(sheet.getCellRaw(2, 3)?.f ?? null).toBeNull();
+
+        // Explicit write covering both columns preserves the user's explicit value in the calculated column.
+        expect(commands.syncExecuteCommand(SetRangeValuesCommand.id, {
+            ...target,
+            range: { startRow: 2, endRow: 2, startColumn: 2, endColumn: 3 },
+            value: [[{ v: 9 }, { v: 999 }]],
+        })).toBe(true);
+        expect(sheet.getCellRaw(2, 3)?.v).toBe(999);
+        expect(sheet.getCellRaw(2, 3)?.f).toBeFalsy();
+
+        // Reloading a saved blank placeholder preserves the formula template and restores it on first edit.
+        undo();
+        const saved = JSON.parse(JSON.stringify(manager.toJSON('book')));
+        manager.deleteTable('book', 'orders');
+        manager.fromJSON('book', saved);
+        expect(write(2, 2, { v: 12 })).toBe(true);
+        expect(sheet.getCellRaw(2, 3)?.f).toBe('=B2*2');
+    });
 });

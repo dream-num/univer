@@ -15,8 +15,8 @@
  */
 
 import type { IMutation } from '@univerjs/core';
-import type { ITableFilterItem } from '../../types/type';
 import { CommandType } from '@univerjs/core';
+import type { ITableFilterItem } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
 
 export interface ISetSheetTableParams {
@@ -33,16 +33,24 @@ export const SetSheetTableFilterMutation: IMutation<ISetSheetTableParams & { tab
     id: 'sheet.mutation.set-table-filter',
     type: CommandType.MUTATION,
     handler: (accessor, params) => {
-        const { tableId, unitId, column, tableFilter } = params;
+        if (!params) {
+            return false;
+        }
+        const { tableId, unitId, column, tableFilter, filterOutRows } = params;
+        if (filterOutRows !== undefined) {
+            if (!Array.isArray(filterOutRows)
+                || filterOutRows.some((row) => typeof row !== 'number' || !Number.isSafeInteger(row) || row < 0)
+                || new Set(filterOutRows).size !== filterOutRows.length) {
+                return false;
+            }
+        }
         const tableManager = accessor.get(TableManager);
         const table = tableManager.getTable(unitId, tableId);
-        tableManager.addFilter(unitId, tableId, column, tableFilter);
+        tableManager.addFilter(unitId, tableId, column, tableFilter, filterOutRows);
         if (table) {
             const tableFilters = table.getTableFilters();
-            if (params.filterOutRows) {
-                tableFilters.setFilterOutRows(params.filterOutRows);
-            } else {
-                params.filterOutRows = [...tableFilters.getFilterOutRows()];
+            if (filterOutRows === undefined) {
+                params.filterOutRows = [...tableFilters.getFilterOutRows()].sort((a, b) => a - b);
             }
             params.subUnitId = table.getSubunitId();
             params.tableFilteredOutRows = tableManager.toJSON(unitId)[params.subUnitId]?.tableFilteredOutRows ?? [];

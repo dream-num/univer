@@ -126,6 +126,7 @@ import { SetSheetTableFilterMutation } from '../../commands/mutations/set-table-
 import { getCalculatedColumnFillMutation } from '../../commands/utils/calculated-column';
 import tableEnUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
+import { TableRangeService } from '../../services/table-range.service';
 import { SheetTableService } from '../../services/table.service';
 import { SheetTableExpandController } from '../sheet-table-expand.controller';
 import { SheetTableFormulaController } from '../sheet-table-formula.controller';
@@ -292,6 +293,7 @@ function createControllerTestBed() {
         [UnionNodeFactory],
         [ValueNodeFactory],
         [TableManager],
+        [TableRangeService],
         [SheetTableService],
         [SheetTableFormulaController],
         [SheetTableMoveController],

@@ -15,10 +15,11 @@
  */
 
 import type { IRange, IWorkbookData, Workbook } from '@univerjs/core';
-import type { ITableOptions } from '../../types/type';
 import {
     Direction,
+    ErrorService,
     ICommandService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -33,17 +34,19 @@ import {
     InsertRowMutation,
     INTERCEPTOR_POINT,
     RemoveColCommand,
+    RemoveRowByRangeCommand,
     RemoveRowCommand,
     SetRangeValuesCommand,
     SheetInterceptorService,
 } from '@univerjs/sheets';
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import type { ITableOptions } from '../../types/type';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
 import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
 import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
-import { SheetTableInsertColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
 import { SetSheetTableFilterCommand } from '../../commands/commands/set-table-filter.command';
+import { SheetTableInsertColumnAtCommand } from '../../commands/commands/sheet-table-row-col.command';
 import enUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../plugin';
@@ -124,6 +127,15 @@ describe('SheetTableRefRangeController', () => {
             for (let end = start; end < 8; end++) {
                 const count = end - start + 1;
                 const survivors = members.filter((n) => n < start || n > end);
+                // Deleting every data row while preserving the header row is rejected to maintain >= 1 physical data row.
+                const emptiesHeaderedBody = rows && survivors.length === 1 && survivors[0] === range.startRow;
+                if (emptiesHeaderedBody) {
+                    const beforeHistory = injector.get(IUndoRedoService).getUndoRedoStatus(unitId);
+                    sheet.deleteRows(start, count);
+                    expect(table()).toEqual(original);
+                    expect(injector.get(IUndoRedoService).getUndoRedoStatus(unitId)).toEqual(beforeHistory);
+                    continue;
+                }
                 const hasTable = survivors.length > 0 && (!rows || survivors.includes(range.startRow));
                 const positions = survivors.map((n) => n < start ? n : n - count);
                 function checkDeleted() {
@@ -145,6 +157,72 @@ describe('SheetTableRefRangeController', () => {
                 expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
             }
         }
+    });
+
+    it('rejects worksheet row deletions that would empty all table data rows via both RemoveRowCommand and RemoveRowByRangeCommand', async () => {
+        const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 2 };
+        const { commands, injector, table, worksheet } = await createTableTestBed(range);
+        worksheet.getCellMatrix().setValue(4, 1, { v: 'BelowTable' });
+        const errors: string[] = [];
+        const sub = injector.get(ErrorService).error$.subscribe((err) => errors.push(err.errorKey));
+        onTestFinished(() => sub.unsubscribe());
+        const before = table();
+        const historyBefore = injector.get(IUndoRedoService).getUndoRedoStatus(unitId);
+
+        // Via RemoveRowCommand (UI path)
+        expect(await commands.executeCommand(RemoveRowCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 2, endRow: 3, startColumn: 0, endColumn: 19 },
+        })).toBe(false);
+        expect(table()).toEqual(before);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe('BelowTable');
+        expect(injector.get(IUndoRedoService).getUndoRedoStatus(unitId)).toEqual(historyBefore);
+        expect(errors).toEqual([enUS['sheets-table'].removeAllDataRowsError]);
+
+        // Via direct RemoveRowByRangeCommand (Facade deleteRows path)
+        expect(commands.syncExecuteCommand(RemoveRowByRangeCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 2, endRow: 4, startColumn: 0, endColumn: 19 },
+        })).toBe(false);
+        expect(table()).toEqual(before);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe('BelowTable');
+        expect(errors).toHaveLength(2);
+
+        // Deleting all visible rows while a filtered row survives is allowed
+        const filterDisp = injector.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+            handler: (_filtered, location) => location.row === 3,
+        });
+        expect(await commands.executeCommand(RemoveRowCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 2, endRow: 3, startColumn: 0, endColumn: 19 },
+        })).toBe(true);
+        expect(table().range).toEqual({ ...range, endRow: 2 });
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        filterDisp.dispose();
+
+        // Deleting rows including the header still deletes the whole table
+        expect(await commands.executeCommand(RemoveRowCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 19 },
+        })).toBe(true);
+        expect(injector.get(TableManager).getTable(unitId, 'table')).toBeUndefined();
+    });
+
+    it('allows deleting a worksheet row below a header-only table', async () => {
+        const { commands, injector, worksheet } = await createTableTestBed({ startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 });
+        injector.get(TableManager).addTable(unitId, subUnitId, 'LegacyEmpty', { startRow: 5, endRow: 5, startColumn: 0, endColumn: 1 }, ['A', 'B'], 'bad');
+        const rowsBefore = worksheet.getRowCount();
+
+        expect(await commands.executeCommand(RemoveRowCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 6, endRow: 6, startColumn: 0, endColumn: 19 },
+        })).toBe(true);
+        expect(worksheet.getRowCount()).toBe(rowsBefore - 1);
     });
 
     it.each([

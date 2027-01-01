@@ -14,16 +14,16 @@
  * limitations under the License.
  */
 
-import type { ITableSelectionInfo } from '../../commands/operations/open-table-selector.operation';
-import type { LocaleKey } from '../../locale/types';
 import { IUniverInstanceService, LocaleService, Rectangle } from '@univerjs/core';
 import { ActionRow, Button } from '@univerjs/design';
 import { deserializeRangeWithSheet, serializeRange } from '@univerjs/engine-formula';
 import { getSheetCommandTarget } from '@univerjs/sheets';
 import { RangeSelector } from '@univerjs/sheets-formula-ui';
-import { TableManager } from '@univerjs/sheets-table';
+import { hasTableDataRows, TableManager } from '@univerjs/sheets-table';
 import { useDependency } from '@univerjs/ui';
 import { useState } from 'react';
+import type { ITableSelectionInfo } from '../../commands/operations/open-table-selector.operation';
+import type { LocaleKey } from '../../locale/types';
 
 export interface ISheetTableSelectorProps extends ITableSelectionInfo {
     onConfirm: (info: ITableSelectionInfo) => void;
@@ -77,9 +77,10 @@ export const SheetTableSelector = (props: ISheetTableSelectorProps) => {
                         setRangeError(localeService.t<LocaleKey>('sheets-table-ui.tableRangeWithOtherTableError'));
                         return;
                     }
-                    const { startRow, endRow } = newRange;
-                    const isSingleRow = startRow === endRow;
-                    if (isSingleRow) {
+                    const existingTable = tableId ? tableManager.getTableById(unitId, tableId) : undefined;
+                    const showHeader = existingTable ? existingTable.isShowHeader() : true;
+                    const showFooter = existingTable ? existingTable.isShowFooter() : false;
+                    if (!hasTableDataRows(newRange, showHeader, showFooter)) {
                         setRangeError(localeService.t<LocaleKey>('sheets-table-ui.tableRangeSingleRowError'));
                         return;
                     }

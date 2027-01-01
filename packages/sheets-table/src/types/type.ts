@@ -72,6 +72,13 @@ export interface ITableOptions {
 export interface ITableFilterJSON {
     tableColumnFilterList?: (ITableFilterItem | undefined)[];
     tableSortInfo?: { columnIndex: number; sortState: SheetsTableSortStateEnum };
+    /**
+     * Zero-based worksheet row indexes excluded by this table's filters, sorted in ascending order.
+     * An empty array means this table excludes no rows, even if another table hides some of them.
+     * If omitted, loading uses tableFilteredOutRows within the table body or recalculates
+     * the filters when the worksheet has no cache.
+     */
+    cachedFilteredOut?: number[];
 }
 
 export type ITableFilterItem =
@@ -153,6 +160,8 @@ export interface ITableAddedEvent {
 
 export interface ITableRangeUpdate {
     newRange: IRange;
+    /** New or restored columns outside oldRange, ordered left-to-right in newRange. */
+    insertedColumns?: ITableColumnJson[];
 }
 
 export enum IRangeOperationTypeEnum {
@@ -171,6 +180,8 @@ export interface ITableRangeRowColOperation {
     index: number;
     count: number;
     columnsJson?: ITableColumnJson[];
+    /** Table left boundary column before the edit (for column operations so OT can derive relative column index). */
+    startColumn?: number;
 }
 
 /** Changes button visibility without clearing existing filter criteria. */
@@ -197,6 +208,11 @@ export interface ITableSetConfig {
     theme?: string;
     sortInfo?: ITableFilterJSON['tableSortInfo'];
     options?: Pick<ITableOptions, 'showHeader' | 'showFooter'>;
+    /**
+     * Hidden worksheet row indexes dropped by a lossy structural edit (deleting hidden rows,
+     * shrinking the table range, or enabling header/footer), unioned back on undo after layout updates.
+     */
+    restoredFilterOutRows?: number[];
 }
 
 interface ITableBaseEvent {
@@ -266,6 +282,7 @@ export interface ITableInfo {
     meta: TableMetaType;
     columns: ITableColumnJson[];
     showHeader: boolean;
+    showFooter: boolean;
     showAutoFilter: boolean;
 }
 

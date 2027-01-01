@@ -21,6 +21,7 @@ const locale: typeof enUS = {
         columnPrefix: 'Sütun',
         tablePrefix: 'Tablo',
         moveTableOverlapError: 'Hedef konum başka bir tabloyla çakışıyor.',
+        removeAllDataRowsError: 'Bir tablonun tüm veri satırları silinemez.',
         tableNameError: 'Tablo adı boşluk içeremez, rakamla başlayamaz ve mevcut bir tablo adıyla aynı olamaz',
     },
 };

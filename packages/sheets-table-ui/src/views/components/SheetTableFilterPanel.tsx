@@ -103,7 +103,8 @@ export function SheetTableFilterPanel() {
     if (!table) return null;
 
     const tableRange = table.getRange();
-    const canSort = sortService.canSort({ unitId, subUnitId, range: table.getTableFilterRange() });
+    const filterRange = table.getValidDataRange();
+    const canSort = Boolean(filterRange && sortService.canSort({ unitId, subUnitId, range: filterRange }));
     const absoluteColumn = tableFilterPanelInfo.column;
     const canDeleteColumn = tableRange.endColumn > tableRange.startColumn;
 
@@ -115,7 +116,10 @@ export function SheetTableFilterPanel() {
     };
 
     const applySort = async (asc: boolean) => {
-        const range = table.getTableFilterRange();
+        const range = table.getValidDataRange();
+        if (!range) {
+            return;
+        }
         const undoRedoGroup = undoRedoService.beginUndoRedoGroup(unitId, generateRandomId(), 'append');
         try {
             const success = await commandService.executeCommand<ISortRangeCommandParams>(SortRangeCommand.id, {

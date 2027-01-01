@@ -15,8 +15,8 @@
  */
 
 import type { IMutation, Workbook } from '@univerjs/core';
-import type { ITableCalculatedColumnConfig, ITableRange } from '../../types/type';
 import { CommandType, IUniverInstanceService } from '@univerjs/core';
+import type { ITableCalculatedColumnConfig, ITableRange } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
 
 export interface IMoveSheetTableMutationParams {
@@ -25,6 +25,8 @@ export interface IMoveSheetTableMutationParams {
     subUnitId: string;
     range: ITableRange;
     calculatedColumns?: ITableCalculatedColumnConfig[];
+    /** Optional unique edit identifier linking cross-sheet table moves to paired chart source updates. */
+    editId?: string;
 }
 
 export const MoveSheetTableMutation: IMutation<IMoveSheetTableMutationParams> = {

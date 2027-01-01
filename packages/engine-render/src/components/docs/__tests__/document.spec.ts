@@ -2922,6 +2922,57 @@ describe('documents render', () => {
         }
     });
 
+    // https://github.com/dream-num/univer/issues/8660
+    it('paints horizontal strikethroughs over upright stacked cell glyphs', () => {
+        const univer = new Univer();
+        const metrics = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text) => ({
+            width: text === 'i' ? 4 : text === 'W' ? 15 : 17,
+            fontBoundingBoxAscent: 14,
+            fontBoundingBoxDescent: 4,
+            actualBoundingBoxAscent: 11,
+            actualBoundingBoxDescent: 1,
+        }));
+        const model = createDocumentModelWithStyle('Wi中', {
+            ff: 'Arial',
+            fs: 14,
+            st: { s: BooleanNumber.TRUE },
+            ul: { s: BooleanNumber.TRUE },
+        }, { textRotation: { a: 0, v: BooleanNumber.TRUE } });
+        const skeleton = DocumentSkeleton.create(new SheetCellDocumentViewModel(model), univer.__getInjector().get(LocaleService));
+        const documents = new Documents('stacked-decorations', skeleton);
+        try {
+            skeleton.calculate();
+            scene.addObject(documents, 1);
+            documents.transformByState({ width: 100, height: 200 });
+            const context = canvas.getContext();
+            const fill = vi.spyOn(context, 'fillText');
+            const move = vi.spyOn(context, 'moveTo');
+            const end = vi.spyOn(context, 'lineTo');
+            documents.draw(context);
+            const calls = fill.mock.calls.filter(([content]) => content && content !== '\r');
+            expect(calls.map(([content]) => content)).toEqual(['W', 'i', '中']);
+            expect(move).toHaveBeenCalledTimes(6);
+            for (const [index, [, x, baseline]] of calls.entries()) {
+                const [underlineX] = move.mock.calls[2 * index];
+                expect(underlineX).toBeCloseTo(end.mock.calls[2 * index][0]);
+                expect(underlineX).toBeLessThan(x);
+
+                const [startX, startY] = move.mock.calls[2 * index + 1];
+                const [endX, endY] = end.mock.calls[2 * index + 1];
+                expect(startY).toBeCloseTo(endY);
+                expect(startX).toBeCloseTo(x);
+                expect(endX - startX).toBeCloseTo([15, 4, 17][index]);
+                expect(startY).toBeCloseTo(baseline - 5.5);
+            }
+        } finally {
+            metrics.mockRestore();
+            documents.dispose();
+            skeleton.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
+
     it('draws vertical cell glyphs down the physical cell and restores its parent origin', () => {
         const parent = createPage(DocumentSkeletonPageType.CELL, 'outer');
         const cell = createPage(DocumentSkeletonPageType.CELL, 'vertical');

@@ -160,4 +160,44 @@ describe('RangeProtectionCache', () => {
         expect((cache as any)._rowInfoCache.has(unitId)).toBe(false);
         expect((cache as any)._colInfoCache.has(unitId)).toBe(false);
     });
+
+    it('should move row/col permission info to the new ranges after a rule is set', () => {
+        const rule = getRule({
+            ranges: [{ startRow: 1, endRow: 1, startColumn: 2, endColumn: 2 }],
+        });
+        setupRulePermission(rule, { [UnitAction.Edit]: false });
+        ruleModel.addRule(unitId, subUnitId, rule);
+        cache.reBuildCache(unitId, subUnitId);
+
+        expect(cache.getRowPermissionInfo(unitId, subUnitId, 1, [UnitAction.Edit])).toBe(false);
+        expect(cache.getColPermissionInfo(unitId, subUnitId, 2, [UnitAction.Edit])).toBe(false);
+
+        ruleModel.setRule(unitId, subUnitId, rule.id, {
+            ...rule,
+            ranges: [{ startRow: 5, endRow: 5, startColumn: 6, endColumn: 6 }],
+        });
+
+        expect(cache.getRowPermissionInfo(unitId, subUnitId, 1, [UnitAction.Edit])).toBe(true);
+        expect(cache.getColPermissionInfo(unitId, subUnitId, 2, [UnitAction.Edit])).toBe(true);
+        expect(cache.getRowPermissionInfo(unitId, subUnitId, 5, [UnitAction.Edit])).toBe(false);
+        expect(cache.getColPermissionInfo(unitId, subUnitId, 6, [UnitAction.Edit])).toBe(false);
+    });
+
+    it('should drop stale cell info of the old ranges after a rule is set', () => {
+        const rule = getRule({
+            ranges: [{ startRow: 1, endRow: 1, startColumn: 2, endColumn: 2 }],
+        });
+        setupRulePermission(rule);
+        ruleModel.addRule(unitId, subUnitId, rule);
+        cache.reBuildCache(unitId, subUnitId);
+        expect(cache.getCellInfo(unitId, subUnitId, 1, 2)?.ruleId).toBe(rule.id);
+
+        ruleModel.setRule(unitId, subUnitId, rule.id, {
+            ...rule,
+            ranges: [{ startRow: 5, endRow: 5, startColumn: 6, endColumn: 6 }],
+        });
+
+        expect(cache.getCellInfo(unitId, subUnitId, 1, 2)).toBeUndefined();
+        expect(cache.getCellInfo(unitId, subUnitId, 5, 6)?.ruleId).toBe(rule.id);
+    });
 });

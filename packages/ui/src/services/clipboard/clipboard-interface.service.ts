@@ -160,7 +160,7 @@ export interface IClipboardInterfaceService {
     /**
      * Read `ClipboardItem[]` from clipboard.
      */
-    read(): Promise<ClipboardItem[]>;
+    read(options?: { silent?: boolean }): Promise<ClipboardItem[]>;
 
     /**
      * This property tells if the platform supports reading data directly from the clipboard.
@@ -233,7 +233,7 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
         }
     }
 
-    async read(): Promise<ClipboardItem[]> {
+    async read(options?: { silent?: boolean }): Promise<ClipboardItem[]> {
         if (!this.supportClipboard) {
             throw new Error('[BrowserClipboardService] read() is not supported on this platform.');
         }
@@ -241,8 +241,10 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
         try {
             return await navigator.clipboard.read();
         } catch (e) {
-            this._logService.error('[BrowserClipboardService]', e);
-            this._showClipboardAuthenticationNotification();
+            if (!options?.silent) {
+                this._logService.error('[BrowserClipboardService]', e);
+                this._showClipboardAuthenticationNotification();
+            }
             return [];
         }
     }

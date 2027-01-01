@@ -254,7 +254,7 @@ export class SheetClipboardController extends RxDisposable {
         }
 
         try {
-            const items = await this._clipboardInterfaceService.read();
+            const items = await this._clipboardInterfaceService.read({ silent: true });
             const item = items.find((clipboardItem) => clipboardItem.types.includes(FORMULA_CLIPBOARD_MIME_TYPE));
             if (!item) {
                 return undefined;

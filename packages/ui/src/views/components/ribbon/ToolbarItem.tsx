@@ -296,10 +296,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
         function handleSelect(option: IValueOption) {
             if (disabled) return;
 
-            let commandId = sId;
-            if (option.id) {
-                commandId = option.id;
-            }
+            const commandId = option.commandId ?? option.id ?? sId;
 
             const commandParams = typeof option.params === 'function' ? option.params(option.value) : option.params;
             return executeCommand(commandId, commandParams ?? { value: option.value });

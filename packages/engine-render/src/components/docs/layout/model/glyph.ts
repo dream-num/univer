@@ -36,6 +36,7 @@ import {
     isCjkCenterAlignedPunctuation,
     isCjkLeftAlignedPunctuation,
     isCjkRightAlignedPunctuation,
+    ptToPixel,
 } from '../../../../basics/tools';
 import { getCheckboxShapeSize, isCheckboxGlyph } from '../../../../shape/checkbox';
 import {
@@ -45,8 +46,22 @@ import {
     getSmallCapsFontStyle,
     isTraditionalDocumentCompatibility,
 } from '../../document-compatibility';
+import { resolveBulletRenderTextStyle } from '../block/paragraph/bullet';
 import { FontCache } from '../shaping-engine/font-cache';
 import { validationGrid } from '../tools';
+
+export function getInlineDrawingTextPositionOffsetPx(
+    policy: IDocumentCompatibilityPolicy | undefined,
+    glyph: Pick<IDocumentSkeletonGlyph, 'streamType' | 'width' | 'ts'>
+): number {
+    return isTraditionalDocumentCompatibility(policy)
+        && glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK
+        && glyph.width > 0
+        && typeof glyph.ts?.pos === 'number'
+        && Number.isFinite(glyph.ts.pos)
+        ? ptToPixel(glyph.ts.pos)
+        : 0;
+}
 
 export function isSpace(char: string) {
     const SPACE_CHARS = [' ', '\u{00A0}', '　'];
@@ -83,11 +98,14 @@ export function getGlyphGroupFontBoundingBox(
                 markNormalLineHeight = Math.max(markNormalLineHeight, glyph.bBox.normalLineHeight ?? 0);
                 continue;
             }
-            boundingBoxAscent = Math.max(boundingBoxAscent, ba);
-            boundingBoxDescent = Math.max(boundingBoxDescent, bd);
+            const inlineTextPositionOffsetPx = getInlineDrawingTextPositionOffsetPx(policy, glyph);
+            const effectiveBa = inlineTextPositionOffsetPx === 0 ? ba : Math.max(0, ba + inlineTextPositionOffsetPx);
+            const effectiveBd = inlineTextPositionOffsetPx === 0 ? bd : Math.max(0, bd - inlineTextPositionOffsetPx);
+            boundingBoxAscent = Math.max(boundingBoxAscent, effectiveBa);
+            boundingBoxDescent = Math.max(boundingBoxDescent, effectiveBd);
             if (traditional && glyph.bBox.lineLeading) {
-                leadingAscent = Math.max(leadingAscent, ba + glyph.bBox.lineLeading / 2);
-                leadingDescent = Math.max(leadingDescent, bd + glyph.bBox.lineLeading / 2);
+                leadingAscent = Math.max(leadingAscent, effectiveBa + glyph.bBox.lineLeading / 2);
+                leadingDescent = Math.max(leadingDescent, effectiveBd + glyph.bBox.lineLeading / 2);
             }
             normalLineHeight = Math.max(normalLineHeight, glyph.bBox.normalLineHeight ?? 0);
             hasListMarker ||= glyph.glyphType === GlyphType.LIST;
@@ -674,6 +692,7 @@ export function createSkeletonBulletGlyph(
     const {
         symbol: content,
         ts: bulletTextStyle,
+        renderFontFamily,
         bulletAlign = BulletAlignment.START,
         bulletType = false,
     } = bulletSkeleton;
@@ -684,7 +703,8 @@ export function createSkeletonBulletGlyph(
             s: BooleanNumber.FALSE,
         },
     };
-    const fontStyle = getDocumentFontStyle(textStyle, undefined, undefined, documentCompatibilityPolicy);
+    const renderTextStyle = resolveBulletRenderTextStyle(textStyle, renderFontFamily, glyph.ts?.ff);
+    const fontStyle = getDocumentFontStyle(renderTextStyle, undefined, undefined, documentCompatibilityPolicy);
     const metrics = applyFontMetricCompatibility(
         content,
         fontStyle,

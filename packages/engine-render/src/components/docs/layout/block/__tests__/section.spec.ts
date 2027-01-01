@@ -18,7 +18,7 @@ import { BooleanNumber, ColumnLayoutType, ColumnResponsiveType, DashStyleType, D
 import { describe, expect, it } from 'vitest';
 import type { IDocumentSkeletonPage } from '../../../../../basics/i-document-skeleton-cached';
 import { DataStreamTreeNode } from '../../../view-model/data-stream-tree-node';
-import { updateBlockIndex } from '../../tools';
+import { markDirtyAnchorExhausted, updateBlockIndex } from '../../tools';
 import { createSectionLayoutTestBed } from '../paragraph/__tests__/create-paragraph-layout-test-bed';
 import { dealWithSection, rollbackSectionPages } from '../section';
 
@@ -105,6 +105,29 @@ describe('section', () => {
             // After rollback, lines at or after the dirty paragraphIndex should be removed.
             const rolledBackLines = lines.filter((line) => line.paragraphIndex >= paragraphEndIndex);
             expect(rolledBackLines.length).toBe(0);
+        });
+
+        it('completes remaining paragraphs without rolling back when the dirty anchor is marked exhausted', () => {
+            const { ctx, viewModel, sectionNode, curPage, sectionBreakConfig } =
+                createSectionLayoutTestBed(['First', 'Second', 'Third']);
+
+            const exhaustedAnchor = sectionNode.children[0].endIndex;
+            markDirtyAnchorExhausted(ctx, '', exhaustedAnchor);
+            ctx.isDirty = true;
+            ctx.layoutStartPointer[''] = exhaustedAnchor;
+
+            const result = dealWithSection(ctx, viewModel, sectionNode, curPage, sectionBreakConfig, null);
+
+            expect(ctx.isDirty).toBe(false);
+            expect(ctx.layoutStartPointer['']).toBeNull();
+            const text = result.pages
+                .flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)))
+                .flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup))
+                .map((glyph) => glyph.content)
+                .join('');
+            expect(text).toContain('First');
+            expect(text).toContain('Second');
+            expect(text).toContain('Third');
         });
 
         it('clears rolled-back page tables while keeping preceding and retained floating tables', () => {

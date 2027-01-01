@@ -937,10 +937,8 @@ export class DocDrawingTransformerController extends Disposable {
             left === drawingCache.left &&
             angle === drawingCache.angle &&
             (positionH.align == null || width === drawingCache.width) &&
-            (positionH.relativeFrom !== ObjectRelativeFromH.COLUMN || (
-                !previousAnchor.skeDrawing.isPageBreak &&
-                previousAnchor.skeDrawing.columnLeft === column.left
-            ));
+            (positionH.relativeFrom !== ObjectRelativeFromH.COLUMN ||
+                previousAnchor.skeDrawing.columnLeft === column.left);
 
         if (preserveHorizontal) {
             docTransform.positionH = { ...positionH };

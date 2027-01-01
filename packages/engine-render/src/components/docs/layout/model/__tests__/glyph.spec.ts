@@ -824,6 +824,53 @@ describe('Glyph utils test cases', () => {
             expect(bulletGlyph.width).toBeGreaterThanOrEqual(bulletGlyph.bBox.width);
             measureSpy.mockRestore();
         });
+
+        it('applies normalized bullet renderFontFamily to fontStyle while keeping ts.ff metadata', () => {
+            const explicitFallback = createSkeletonBulletGlyph(
+                { ts: { ff: 'Georgia', fs: 12 }, bBox: { ba: 12, bd: 3 } } as IDocumentSkeletonGlyph,
+                {
+                    listId: 'symbol-list',
+                    symbol: '\u2022',
+                    ts: { ff: 'Symbol', fs: 12 },
+                    renderFontFamily: 'Calibri',
+                    startIndexItem: 1,
+                },
+                10
+            );
+            expect(explicitFallback.ts?.ff).toBe('Symbol');
+            expect(explicitFallback.fontStyle?.fontFamily).toContain('Calibri');
+            expect(explicitFallback.fontStyle?.fontString.toLowerCase()).not.toContain('symbol');
+
+            const runFallback = createSkeletonBulletGlyph(
+                { ts: { ff: 'Georgia', fs: 12 }, bBox: { ba: 12, bd: 3 } } as IDocumentSkeletonGlyph,
+                {
+                    listId: 'symbol-list',
+                    symbol: '\u2022',
+                    ts: { ff: 'Symbol', fs: 12 },
+                    renderFontFamily: null,
+                    startIndexItem: 1,
+                },
+                10
+            );
+            expect(runFallback.ts?.ff).toBe('Symbol');
+            expect(runFallback.fontStyle?.fontFamily).toContain('Georgia');
+            expect(runFallback.fontStyle?.fontString.toLowerCase()).not.toContain('symbol');
+
+            const symbolRunFallback = createSkeletonBulletGlyph(
+                { ts: { ff: 'Symbol', fs: 12 }, bBox: { ba: 12, bd: 3 } } as IDocumentSkeletonGlyph,
+                {
+                    listId: 'symbol-list',
+                    symbol: '\u2022',
+                    ts: { ff: 'Symbol', fs: 12 },
+                    renderFontFamily: null,
+                    startIndexItem: 1,
+                },
+                10
+            );
+            expect(symbolRunFallback.ts?.ff).toBe('Symbol');
+            expect(symbolRunFallback.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
+            expect(symbolRunFallback.fontStyle?.fontString.toLowerCase()).not.toContain('symbol');
+        });
     });
 
     describe('test font compatibility policy', () => {

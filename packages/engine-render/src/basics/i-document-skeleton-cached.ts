@@ -390,6 +390,12 @@ export interface IDocumentSkeletonBullet {
     listId: string; // listId
     symbol: string; // symbol list content
     ts: IDocumentLayoutTextStyle; // text style
+    /**
+     * Resolved render font family when a legacy symbol bullet (e.g. Symbol/Wingdings)
+     * was normalized to standard Unicode; `null` strips the legacy symbol family so the
+     * bullet glyph falls back to a non-symbol paragraph font or the default font.
+     */
+    renderFontFamily?: string | null;
     fontStyle?: IDocumentSkeletonFontStyle; // fontStyle converted from IDocumentLayoutTextStyle to canvas font
     startIndexItem: number; // startIndexItem, list start index
     startNumber?: number; // zero-based start number retained across a restarted sequence

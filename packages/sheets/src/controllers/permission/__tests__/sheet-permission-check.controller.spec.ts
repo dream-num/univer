@@ -40,6 +40,7 @@ import { ReorderRangeCommand } from '../../../commands/commands/reorder-range.co
 import { SetColHiddenCommand } from '../../../commands/commands/set-col-visible.command';
 import { SetProtectionCommand } from '../../../commands/commands/set-protection.command';
 import { SetRangeCustomMetadataCommand } from '../../../commands/commands/set-range-custom-metadata.command';
+import { SetRangeValuesCommand } from '../../../commands/commands/set-range-values.command';
 import { SetRowHiddenCommand } from '../../../commands/commands/set-row-visible.command';
 import { SetTabColorCommand } from '../../../commands/commands/set-tab-color.command';
 import { SetWorkbookCalculationSettingsCommand } from '../../../commands/commands/set-workbook-calculation-settings.command';
@@ -835,5 +836,55 @@ describe('SheetPermissionCheckController sheet commands', () => {
         for (const { commandId, params } of cases) {
             await expect(commandService.executeCommand(commandId, params as never)).resolves.toBe(false);
         }
+    });
+
+    it('blocks writing a formula into a range protected from editing', async () => {
+        const testBed = createPermissionTestBed();
+        onTestFinished(() => testBed.univer.dispose());
+        const commandService = testBed.get(ICommandService);
+        const permissionService = testBed.get(IPermissionService);
+        const unitId = testBed.sheet.getUnitId();
+        const worksheet = testBed.sheet.getActiveSheet();
+        const subUnitId = worksheet.getSheetId();
+        const range: IRange = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+
+        [SetRangeValuesCommand, SetRangeValuesMutation].forEach((command) => commandService.registerCommand(command));
+
+        testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            id: 'formula-protected',
+            permissionId: 'formula-protected',
+            ranges: [range],
+            unitType: UnitObject.SelectRange,
+            unitId,
+            subUnitId,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        const editPoint = new RangeProtectionPermissionEditPoint(unitId, subUnitId, 'formula-protected');
+        setPoint(permissionService, editPoint, false);
+
+        await expect(commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId,
+            subUnitId,
+            range,
+            value: { v: 5 },
+        })).resolves.toBe(false);
+        await expect(commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId,
+            subUnitId,
+            range,
+            value: { f: '=1+1' },
+        })).resolves.toBe(false);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe('A1');
+        expect(worksheet.getCellRaw(0, 0)?.f).toBeUndefined();
+
+        setPoint(permissionService, editPoint, true);
+        await expect(commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId,
+            subUnitId,
+            range,
+            value: { f: '=1+1' },
+        })).resolves.toBe(true);
+        expect(worksheet.getCellRaw(0, 0)?.f).toBe('=1+1');
     });
 });

@@ -22,7 +22,7 @@ import type {
     Nullable,
     Workbook,
 } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, ObjectMatrix, UniverInstanceType } from '@univerjs/core';
+import { cloneCellData, CommandType, IUniverInstanceService, ObjectMatrix, UniverInstanceType } from '@univerjs/core';
 
 export interface IMoveRangeMutationParams {
     unitId: string;
@@ -68,7 +68,7 @@ export const MoveRangeMutation: IMutation<IMoveRangeMutationParams, boolean> = {
             if (newVal === null || newVal === undefined) {
                 fromCellMatrix.realDeleteValue(row, col);
             } else {
-                fromCellMatrix.setValue(row, col, newVal);
+                fromCellMatrix.setValue(row, col, cloneCellData(newVal)!);
             }
         });
 
@@ -76,7 +76,7 @@ export const MoveRangeMutation: IMutation<IMoveRangeMutationParams, boolean> = {
             if (newVal === null || newVal === undefined) {
                 toCellMatrix.realDeleteValue(row, col);
             } else {
-                toCellMatrix.setValue(row, col, newVal);
+                toCellMatrix.setValue(row, col, cloneCellData(newVal)!);
             }
         });
 

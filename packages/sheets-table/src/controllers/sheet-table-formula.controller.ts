@@ -80,6 +80,12 @@ export class SheetTableFormulaController extends Disposable {
         this.disposeWithMe(
             this._tableManager.tableDelete$.subscribe((event) => {
                 const { unitId, subUnitId, tableName, range } = event;
+                // Older copies can share a name. Removing one must not unregister the remaining table.
+                const remaining = this._tableManager.getTableList(unitId).find((item) => item.name === tableName);
+                if (remaining) {
+                    this._updateSuperTable(unitId, this._tableManager.getTableById(unitId, remaining.id)!);
+                    return;
+                }
                 this._commandService.executeCommand<IRemoveSuperTableMutationParam>(RemoveSuperTableMutation.id, {
                     unitId,
                     tableName,

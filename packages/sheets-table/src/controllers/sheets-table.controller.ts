@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, Workbook } from '@univerjs/core';
-import type { ICopySheetCommandParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
+import type { IMutationInfo, IRange, IWorksheetData, Workbook } from '@univerjs/core';
+import type { ICopySheetCommandInterceptorParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
 import {
     composeStyles,
     Disposable,
     generateRandomId,
     Inject,
+    Injector,
     InterceptorEffectEnum,
     IResourceManagerService,
     IUniverInstanceService,
@@ -29,17 +30,21 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import { IDefinedNamesService, LexerTreeBuilder } from '@univerjs/engine-formula';
 import { CopySheetCommand, InterceptCellContentPriority, INTERCEPTOR_POINT, RangeThemeInterceptorId, RemoveSheetCommand, SheetInterceptorService } from '@univerjs/sheets';
 import type { ITableResource } from '../types/type';
 import { AddSheetTableMutation } from '../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../commands/mutations/delete-sheet-table.mutation';
+import { remapTableFormula, reserveCopiedTableName } from '../commands/utils/copy-table';
 import { PLUGIN_NAME } from '../const';
 import { getTableDxfStyle, hasTableDxfStyles } from '../models/table-dxf';
 import { TableManager } from '../models/table-manager';
+import { getExistingNamesSet } from '../util';
 
 export class SheetsTableController extends Disposable {
     private _tableRangeRTree = new Map<string, RTree>();
     constructor(
+        @Inject(Injector) private readonly _injector: Injector,
         @Inject(IUniverInstanceService) private _univerInstanceService: IUniverInstanceService,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
         @Inject(TableManager) private _tableManager: TableManager,
@@ -272,7 +277,7 @@ export class SheetsTableController extends Disposable {
 
                         return { redos, undos };
                     } else if (commandInfo.id === CopySheetCommand.id) {
-                        const params = commandInfo.params as ICopySheetCommandParams & { targetSubUnitId: string };
+                        const params = commandInfo.params as ICopySheetCommandInterceptorParams;
                         const { unitId, subUnitId, targetSubUnitId } = params;
 
                         if (!unitId || !subUnitId || !targetSubUnitId) {
@@ -288,16 +293,45 @@ export class SheetsTableController extends Disposable {
                         const redos: IMutationInfo[] = [];
                         const undos: IMutationInfo[] = [];
 
-                        tables.forEach((table) => {
-                            const tableJson = table.toJSON();
+                        const occupied = getExistingNamesSet(unitId, {
+                            univerInstanceService: this._univerInstanceService,
+                            tableManager: this._tableManager,
+                            definedNamesService: this._injector.get(IDefinedNamesService),
+                        });
+                        occupied.add(params.targetSubUnitName.toLowerCase());
+
+                        // A formula can reference another table copied later in the same command.
+                        const names = new Map<string, string>();
+                        const copies = tables.map((table) => {
                             const tableId = generateRandomId();
+                            const original = table.getDisplayName();
+                            const name = reserveCopiedTableName(original, tableId, occupied);
+                            names.set(original.toLowerCase(), name);
+                            return { table, tableId, name };
+                        });
+
+                        const lexer = this._injector.get(LexerTreeBuilder);
+                        const cells = params.copyContext.get(CopySheetCommand.id) as IWorksheetData['cellData'];
+                        for (const row in cells) {
+                            for (const col in cells[row]) {
+                                const cell = cells[row][col];
+                                if (cell?.f) cell.f = remapTableFormula(cell.f, lexer, names);
+                            }
+                        }
+
+                        copies.forEach(({ table, tableId, name }) => {
+                            const tableJson = table.toJSON();
+                            for (const column of tableJson.columns) {
+                                if (column.formula) column.formula = remapTableFormula(column.formula, lexer, names);
+                                if (column.totalsRowFormula) column.totalsRowFormula = remapTableFormula(column.totalsRowFormula, lexer, names);
+                            }
 
                             redos.push({
                                 id: AddSheetTableMutation.id,
                                 params: {
                                     unitId,
                                     subUnitId: targetSubUnitId,
-                                    name: tableJson.name,
+                                    name,
                                     range: {
                                         ...tableJson.range,
                                         sheetId: targetSubUnitId,

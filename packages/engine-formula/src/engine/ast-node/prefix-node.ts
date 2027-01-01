@@ -15,10 +15,10 @@
  */
 
 import type { IUnitRange, Nullable } from '@univerjs/core';
+import { DateSystem } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { BaseReferenceObject, FunctionVariantType } from '../reference-object/base-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
-import { DateSystem } from '@univerjs/core';
 import { ErrorType } from '../../basics/error-type';
 import { OPERATOR_TOKEN_COMPARE_SET, operatorToken, prefixToken } from '../../basics/token';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
@@ -86,6 +86,11 @@ export class PrefixNode extends BaseAstNode {
             }
         } else if (this._operatorString === prefixToken.AT) {
             result = this._handlerAT(value);
+            // A formula whose result is an intersected blank cell reads as 0 in Excel (AVERAGE and friends then count it);
+            // inside a function call the blank is kept, so ISBLANK and the like still see it.
+            if (result.isValueObject() && (result as BaseValueObject).isNull() && this.getParent()?.nodeType !== NodeType.FUNCTION) {
+                result = NumberValueObject.create(0);
+            }
         } else {
             result = ErrorValueObject.create(ErrorType.VALUE);
         }

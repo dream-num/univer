@@ -1,0 +1,3942 @@
+/*
+ * Sidik Studio shell. Colours, sizes and breakpoints follow the old Flutter Studio
+ * (`warna_studio.dart`, `tema_studio.dart`, `cangkang_studio.dart`). Univer only fills the sheet area.
+ */
+
+.sidik-app {
+    --latar: #f3f4f7;
+    --permukaan: #fff;
+    --permukaan-rendah: #eef1f5;
+    --garis: #d9dee6;
+    --garis-kuat: #8a94a6;
+    --teks: #0f1a2e;
+    --teks2: #465266;
+    --teks-redup: #5e6878;
+    --primer: #0b2a66;
+    --di-atas-primer: #fff;
+    --teks-tombol: #0b2a66;
+    --aksen: #f59e0b;
+    --aksen-teks: #9a4a06;
+    --aksen-tipis: #fff3d6;
+    --sisi: #041e50;
+    --sisi-aktif: #14336e;
+    --sisi-teks: #e8edf5;
+    --sisi-teks-redup: #a3b1c8;
+    --sisi-garis: #1c3a72;
+    --lulus: #166534;
+    --lulus-tipis: #dcf3e3;
+    --gagal: #b42318;
+    --gagal-tipis: #fde5e3;
+    --awas: #9a4a06;
+    --awas-tipis: #fff0d4;
+    --info: #1d4ed8;
+    --info-tipis: #e1eaff;
+    --di-atas-aksen: #2a1a00;
+    --di-atas-gagal: #fff;
+    --sorot-ubah: #fff4d6;
+    --sorot-ubah-garis: #d99a00;
+    --garis-isian: #d0d5dd;
+    --font: Inter, ui-sans-serif, system-ui, -apple-system, blinkmacsystemfont, 'Segoe UI', sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', consolas, monospace;
+
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    color: var(--teks);
+    background: var(--latar);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.35;
+    scrollbar-width: thin;
+    scrollbar-color: var(--garis-kuat) transparent;
+}
+
+.sidik-app[data-tema='gelap'] {
+    color-scheme: dark;
+    --latar: #0a0f18;
+    --permukaan: #111827;
+    --permukaan-rendah: #172133;
+    --garis: #243044;
+    --garis-kuat: #66748a;
+    --teks: #e7ebf2;
+    --teks2: #b0baca;
+    --teks-redup: #8f9aad;
+    --primer: #fbbf24;
+    --di-atas-primer: #041e50;
+    --teks-tombol: #fcd34d;
+    --aksen: #fbbf24;
+    --aksen-teks: #fcd34d;
+    --aksen-tipis: #3a2c0b;
+    --sisi: #060b14;
+    --sisi-aktif: #15213a;
+    --sisi-teks: #e7ebf2;
+    --sisi-teks-redup: #94a1b7;
+    --sisi-garis: #1a2438;
+    --lulus: #6ee7a0;
+    --lulus-tipis: #10291c;
+    --gagal: #ff9b91;
+    --gagal-tipis: #3a1714;
+    --awas: #fcd34d;
+    --awas-tipis: #3a2c0b;
+    --info: #93b4ff;
+    --info-tipis: #15254a;
+    --di-atas-aksen: #2a1a00;
+    --di-atas-gagal: #2a0b08;
+    --sorot-ubah: #3a2c0b;
+    --sorot-ubah-garis: #fbbf24;
+    --garis-isian: #344158;
+}
+
+.sidik-app *,
+.sidik-app *::before,
+.sidik-app *::after {
+    box-sizing: border-box;
+}
+
+.sidik-app [hidden] {
+    display: none !important;
+}
+
+.sidik-app h1,
+.sidik-app h2,
+.sidik-app h3,
+.sidik-app p {
+    margin: 0;
+}
+
+.sidik-app svg {
+    flex: none;
+}
+
+.sidik-mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Text sizes (the Flutter text theme) ---------- */
+
+.sidik-judul-layar {
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.sidik-judul-besar {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.sidik-judul-kecil {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sidik-teks2 {
+    color: var(--teks2);
+}
+
+.sidik-redup {
+    color: var(--teks-redup);
+}
+
+.sidik-kecil {
+    font-size: 12px;
+}
+
+/* ---------- Buttons ---------- */
+
+.sidik-tombol,
+.sidik-tombol-garis,
+.sidik-tombol-teks {
+    display: inline-flex;
+    height: 36px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.sidik-tombol {
+    color: var(--di-atas-primer);
+    background: var(--primer);
+}
+
+.sidik-tombol:hover:not(:disabled) {
+    filter: brightness(1.12);
+}
+
+.sidik-tombol-garis {
+    border-color: var(--garis-kuat);
+    color: var(--teks-tombol);
+    background: transparent;
+}
+
+.sidik-tombol-teks {
+    padding: 0 12px;
+    color: var(--teks-tombol);
+    background: transparent;
+}
+
+.sidik-tombol-garis:hover:not(:disabled),
+.sidik-tombol-teks:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--teks) 5%, transparent);
+}
+
+.sidik-tombol:disabled,
+.sidik-tombol-garis:disabled,
+.sidik-tombol-teks:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.sidik-kecil-tombol {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+.sidik-tombol-ikon {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.sidik-tombol-ikon:hover {
+    background: color-mix(in srgb, currentcolor 10%, transparent);
+}
+
+.sidik-app button:focus-visible,
+.sidik-app input:focus-visible,
+.sidik-app [tabindex]:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--aksen) 70%, transparent);
+    outline-offset: 1px;
+}
+
+.sidik-putar {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    flex: none;
+    border: 2px solid currentcolor;
+    border-block-start-color: transparent;
+    border-radius: 50%;
+    animation: sidik-putar 0.8s linear infinite;
+}
+
+.sidik-putar-besar {
+    width: 28px;
+    height: 28px;
+    color: var(--teks-redup);
+}
+
+@keyframes sidik-putar {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ---------- Fields ---------- */
+
+.sidik-medan {
+    position: relative;
+}
+
+.sidik-medan-kotak {
+    position: relative;
+}
+
+.sidik-medan input {
+    width: 100%;
+    height: 48px;
+    padding: 12px 12px 12px 40px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+    font-size: 14px;
+}
+
+.sidik-medan-sandi input {
+    padding-inline-end: 44px;
+}
+
+.sidik-medan input:focus {
+    border-color: var(--primer);
+    box-shadow: 0 0 0 1px var(--primer);
+    outline: none;
+}
+
+.sidik-medan input:disabled {
+    opacity: 0.6;
+}
+
+.sidik-medan-galat input {
+    border-color: var(--gagal);
+}
+
+.sidik-medan-ikon {
+    position: absolute;
+    top: 15px;
+    left: 12px;
+    color: var(--teks-redup);
+    pointer-events: none;
+}
+
+.sidik-medan label {
+    position: absolute;
+    top: 14px;
+    left: 40px;
+    padding: 0 4px;
+    margin-left: -4px;
+    color: var(--teks-redup);
+    font-size: 14px;
+    pointer-events: none;
+    transition:
+        top 0.12s,
+        font-size 0.12s;
+}
+
+.sidik-medan input:focus + label,
+.sidik-medan input:not(:placeholder-shown) + label {
+    top: -8px;
+    background: var(--permukaan);
+    font-size: 11.5px;
+}
+
+.sidik-medan input:focus + label {
+    color: var(--primer);
+}
+
+.sidik-mata {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 36px;
+    height: 36px;
+    color: var(--teks-redup);
+}
+
+.sidik-pesan-medan {
+    margin: 4px 12px 0;
+    color: var(--gagal);
+    font-size: 11.5px;
+}
+
+.sidik-spanduk-galat {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 4px;
+    border-inline-start: 3px solid var(--gagal);
+    color: var(--teks);
+    background: var(--gagal-tipis);
+}
+
+.sidik-spanduk-galat svg {
+    margin-top: 1px;
+    color: var(--gagal);
+}
+
+/* ---------- Sign in ---------- */
+
+.sidik-masuk {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+}
+
+.sidik-masuk-panel {
+    display: none;
+    width: 360px;
+    flex: none;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 32px;
+    color: var(--sisi-teks);
+    background: var(--sisi);
+}
+
+.sidik-masuk-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    color: var(--sisi-teks);
+    background: var(--sisi);
+}
+
+.sidik-merek {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sidik-merek-baris {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.sidik-merek-nama {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.sidik-merek-slogan {
+    color: var(--sisi-teks-redup);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.sidik-merek img,
+.sidik-merek-baris img {
+    display: block;
+    border-radius: 12px;
+}
+
+.sidik-masuk-isi {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 24px;
+}
+
+.sidik-masuk-form {
+    display: flex;
+    width: 100%;
+    max-width: 380px;
+    flex-direction: column;
+}
+
+.sidik-masuk-form h1 {
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.sidik-masuk-form .sidik-subjudul {
+    margin-top: 4px;
+    margin-bottom: 24px;
+    color: var(--teks2);
+    font-size: 13px;
+}
+
+.sidik-masuk-form .sidik-spanduk-galat {
+    margin-bottom: 16px;
+}
+
+.sidik-masuk-form .sidik-medan + .sidik-medan {
+    margin-top: 12px;
+}
+
+.sidik-masuk-form .sidik-tombol {
+    margin-top: 16px;
+    width: 100%;
+    height: 44px;
+}
+
+.sidik-masuk-server {
+    margin-top: 16px;
+    color: var(--teks-redup);
+    font-size: 12px;
+    text-align: center;
+}
+
+@media (min-width: 840px) {
+    .sidik-masuk {
+        flex-direction: row;
+    }
+
+    .sidik-masuk-panel {
+        display: flex;
+    }
+
+    .sidik-masuk-bar {
+        display: none;
+    }
+}
+
+/* ---------- Plain screens (checking session, outdated client) ---------- */
+
+.sidik-tengah {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+}
+
+.sidik-tengah h1 {
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.sidik-tengah p {
+    max-width: 420px;
+    color: var(--teks2);
+}
+
+/* ---------- Shell ---------- */
+
+.sidik-cangkang {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    grid-template-columns: 240px minmax(0, 1fr);
+
+    /* One row as tall as the shell: without it the row grows with the menu and the menu list never scrolls. */
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.sidik-sisi {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    color: var(--sisi-teks);
+    background: var(--sisi);
+}
+
+.sidik-sisi-merek {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 16px 14px;
+    border-bottom: 1px solid var(--sisi-garis);
+}
+
+.sidik-sisi-merek img {
+    display: block;
+    border-radius: 8px;
+}
+
+.sidik-sisi-merek .sidik-merek-nama {
+    font-size: 15px;
+}
+
+.sidik-sisi-daftar {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 8px 12px;
+}
+
+.sidik-item {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 38px;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    margin-bottom: 2px;
+    border: 0;
+    border-radius: 4px;
+    color: color-mix(in srgb, var(--sisi-teks) 88%, transparent);
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+}
+
+.sidik-item:hover:not([aria-disabled='true']) {
+    background: color-mix(in srgb, var(--sisi-aktif) 60%, transparent);
+}
+
+.sidik-item[aria-current='page'] {
+    color: var(--sisi-teks);
+    background: var(--sisi-aktif);
+    font-weight: 600;
+}
+
+.sidik-item[aria-current='page']::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    border-radius: 4px 0 0 4px;
+    background: var(--aksen);
+    content: '';
+}
+
+.sidik-item[aria-current='page'] svg {
+    color: var(--aksen);
+}
+
+.sidik-item[aria-disabled='true'] {
+    color: var(--sisi-teks-redup);
+    cursor: default;
+}
+
+.sidik-item-label {
+    min-width: 0;
+    flex: 1;
+    /* Long menu names wrap to a second line instead of being cut off ("Standar & acuan per alat"). */
+    line-height: 1.2;
+    overflow: hidden;
+    white-space: normal;
+}
+
+.sidik-lencana-tahap {
+    flex: none;
+    padding: 2px 6px;
+    border: 1px solid var(--sisi-garis);
+    border-radius: 4px;
+    color: var(--sisi-teks-redup);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+}
+
+/* Count of waiting items on a sidebar item: the accent amber, the same small pill shape as the stage badge. */
+.sidik-lencana-angka {
+    flex: none;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    color: var(--di-atas-aksen);
+    background: var(--aksen);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+}
+
+.sidik-lencana-angka[hidden] {
+    display: none;
+}
+
+.sidik-akun-kaki {
+    flex: none;
+    padding: 8px 16px 4px 16px;
+    border-top: 1px solid var(--sisi-garis);
+}
+
+.sidik-akun-nama {
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    /* A long name wraps to two lines instead of being cut to "…" in the footer. */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.sidik-akun-baris {
+    overflow: hidden;
+    color: var(--sisi-teks-redup);
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-akun-aksi {
+    display: flex;
+    gap: 4px;
+    padding: 4px 0 8px;
+    margin-left: -8px;
+    color: var(--sisi-teks);
+}
+
+.sidik-utama {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-rows: 52px minmax(0, 1fr) 26px;
+}
+
+.sidik-atas {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 0 16px 0 20px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-atas-judul {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-tombol-menu {
+    display: none;
+}
+
+.sidik-akun-tombol {
+    display: inline-flex;
+    width: auto;
+    height: 34px;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--garis);
+    border-radius: 17px;
+    color: var(--teks);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.sidik-isi {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.sidik-halaman {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    padding: 24px;
+    container-type: inline-size;
+}
+
+.sidik-panggung {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--permukaan);
+}
+
+.sidik-bar-status {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    padding: 0 14px;
+    border-top: 1px solid var(--garis);
+    color: var(--teks2);
+    background: var(--permukaan);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.sidik-status-butir {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sidik-status-butir svg {
+    width: 13px;
+    height: 13px;
+}
+
+.sidik-status-pemisah {
+    width: 1px;
+    height: 12px;
+    margin: 0 12px;
+    background: var(--garis);
+}
+
+.sidik-titik {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--teks-redup);
+}
+
+.sidik-titik[data-ok='ya'] {
+    background: var(--lulus);
+}
+
+.sidik-titik[data-ok='tidak'] {
+    background: var(--gagal);
+}
+
+.sidik-status-pengisi {
+    flex: 1;
+}
+
+.sidik-status-mono {
+    font-family: var(--mono);
+    font-size: 11px;
+}
+
+.sidik-scrim {
+    display: none;
+}
+
+.sidik-menu-akun {
+    position: absolute;
+    top: 52px;
+    right: 8px;
+    z-index: 30;
+    width: 280px;
+    padding: 12px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+}
+
+.sidik-menu-akun .sidik-akun-nama {
+    font-size: 13px;
+}
+
+.sidik-menu-akun .sidik-akun-baris {
+    color: var(--teks-redup);
+}
+
+.sidik-menu-rinci {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 0;
+    margin: 12px 0 8px;
+    border-block: 1px solid var(--garis);
+    color: var(--teks2);
+    font-size: 12px;
+}
+
+.sidik-menu-akun .sidik-status-butir {
+    gap: 8px;
+}
+
+.sidik-menu-aksi {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sidik-menu-aksi button {
+    display: flex;
+    height: 36px;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--teks);
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+}
+
+.sidik-menu-aksi button:hover {
+    background: color-mix(in srgb, var(--teks) 6%, transparent);
+}
+
+@media (max-width: 1023.98px) {
+    .sidik-cangkang {
+        grid-template-columns: 72px minmax(0, 1fr);
+    }
+
+    .sidik-utama {
+        grid-template-rows: 48px minmax(0, 1fr);
+    }
+
+    .sidik-bar-status,
+    .sidik-akun-kaki,
+    .sidik-lencana-tahap,
+    .sidik-sisi-merek .sidik-merek-teks {
+        display: none;
+    }
+
+    .sidik-sisi-merek {
+        justify-content: center;
+        padding: 12px 8px;
+    }
+
+    .sidik-sisi-daftar {
+        padding: 8px 6px;
+    }
+
+    .sidik-item {
+        height: auto;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 2px;
+        text-align: center;
+    }
+
+    .sidik-item-label {
+        flex: none;
+        font-size: 10.5px;
+        line-height: 1.15;
+        white-space: normal;
+    }
+
+    .sidik-item[aria-current='page']::before {
+        top: 6px;
+        bottom: 6px;
+    }
+
+    /* The rail has no room beside the label: the count sits on the corner of the icon. */
+    .sidik-lencana-angka {
+        position: absolute;
+        top: 2px;
+        right: 8px;
+        min-width: 18px;
+        padding: 0 5px;
+        font-size: 10.5px;
+        line-height: 16px;
+    }
+
+    .sidik-akun-tombol {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 599.98px) {
+    .sidik-cangkang {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidik-sisi {
+        position: fixed;
+        z-index: 41;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 280px;
+        transform: translateX(-100%);
+        transition: transform 0.18s;
+    }
+
+    .sidik-cangkang[data-laci='terbuka'] .sidik-sisi {
+        transform: none;
+    }
+
+    .sidik-cangkang[data-laci='terbuka'] .sidik-scrim {
+        position: fixed;
+        z-index: 40;
+        display: block;
+        inset: 0;
+        background: rgb(0 0 0 / 45%);
+    }
+
+    .sidik-sisi-merek {
+        justify-content: flex-start;
+        padding: 16px 16px 12px;
+    }
+
+    .sidik-sisi-merek .sidik-merek-teks {
+        display: block;
+    }
+
+    .sidik-sisi-daftar {
+        padding: 8px 12px;
+    }
+
+    .sidik-item {
+        height: 38px;
+        flex-direction: row;
+        gap: 12px;
+        padding: 0 12px;
+        text-align: left;
+    }
+
+    .sidik-item-label {
+        flex: 1;
+        font-size: 13px;
+        line-height: 1.2;
+        white-space: normal;
+    }
+
+    .sidik-lencana-tahap {
+        display: block;
+    }
+
+    .sidik-lencana-angka {
+        position: static;
+        padding: 1px 6px;
+        font-size: 11px;
+    }
+
+    .sidik-tombol-menu {
+        display: inline-flex;
+    }
+
+    .sidik-atas {
+        padding-left: 4px;
+    }
+
+    .sidik-halaman {
+        padding: 16px;
+    }
+
+    .sidik-akun-teks {
+        display: none;
+    }
+
+    .sidik-akun-tombol {
+        padding: 0;
+        width: 36px;
+    }
+}
+
+/* ---------- Cards, lists, badges ---------- */
+
+.sidik-kartu {
+    overflow: hidden;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-kartu + .sidik-kartu {
+    margin-top: 16px;
+}
+
+.sidik-kartu-kepala {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 8px 8px 16px;
+    background: var(--permukaan-rendah);
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-kartu-kepala svg {
+    color: var(--teks2);
+}
+
+.sidik-kartu-kepala .sidik-judul-kecil {
+    flex: 1;
+    font-size: 14px;
+}
+
+.sidik-kartu-isi {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px;
+}
+
+.sidik-kartu-kepala-kelompok {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-kartu-kepala-kelompok .sidik-judul-kecil {
+    min-width: 0;
+    flex: 1;
+}
+
+.sidik-catatan-kelompok {
+    margin-left: 8px;
+    color: var(--teks-redup);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.sidik-baris {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 0;
+    border-top: 1px solid var(--garis);
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+}
+
+.sidik-kartu > .sidik-baris:first-child,
+.sidik-kelompok-isi > .sidik-baris:first-child {
+    border-top: 0;
+}
+
+button.sidik-baris {
+    cursor: pointer;
+}
+
+button.sidik-baris:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--teks) 5%, transparent);
+}
+
+button.sidik-baris:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.sidik-baris svg {
+    color: var(--teks2);
+}
+
+.sidik-baris-teks {
+    min-width: 0;
+    flex: 1;
+}
+
+.sidik-baris-nama {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-baris-sub {
+    margin-top: 2px;
+    color: var(--teks-redup);
+    font-size: 12px;
+}
+
+.sidik-baris-lembar {
+    width: 84px;
+    flex: none;
+    color: var(--teks2);
+    font-size: 12px;
+}
+
+.sidik-baris-tanggal {
+    display: none;
+    width: 150px;
+    flex: none;
+    color: var(--teks2);
+    font-size: 12px;
+}
+
+@container (min-width: 640px) {
+    .sidik-baris-tanggal {
+        display: block;
+    }
+}
+
+.sidik-baris-lain {
+    padding-left: 40px;
+}
+
+.sidik-baris-turunan {
+    padding-left: 40px;
+    background: color-mix(in srgb, var(--permukaan-rendah) 55%, transparent);
+}
+
+.sidik-sub-aksi {
+    display: flex;
+    gap: 4px;
+    padding: 4px 16px 8px 40px;
+    border-top: 1px solid var(--garis);
+}
+
+.sidik-catatan-turunan {
+    padding: 8px 16px 8px 40px;
+    border-top: 1px solid var(--garis);
+    color: var(--teks-redup);
+    font-size: 12px;
+}
+
+.sidik-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+}
+
+.sidik-badge-netral {
+    color: var(--teks2);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-badge-aksen {
+    color: var(--aksen-teks);
+    background: var(--aksen-tipis);
+}
+
+.sidik-badge-redup {
+    color: var(--teks-redup);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-badge-info {
+    color: var(--info);
+    background: var(--info-tipis);
+}
+
+.sidik-badge-lulus {
+    color: var(--lulus);
+    background: var(--lulus-tipis);
+}
+
+.sidik-badge-awas {
+    color: var(--awas);
+    background: var(--awas-tipis);
+}
+
+.sidik-kerangka {
+    height: 12px;
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+    animation: sidik-denyut 1.2s ease-in-out infinite;
+}
+
+@keyframes sidik-denyut {
+    50% {
+        opacity: 0.45;
+    }
+}
+
+.sidik-kosong {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 48px 16px;
+    color: var(--teks2);
+    text-align: center;
+}
+
+.sidik-kosong .sidik-judul-besar {
+    color: var(--teks);
+}
+
+.sidik-kosong svg {
+    color: var(--teks-redup);
+}
+
+.sidik-kosong-galat {
+    padding: 32px 16px;
+}
+
+/* ---------- Pages ---------- */
+
+.sidik-beranda {
+    display: flex;
+    max-width: 960px;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.sidik-halaman > .sidik-beranda {
+    max-width: 960px;
+}
+
+.sidik-beranda-grid {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.sidik-beranda-grid > .sidik-kartu + .sidik-kartu {
+    margin-top: 0;
+}
+
+@media (min-width: 900px) {
+    .sidik-beranda-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.sidik-beranda .sidik-badge {
+    min-width: 36px;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.sidik-sapa {
+    margin: 4px 0 4px;
+    color: var(--teks);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+.sidik-pengantar {
+    color: var(--teks2);
+    font-size: 13px;
+}
+
+.sidik-daftar-kepala {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.sidik-daftar-kepala .sidik-pengantar {
+    max-width: 560px;
+}
+
+.sidik-cari {
+    position: relative;
+    width: 320px;
+    max-width: 100%;
+}
+
+.sidik-cari input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px 0 36px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-cari input:focus {
+    border-color: var(--primer);
+    box-shadow: 0 0 0 1px var(--primer);
+    outline: none;
+}
+
+.sidik-cari svg {
+    position: absolute;
+    top: 11px;
+    left: 11px;
+    color: var(--teks-redup);
+}
+
+.sidik-kelompok {
+    display: flex;
+    max-width: 960px;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sidik-kelompok-isi {
+    display: flex;
+    flex-direction: column;
+}
+
+.sidik-kembali-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: -24px -24px 24px;
+    padding: 0 8px;
+    height: 48px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-kembali-bar .sidik-judul-kecil {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-riwayat {
+    max-width: 960px;
+}
+
+.sidik-riwayat .sidik-pengantar {
+    max-width: 640px;
+    margin-bottom: 16px;
+}
+
+/* ---------- Import page ---------- */
+
+.sidik-zona {
+    display: flex;
+    max-width: 640px;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 40px 24px;
+    border: 1px dashed var(--garis-kuat);
+    border-radius: 6px;
+    background: var(--permukaan);
+    text-align: center;
+}
+
+.sidik-zona svg {
+    color: var(--teks-redup);
+}
+
+.sidik-zona p {
+    max-width: 440px;
+    color: var(--teks2);
+}
+
+.sidik-zona[data-aktif='ya'] {
+    border-color: var(--primer);
+    background: var(--aksen-tipis);
+}
+
+/* ---------- Sheet stage (Univer) ---------- */
+
+.sidik-bilah-lembar {
+    display: flex;
+    min-width: 0;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-tabs {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: auto;
+}
+
+.sidik-tab {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: var(--permukaan);
+}
+
+.sidik-tab[aria-selected='true'] {
+    border-color: var(--primer);
+    background: var(--aksen-tipis);
+}
+
+.sidik-tab-pilih {
+    display: flex;
+    max-width: 240px;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 4px 5px 10px;
+    border: 0;
+    color: var(--teks);
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+}
+
+.sidik-tab-nama {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-tab-tutup {
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--teks-redup);
+    background: transparent;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+}
+
+.sidik-tab-tutup:hover {
+    background: color-mix(in srgb, var(--teks) 8%, transparent);
+}
+
+.sidik-status-lembar {
+    margin-inline-start: auto;
+    color: var(--primer);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.sidik-spanduk-riwayat {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--garis);
+    color: var(--awas);
+    background: var(--awas-tipis);
+    font-size: 12px;
+}
+
+.sidik-spanduk-riwayat b {
+    font-size: 13px;
+}
+
+.sidik-lembar-badan {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+}
+
+.sidik-sheet {
+    position: absolute;
+    inset: 0;
+}
+
+.sidik-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--permukaan);
+}
+
+.sidik-overlay-isi {
+    display: flex;
+    max-width: 440px;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+}
+
+.sidik-overlay-isi p {
+    color: var(--teks2);
+}
+
+.sidik-overlay-awas h2 {
+    color: var(--awas);
+}
+
+.sidik-drop-veil {
+    position: absolute;
+    z-index: 30;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px dashed var(--primer);
+    color: var(--primer);
+    background: color-mix(in srgb, var(--permukaan) 88%, transparent);
+    font-size: 17px;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.sidik-ringkasan {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 100%);
+    overflow-y: auto;
+    padding: 16px;
+    border-left: 1px solid var(--garis);
+    background: var(--permukaan);
+    box-shadow: -6px 0 18px rgb(0 0 0 / 10%);
+}
+
+.sidik-file-name {
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.sidik-stats {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    margin: 0;
+}
+
+.sidik-stat {
+    display: contents;
+}
+
+.sidik-stat dt {
+    color: var(--teks2);
+}
+
+.sidik-stat dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.sidik-section {
+    padding: 10px 12px;
+    margin-top: 12px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+}
+
+.sidik-section h3 {
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sidik-section-ok h3 {
+    color: var(--lulus);
+}
+
+.sidik-section-warn {
+    background: var(--awas-tipis);
+}
+
+.sidik-section-warn h3 {
+    color: var(--awas);
+}
+
+.sidik-feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.sidik-feature-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sidik-muted {
+    color: var(--teks-redup);
+}
+
+.sidik-footnote {
+    margin-top: 12px;
+    font-size: 11.5px;
+}
+
+/* ---------- Dialog ---------- */
+
+.sidik-dialog-latar {
+    position: absolute;
+    z-index: 60;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 45%);
+}
+
+.sidik-dialog {
+    display: flex;
+    width: 100%;
+    max-width: 420px;
+    flex-direction: column;
+    gap: 12px;
+    padding: 24px;
+    border-radius: 6px;
+    background: var(--permukaan);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 30%);
+}
+
+.sidik-dialog-kepala {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.sidik-dialog-kepala svg {
+    color: var(--teks2);
+}
+
+.sidik-dialog p {
+    color: var(--teks2);
+}
+
+.sidik-dialog-aksi {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+#workbench-status {
+    position: absolute;
+    z-index: 80;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+/* ---------- Data screen (grid of the method parameter registry) ---------- */
+
+.sidik-data {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* The page has 24px of padding; the grid takes the whole area. */
+    height: calc(100% + 48px);
+    margin: -24px;
+    min-height: 0;
+}
+
+.sidik-data-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-height: 52px;
+    padding: 8px 12px 8px 16px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-data-status {
+    flex: 1;
+    min-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-data > .sidik-data-pengantar {
+    flex: none;
+    align-self: stretch;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 2px 16px 0;
+    background: transparent;
+    color: var(--teks-redup);
+    font-size: 12.5px;
+}
+
+.sidik-data-spanduk {
+    flex: none;
+    margin: 0 16px;
+}
+
+.sidik-data-badan {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+    border-top: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-data-lembar {
+    position: absolute;
+    inset: 0;
+}
+
+.sidik-data-lapis {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px;
+    background: var(--permukaan);
+}
+
+.sidik-data-lapis > * {
+    width: min(720px, 100%);
+}
+
+.sidik-penetapan {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 38%;
+    margin: 0 16px;
+    padding: 8px 0;
+}
+
+.sidik-penetapan-kepala {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.sidik-penetapan-spanduk {
+    margin: 0;
+}
+
+.sidik-penetapan-info {
+    padding: 6px 10px;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+}
+
+.sidik-penetapan-badan {
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+}
+
+.sidik-penetapan-tabel {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.sidik-penetapan-tabel th,
+.sidik-penetapan-tabel td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--garis);
+    text-align: left;
+    vertical-align: top;
+}
+
+.sidik-penetapan-aksi {
+    display: flex;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+/* ---------- Confirm dialog (a list and a danger button) ---------- */
+
+.sidik-dialog-daftar {
+    display: flex;
+    max-height: 180px;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 12px 8px 28px;
+    overflow-y: auto;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+    color: var(--teks);
+    font-size: 13px;
+}
+
+.sidik-tombol-bahaya {
+    border-color: var(--gagal);
+    background: var(--gagal);
+    color: var(--di-atas-gagal);
+}
+
+.sidik-tombol-bahaya:hover:not(:disabled) {
+    filter: brightness(0.92);
+}
+
+/* ---------- Equipment screen (grid of equipment, reuses the Data screen layout) ---------- */
+
+.sidik-alat-halaman {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 16px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+/* ---------- Account screens (Pengguna, Akun Menunggu, Pelanggan): one table, one form dialog ---------- */
+
+.sidik-kelola {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sidik-kelola-kepala {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.sidik-kelola-kepala .sidik-cari {
+    width: 280px;
+}
+
+.sidik-kelola-kepala .sidik-cari input {
+    height: 36px;
+}
+
+.sidik-kelola-kepala .sidik-cari svg {
+    top: 9px;
+}
+
+.sidik-kelola-saring select,
+.sidik-isian select {
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-kelola-spanduk {
+    align-items: center;
+}
+
+.sidik-kelola-spanduk-teks {
+    flex: 1;
+}
+
+.sidik-spanduk-ok {
+    border-inline-start-color: var(--lulus);
+    background: var(--lulus-tipis);
+}
+
+.sidik-spanduk-ok svg {
+    color: var(--lulus);
+}
+
+.sidik-kelola-badan {
+    min-height: 0;
+    flex: 1;
+}
+
+.sidik-tabel-bungkus {
+    overflow-x: auto;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-tabel {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.sidik-tabel th,
+.sidik-tabel td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--garis);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.sidik-tabel th {
+    color: var(--teks2);
+    background: var(--permukaan-rendah);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.sidik-tabel tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.sidik-tabel tbody tr:hover {
+    background: color-mix(in srgb, var(--teks) 3%, transparent);
+}
+
+.sidik-tabel-aksi-isi {
+    display: flex;
+    min-width: 200px;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* The Aksi column stays at the right edge while a narrow screen scrolls the table sideways. */
+.sidik-tabel td.sidik-tabel-aksi,
+.sidik-tabel th.sidik-tabel-aksi {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+}
+
+.sidik-tabel td.sidik-tabel-aksi {
+    background: var(--permukaan);
+}
+
+.sidik-tabel tbody tr:hover td.sidik-tabel-aksi {
+    background: color-mix(in srgb, var(--teks) 3%, var(--permukaan));
+}
+
+@media (max-width: 899.98px) {
+    .sidik-tabel th.sidik-tabel-aksi,
+    .sidik-tabel td.sidik-tabel-aksi {
+        box-shadow: -8px 0 8px -8px rgb(0 0 0 / 28%);
+    }
+
+    .sidik-tabel-aksi-isi {
+        min-width: 0;
+    }
+}
+
+.sidik-tombol-garis-bahaya {
+    border-color: var(--gagal);
+    color: var(--gagal);
+}
+
+.sidik-form {
+    display: flex;
+    max-height: 60vh;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+}
+
+.sidik-isian {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sidik-isian label {
+    color: var(--teks2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sidik-isian input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-isian input:focus,
+.sidik-isian select:focus,
+.sidik-kelola-saring select:focus {
+    border-color: var(--primer);
+    box-shadow: 0 0 0 1px var(--primer);
+    outline: none;
+}
+
+.sidik-isian-salah input,
+.sidik-isian-salah select {
+    border-color: var(--gagal);
+}
+
+.sidik-isian-galat {
+    color: var(--gagal);
+}
+
+.sidik-isian-cari {
+    display: flex;
+    gap: 8px;
+}
+
+.sidik-isian-cari input {
+    min-width: 0;
+    flex: 1;
+}
+
+.sidik-dialog-isian {
+    max-width: 480px;
+}
+
+/* A dialog opens by scaling in and fading; no blur, no bounce. Closing is immediate, so it is faster than opening. */
+.sidik-dialog {
+    animation: sidik-dialog-masuk 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sidik-dialog-masuk {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidik-dialog,
+    .sidik-app * {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+/* ---------- Data Acuan: one table per sheet, cells that can be edited one by one ---------- */
+
+.sidik-acuan-catatan {
+    margin: 0;
+    padding: 8px 12px;
+    border-inline-start: 3px solid var(--info);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--info-tipis);
+}
+
+.sidik-acuan-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.sidik-acuan-tab-baris {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sidik-acuan-tabel th.sidik-acuan-kunci {
+    font-family: var(--mono);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.sidik-acuan-sel {
+    position: relative;
+    min-width: 120px;
+}
+
+.sidik-acuan-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 96px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font-family: var(--mono);
+    font-size: 13px;
+}
+
+.sidik-acuan-nilai {
+    font-family: var(--mono);
+    font-size: 13px;
+}
+
+.sidik-acuan-lama {
+    margin-top: 2px;
+    color: var(--teks2);
+}
+
+.sidik-acuan-lama:empty {
+    display: none;
+}
+
+.sidik-acuan-belum {
+    background: var(--awas-tipis);
+}
+
+.sidik-acuan-berubah {
+    background: var(--lulus-tipis);
+}
+
+.sidik-acuan-salah {
+    background: var(--gagal-tipis);
+}
+
+.sidik-acuan-salah .sidik-acuan-input {
+    border-color: var(--gagal);
+}
+
+.sidik-acuan-galat {
+    color: var(--gagal);
+}
+
+.sidik-acuan-riwayat {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    opacity: 0.55;
+}
+
+.sidik-acuan-riwayat:hover,
+.sidik-acuan-riwayat:focus-visible {
+    opacity: 1;
+}
+
+.sidik-acuan-simpan {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-acuan-simpan input {
+    box-sizing: border-box;
+    min-width: 280px;
+    flex: 1;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-acuan-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+}
+
+.sidik-acuan-daftar {
+    margin: 0;
+    padding-inline-start: 18px;
+}
+
+/* ---------- Saklar fitur: the reason and the effect under the table ---------- */
+
+.sidik-fitur-alasan {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    background: var(--permukaan);
+}
+
+.sidik-fitur-alasan textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+    resize: vertical;
+}
+
+.sidik-fitur-dampak {
+    margin: 0;
+    font-weight: 600;
+}
+
+.sidik-fitur .sidik-tabel input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+}
+
+/* Data Acuan: banner and save bar stay in view while a long table scrolls. */
+.sidik-acuan .sidik-kelola-spanduk:not([hidden]) {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+}
+
+.sidik-acuan-simpan {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    box-shadow:
+        0 -8px 12px -4px color-mix(in srgb, var(--latar) 92%, transparent),
+        0 -1px 0 var(--garis);
+}
+
+.sidik-acuan-simpan::after {
+    position: absolute;
+    top: 100%;
+    right: -1px;
+    left: -1px;
+    height: 24px;
+    background: var(--latar);
+    content: '';
+}
+
+@media (max-width: 599.98px) {
+    .sidik-acuan-simpan {
+        gap: 6px 8px;
+        padding: 8px;
+    }
+
+    .sidik-acuan-simpan input {
+        min-width: 0;
+        width: 100%;
+        flex-basis: 100%;
+        height: 32px;
+    }
+}
+
+.sidik-fitur-catatan {
+    margin: 0;
+}
+
+.sidik-acuan .sidik-kelola-kepala select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.sidik-sisi-daftar {
+    overscroll-behavior: contain;
+}
+
+/* ---------- Data Acuan: sheet mode (Univer) ---------- */
+
+.sidik-acuan-lembar-sakelar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 16px;
+}
+
+.sidik-acuan-lembar-sakelar[hidden],
+.sidik-acuan-lembar[hidden] {
+    display: none;
+}
+
+.sidik-acuan-lembar {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 16px;
+}
+
+.sidik-acuan-lembar-catatan {
+    margin: 0;
+}
+
+.sidik-acuan-lembar-info {
+    min-height: 18px;
+    color: var(--teks2);
+}
+
+.sidik-acuan-lembar-host {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
+    width: 100%;
+    height: clamp(360px, 62vh, 680px);
+    overflow: hidden;
+    border: 1px solid var(--garis);
+}
+
+.sidik-acuan-lembar-panel {
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+    .sidik-acuan-lembar {
+        padding: 0 8px;
+    }
+
+    .sidik-acuan-lembar-host {
+        height: clamp(320px, 56vh, 520px);
+    }
+}
+
+/* ---------- Telusuri sel ---------- */
+.sidik-telusur {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    display: flex;
+    width: min(340px, 100%);
+    flex-direction: column;
+    border-left: 1px solid var(--garis);
+    background: var(--permukaan);
+    box-shadow: -4px 0 12px rgb(0 0 0 / 10%);
+}
+
+.sidik-telusur[hidden] {
+    display: none;
+}
+
+.sidik-telusur-kepala {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-telusur-judul {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-telusur-ikon {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks-tombol);
+    background: transparent;
+    cursor: pointer;
+}
+
+.sidik-telusur-ikon:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.sidik-telusur-isi {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px 16px;
+}
+
+.sidik-telusur-bagian {
+    margin-bottom: 12px;
+}
+
+.sidik-telusur-sub {
+    margin: 8px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sidik-telusur-sel {
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.sidik-telusur-baris {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.sidik-telusur-nilai {
+    overflow-wrap: anywhere;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.sidik-telusur-rumus {
+    display: block;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: var(--permukaan-rendah);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.sidik-telusur-awas {
+    margin-bottom: 8px;
+    padding: 6px 8px;
+    border-left: 3px solid var(--aksen);
+    background: var(--aksen-tipis);
+    color: var(--aksen-teks);
+}
+
+.sidik-telusur-daftar {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sidik-telusur-butir {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-telusur-aksi {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 4px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidik-telusur-aksi:hover {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-telusur-alamat {
+    overflow-wrap: anywhere;
+    font-weight: 500;
+}
+
+.sidik-telusur-statis {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+}
+
+.sidik-telusur-contoh {
+    padding: 0 6px;
+    overflow-wrap: anywhere;
+}
+
+.sidik-telusur-lencana {
+    display: flex;
+    gap: 4px;
+    padding: 2px 6px;
+}
+
+@media (max-width: 640px) {
+    .sidik-telusur {
+        width: 100%;
+    }
+}
+
+/* Kelola Data: the sheet gets most of the height; the list of decisions scrolls inside a small panel. */
+.sidik-kelola .sidik-penetapan {
+    max-height: 24%;
+}
+
+/* ---------- Pengesahan (S3) and Lembar Hitung (S4) ---------- */
+
+.sidik-pengesahan-bagian {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-pengesahan .sidik-penetapan {
+    max-height: none;
+    margin: 0;
+    padding: 0;
+}
+
+.sidik-pengesahan-acuan {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sidik-pengesahan-versi {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+}
+
+.sidik-pengesahan-versi-kepala {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sidik-pengesahan-versi-baris {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sidik-pengesahan-aksi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.sidik-pengesahan-versi p,
+.sidik-lembar-param p {
+    margin: 0;
+}
+
+.sidik-pengesahan-dampak {
+    font-weight: 600;
+}
+
+.sidik-pengesahan-versi > button {
+    align-self: flex-start;
+}
+
+.sidik-lembar-badan {
+    display: grid;
+    min-height: 0;
+    flex: 1;
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.sidik-lembar-alat {
+    position: sticky;
+    top: 0;
+    display: flex;
+    max-height: calc(100vh - 220px);
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-lembar-cari {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-lembar-daftar {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.sidik-lembar-alat-tombol {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--teks);
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidik-lembar-alat-tombol:hover {
+    background: color-mix(in srgb, var(--teks) 5%, transparent);
+}
+
+.sidik-lembar-alat-tombol[aria-current='true'] {
+    border-color: var(--garis-kuat);
+    background: var(--permukaan);
+}
+
+.sidik-lembar-alat-nama {
+    display: flex;
+    flex-direction: column;
+}
+
+.sidik-lembar-rincian {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sidik-lembar-alat-kepala,
+.sidik-lembar-param-kepala {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sidik-lembar-param {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+}
+
+.sidik-lembar-tanda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.sidik-lembar-riwayat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sidik-lembar-aksi {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+@media (max-width: 899.98px) {
+    .sidik-lembar-badan {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidik-lembar-alat {
+        position: static;
+        max-height: 220px;
+    }
+}
+
+/* Pengaturan: label column of equal width in every table, buttons at their own width. */
+.sidik-pengaturan .sidik-tabel {
+    table-layout: fixed;
+}
+
+.sidik-pengaturan .sidik-tabel th {
+    width: 30%;
+    text-align: left;
+}
+
+.sidik-pengaturan .sidik-kartu-isi button {
+    width: auto;
+}
+
+.sidik-pengaturan .sidik-kartu-isi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* ---------- Standar & acuan per alat ---------- */
+.sidik-standar-badan {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.sidik-standar-daftar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 0 0 16px;
+}
+
+.sidik-standar-daftar input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-standar-daftar-isi {
+    display: flex;
+    max-height: 70vh;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+}
+
+.sidik-standar-butir {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 1px solid var(--garis);
+    border-radius: 6px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidik-standar-butir:hover {
+    border-color: var(--garis-kuat);
+}
+
+.sidik-standar-butir-aktif {
+    border-color: var(--info);
+    background: var(--info-tipis);
+}
+
+.sidik-standar-butir-nama {
+    font-weight: 600;
+}
+
+.sidik-standar-panel {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 10px;
+    padding-inline-end: 16px;
+}
+
+.sidik-standar-isi {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidik-standar-isi[hidden] {
+    display: none;
+}
+
+.sidik-standar-alat-baris {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.sidik-standar-alat-baris[hidden] {
+    display: none;
+}
+
+.sidik-standar-lembar-host {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
+    width: 100%;
+    height: clamp(260px, 48vh, 520px);
+    overflow: hidden;
+    border: 1px solid var(--garis);
+}
+
+.sidik-standar-lembar-host[hidden] {
+    display: none;
+}
+
+@media (max-width: 760px) {
+    .sidik-standar-badan {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sidik-standar-daftar {
+        padding: 0 16px;
+    }
+
+    .sidik-standar-daftar-isi {
+        max-height: 200px;
+    }
+}
+
+/* Pengaturan: logo of the organisation. */
+.sidik-logo-org {
+    max-width: 160px;
+    max-height: 80px;
+    border: 1px solid var(--garis);
+    border-radius: 4px;
+    background: var(--permukaan);
+    object-fit: contain;
+}
+
+.sidik-daftar-isian {
+    max-height: 180px;
+    margin: 0 0 12px;
+    padding: 6px 10px 6px 24px;
+    overflow: auto;
+    border: 1px solid var(--garis-isian);
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: ui-monospace, monospace;
+}
+
+/* "Versi baru tersedia" bar. Standalone: it sits on the body, outside the themed `.sidik-app`. */
+.sidik-bar-versi {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 100000;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 12px;
+    font:
+        13px/1.3 Inter,
+        ui-sans-serif,
+        system-ui,
+        sans-serif;
+    color: #fff;
+    background: #0b2a66;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+
+.sidik-tombol-versi {
+    padding: 4px 10px;
+    font: inherit;
+    font-weight: 600;
+    color: #0b2a66;
+    cursor: pointer;
+    background: #fff;
+    border: 0;
+    border-radius: 6px;
+}
+
+/* Editor lembar penuh (Sesi & sertifikat): isian yang berubah disorot. */
+.sidik-payload-isi {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+.sidik-payload-skalar {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px 16px;
+}
+.sidik-payload-baris {
+    display: grid;
+    gap: 4px;
+}
+.sidik-payload input.sidik-sel-berubah,
+.sidik-payload select.sidik-sel-berubah {
+    background: var(--sorot-ubah);
+    border-color: var(--sorot-ubah-garis);
+}
+.sidik-payload table input {
+    min-width: 84px;
+}
+
+.sidik-beranda-angka-baris {
+    display: flex;
+    gap: 24px;
+}
+.sidik-beranda-batang {
+    display: flex;
+    height: 10px;
+    margin-top: 12px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--garis);
+}
+.sidik-beranda-batang-selesai {
+    background: var(--lulus);
+}
+.sidik-beranda-batang-menunggu {
+    background: var(--aksen);
+}
+
+/* ---------- Lembar kerja alat (worksheet as the lab app shows it, edited in place) ---------- */
+
+.sidik-sisi-kelompok {
+    flex: none;
+    padding: 18px 12px 6px;
+    color: var(--sisi-teks-redup);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.sidik-sisi-merek .sidik-merek-slogan {
+    color: var(--sisi-teks-redup);
+    font-size: 11.5px;
+    line-height: 1.35;
+    text-wrap: balance;
+}
+
+/* Tinggi di bawah 1120px (laptop, monitor 1080p dengan browser terbuka): daftar menu semua bagian
+   muat tanpa terpotong di bagian bawah. Di atas 1120px aturan dasar sudah muat. Hanya desktop;
+   rail (600–1023px) dan laci (di bawah 600px) punya aturan sendiri di atas. */
+@media (min-width: 1024px) and (max-height: 1120px) {
+    .sidik-sisi-merek {
+        padding: 12px 16px 10px;
+    }
+
+    .sidik-sisi-merek .sidik-merek-slogan {
+        display: none;
+    }
+
+    .sidik-sisi-daftar {
+        padding: 4px 12px;
+    }
+
+    .sidik-sisi-kelompok {
+        padding: 8px 12px 2px;
+    }
+
+    .sidik-item {
+        height: 32px;
+        margin-bottom: 1px;
+    }
+
+    .sidik-akun-kaki {
+        padding: 6px 16px 2px;
+    }
+}
+
+/* Layar desktop pendek (laptop 1366x768, 1024x768): baris menu lebih rapat lagi supaya semua bagian muat. */
+@media (min-width: 1024px) and (max-height: 900px) {
+    .sidik-sisi-kelompok {
+        padding: 6px 12px 0;
+    }
+
+    .sidik-item {
+        height: 28px;
+        margin-bottom: 0;
+    }
+}
+
+.sidik-lk {
+    display: flex;
+    /* The page has 24px of padding; the three columns take the whole area. */
+    height: calc(100% + 48px);
+    margin: -24px;
+    min-height: 0;
+    background: var(--latar);
+}
+
+.sidik-lk-daftar {
+    display: flex;
+    width: 240px;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    padding: 12px;
+    border-right: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-lk-cari {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: 4px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+}
+
+.sidik-lk-cari:focus,
+.sidik-lk-input:focus {
+    border-color: var(--primer);
+    box-shadow: 0 0 0 1px var(--primer);
+    outline: none;
+}
+
+.sidik-lk-daftar-isi {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+}
+
+.sidik-lk-info {
+    padding: 8px 4px;
+}
+
+.sidik-lk-alat {
+    display: flex;
+    min-height: 36px;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--teks);
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 500;
+    text-align: left;
+}
+
+.sidik-lk-alat:hover {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-lk-alat[aria-current='true'] {
+    border-color: var(--garis);
+    background: var(--info-tipis);
+    font-weight: 600;
+}
+
+.sidik-lk-alat-nama {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-lk-alat-kode {
+    color: var(--teks-redup);
+    font-size: 11px;
+}
+
+.sidik-lk-utama {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.sidik-lk-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan);
+}
+
+.sidik-lk-bar-judul {
+    min-width: 0;
+    flex: 1 1 240px;
+}
+
+.sidik-lk-nama {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.sidik-lk-lencana {
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: var(--aksen-teks);
+    background: var(--aksen-tipis);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sidik-lk-spanduk {
+    flex: none;
+    margin: 8px 24px 0;
+}
+
+.sidik-lk-badan {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    padding: 24px;
+}
+
+.sidik-lk-kertas {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 24px 26px 28px;
+    border: 1px solid var(--garis);
+    border-radius: 8px;
+    background: var(--permukaan);
+}
+
+.sidik-lk-kertas-atas {
+    display: flex;
+    justify-content: space-between;
+    color: var(--teks-redup);
+    font-size: 12px;
+}
+
+.sidik-lk-judul {
+    display: inline-block;
+    margin: 6px 0 14px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.sidik-lk-pemisah-halaman {
+    margin: 22px 0 0;
+    padding-top: 10px;
+    border-top: 2px dashed var(--garis);
+    color: var(--teks-redup);
+    font-size: 12px;
+    text-align: right;
+}
+
+.sidik-lk-bagian {
+    margin-top: 18px;
+}
+
+.sidik-lk-bagian-judul {
+    margin-bottom: 6px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+}
+
+.sidik-lk-bagian-teks {
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.sidik-lk-baris {
+    display: grid;
+    grid-template-columns: minmax(120px, 36%) 1fr;
+    align-items: start;
+    gap: 12px;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-lk-label {
+    display: flex;
+    min-height: 30px;
+    align-items: center;
+    gap: 6px;
+}
+
+.sidik-lk-kunci {
+    display: inline-flex;
+    color: var(--teks-redup);
+}
+
+.sidik-lk-kotak {
+    display: flex;
+    min-height: 30px;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border-radius: 4px;
+    color: var(--teks-redup);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-lk-satuan {
+    padding: 0 4px;
+    border-radius: 3px;
+}
+
+.sidik-lk-sunting {
+    display: inline-flex;
+    max-width: 100%;
+    flex-direction: column;
+}
+
+.sidik-lk-teks[role='button'] {
+    padding: 1px 4px;
+    margin: -1px -4px;
+    border-radius: 3px;
+    cursor: text;
+}
+
+.sidik-lk-teks[role='button'] {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.sidik-lk-sorot {
+    background: var(--info-tipis);
+    outline: 1px solid var(--info);
+}
+
+.sidik-lk-teks[role='button']:hover {
+    background: var(--info-tipis);
+}
+
+.sidik-lk-teks[role='button']:focus-visible {
+    outline: 2px solid var(--info);
+}
+
+.sidik-lk-input {
+    min-width: 6ch;
+    max-width: 100%;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--primer);
+    border-radius: 3px;
+    color: var(--teks);
+    background: var(--permukaan);
+    font: inherit;
+    font-weight: inherit;
+    text-transform: none;
+}
+
+.sidik-lk-salah {
+    outline: 1px solid var(--gagal);
+}
+
+.sidik-lk-galat {
+    margin-top: 2px;
+}
+
+.sidik-lk-tabel-kotak {
+    margin-top: 14px;
+}
+
+.sidik-lk-tabel-kepala {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.sidik-lk-tabel-judul {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.sidik-lk-tabel-aksi {
+    display: flex;
+    gap: 6px;
+}
+
+.sidik-lk-tabel-gulung {
+    overflow-x: auto;
+}
+
+.sidik-lk-tabel {
+    width: 100%;
+    border: 1px solid var(--garis);
+    border-collapse: collapse;
+}
+
+.sidik-lk-tabel th,
+.sidik-lk-tabel td {
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--garis);
+    font-weight: 600;
+    text-align: center;
+}
+
+.sidik-lk-tabel thead th {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-lk-titik {
+    white-space: nowrap;
+}
+
+.sidik-lk-hapus {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    color: var(--teks-redup);
+    background: transparent;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.sidik-lk-hapus:hover {
+    color: var(--gagal);
+    background: var(--gagal-tipis);
+}
+
+.sidik-lk-baris-tetap-isi {
+    padding: 6px;
+    border-bottom: 1px solid var(--garis);
+}
+
+.sidik-lk-petunjuk {
+    margin-top: 18px;
+}
+
+.sidik-lk-riwayat {
+    max-width: 560px;
+    max-height: 80vh;
+}
+
+.sidik-lk-riwayat-isi {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+}
+
+.sidik-lk-riwayat-baris {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--garis);
+}
+
+@media (max-width: 899.98px) {
+    .sidik-lk {
+        flex-direction: column;
+    }
+
+    .sidik-lk-daftar {
+        width: auto;
+        max-height: 200px;
+        border-right: 0;
+        border-bottom: 1px solid var(--garis);
+    }
+
+    .sidik-lk-baris {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ======================================================================
+   Design system v2. One control height, one radius, one focus ring, one spacing scale.
+   Weak (:where) rules for plain inputs so a screen rule may still tune them; selects are
+   restyled for real (no native arrow). Univer's own inputs ([class*='univer']) are never touched.
+   ====================================================================== */
+
+.sidik-app {
+    --h-kontrol: 36px;
+    --radius: 6px;
+    --ruang-1: 4px;
+    --ruang-2: 8px;
+    --ruang-3: 12px;
+    --ruang-4: 16px;
+    --ruang-5: 24px;
+    --cincin: 0 0 0 3px color-mix(in srgb, var(--primer) 22%, transparent);
+    --lebar-isi: 1280px;
+}
+
+.sidik-app[data-tema='gelap'] {
+    --cincin: 0 0 0 3px color-mix(in srgb, var(--aksen) 30%, transparent);
+}
+
+/* ---------- Inputs, selects, textareas ---------- */
+
+:where(.sidik-app)
+    :where(
+        input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden']),
+        textarea
+    ):where(:not([class*='univer'], [class*='univer'] *)) {
+    min-width: 0;
+    height: var(--h-kontrol);
+    padding: 0 12px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: var(--radius);
+    color: var(--teks);
+    background-color: var(--permukaan);
+    font: inherit;
+    font-size: 13px;
+    transition:
+        border-color 0.12s,
+        box-shadow 0.12s;
+}
+
+:where(.sidik-app) :where(textarea):where(:not([class*='univer'], [class*='univer'] *)) {
+    height: auto;
+    min-height: 76px;
+    padding: 8px 12px;
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.sidik-app select:not([class*='univer'], [class*='univer'] *) {
+    height: var(--h-kontrol);
+    min-width: 0;
+    padding: 0 32px 0 12px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: var(--radius);
+    color: var(--teks);
+    background-color: var(--permukaan);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+    font: inherit;
+    font-size: 13px;
+    appearance: none;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    transition:
+        border-color 0.12s,
+        box-shadow 0.12s;
+}
+
+.sidik-app select:not([class*='univer'], [class*='univer'] *):disabled {
+    cursor: default;
+}
+
+:where(.sidik-app) :where(input, select, textarea):where(:not([class*='univer'], [class*='univer'] *))::placeholder {
+    color: var(--teks-redup);
+}
+
+:where(.sidik-app) :where(input, select, textarea):where(:not([class*='univer'], [class*='univer'] *)):disabled {
+    opacity: 0.6;
+}
+
+.sidik-app
+    :is(
+        input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+        select,
+        textarea
+    ):not([class*='univer'], [class*='univer'] *):focus {
+    border-color: var(--primer);
+    box-shadow: var(--cincin);
+    outline: none;
+}
+
+.sidik-app :is(input[type='checkbox'], input[type='radio']):not([class*='univer'], [class*='univer'] *) {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primer);
+}
+
+.sidik-app :is(input[type='search']):not([class*='univer'])::-webkit-search-cancel-button {
+    cursor: pointer;
+}
+
+/* The two "plain" classes some screens already put on a control. */
+.sidik-app .sidik-input {
+    width: 100%;
+}
+
+.sidik-app td .sidik-input,
+.sidik-app td select {
+    height: 32px;
+}
+
+/* ---------- Buttons ---------- */
+
+.sidik-tombol,
+.sidik-tombol-garis,
+.sidik-tombol-teks {
+    border-radius: var(--radius);
+    transition:
+        background-color 0.12s,
+        border-color 0.12s,
+        filter 0.12s;
+}
+
+.sidik-tombol-garis {
+    border-color: var(--garis-kuat);
+    color: var(--teks);
+    background: var(--permukaan);
+}
+
+.sidik-tombol-garis:hover:not(:disabled) {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-tombol-bahaya {
+    color: var(--di-atas-gagal);
+    background: var(--gagal);
+}
+
+.sidik-tombol-garis-bahaya {
+    border-color: color-mix(in srgb, var(--gagal) 55%, transparent);
+    color: var(--gagal);
+}
+
+.sidik-app .sidik-kecil-tombol {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+}
+
+.sidik-app td .sidik-kecil-tombol,
+.sidik-app .sidik-tabel-aksi-isi .sidik-kecil-tombol {
+    height: 30px;
+}
+
+/* In a bar every button and control has the same height. */
+.sidik-app
+    :is(.sidik-bar, .sidik-bar-saring, .sidik-kelola-kepala, .sidik-bar-aksi, .sidik-daftar-kepala)
+    .sidik-kecil-tombol {
+    height: var(--h-kontrol);
+    padding: 0 14px;
+    font-size: 13px;
+}
+
+/* ---------- Page: centered column, one header ---------- */
+
+.sidik-halaman {
+    padding: var(--ruang-5) clamp(16px, 3vw, 32px);
+}
+
+.sidik-halaman > * {
+    width: 100%;
+    max-width: var(--lebar-isi);
+    margin-inline: auto;
+}
+
+/* The Kelola Data grid fills the page area like the header: no 1280px cap, no side gutter. */
+.sidik-halaman > .sidik-data {
+    width: auto;
+    max-width: none;
+    margin: calc(-1 * var(--ruang-5)) calc(-1 * clamp(16px, 3vw, 32px));
+    height: calc(100% + 2 * var(--ruang-5));
+}
+
+.sidik-kelola {
+    gap: var(--ruang-4);
+}
+
+.sidik-bar,
+.sidik-bar-saring,
+.sidik-kelola-kepala,
+.sidik-bar-aksi {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ruang-2) var(--ruang-3);
+}
+
+.sidik-kelola-kepala > :is(.sidik-judul-kecil, .sidik-judul-besar):first-child {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.sidik-kelola-kepala > .sidik-data-status {
+    margin-inline-start: auto;
+}
+
+.sidik-kelola-kepala > .sidik-data-status + .sidik-tombol-garis,
+.sidik-kelola-kepala > .sidik-data-status + .sidik-kecil-tombol {
+    margin-inline-start: 0;
+}
+
+.sidik-bar-aksi {
+    justify-content: flex-start;
+    gap: var(--ruang-2);
+}
+
+.sidik-bar-aksi .sidik-pemisah {
+    width: 1px;
+    height: 20px;
+    background: var(--garis);
+}
+
+/* One filter bar: search takes the free width, filters share the rest, same height everywhere. */
+.sidik-bar-saring {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(140px, 1fr)) auto;
+    gap: var(--ruang-3);
+    align-items: center;
+}
+
+.sidik-bar-saring > * {
+    min-width: 0;
+}
+
+.sidik-bar-saring .sidik-cari,
+.sidik-bar-saring .sidik-kelola-saring,
+.sidik-bar-saring .sidik-kelola-saring :is(input, select) {
+    width: 100%;
+}
+
+.sidik-bar-saring .sidik-cari input {
+    height: var(--h-kontrol);
+}
+
+.sidik-bar-saring .sidik-cari svg {
+    top: 9px;
+}
+
+.sidik-bar-saring .sidik-kelola-saring {
+    display: block;
+}
+
+@media (max-width: 1100px) {
+    .sidik-bar-saring {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.sidik-cari input {
+    height: var(--h-kontrol);
+    border-radius: var(--radius);
+}
+
+.sidik-cari svg {
+    top: 9px;
+}
+
+/* Short hint lines: one line, centered with the page, never a wall of text. */
+.sidik-pengantar {
+    max-width: 720px;
+    color: var(--teks-redup);
+    font-size: 12.5px;
+}
+
+.sidik-daftar-kepala .sidik-pengantar {
+    max-width: none;
+}
+
+/* ---------- Form rows: label above, one grid ---------- */
+
+.sidik-form {
+    gap: var(--ruang-4);
+}
+
+.sidik-isian {
+    gap: 6px;
+}
+
+.sidik-isian label {
+    color: var(--teks2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sidik-isian :is(input, select, textarea) {
+    width: 100%;
+}
+
+.sidik-isian-bantuan,
+.sidik-isian small {
+    color: var(--teks-redup);
+    font-size: 11.5px;
+}
+
+/* ---------- Badges, chips ---------- */
+
+.sidik-badge {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.sidik-chip-baris {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ruang-2);
+}
+
+.sidik-chip {
+    display: inline-flex;
+    height: 30px;
+    align-items: center;
+    padding: 0 14px;
+    border: 1px solid var(--garis);
+    border-radius: 999px;
+    color: var(--teks2);
+    background: var(--permukaan);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+        background-color 0.12s,
+        border-color 0.12s,
+        color 0.12s;
+}
+
+.sidik-chip:hover {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-chip[aria-selected='true'] {
+    border-color: var(--primer);
+    color: var(--di-atas-primer);
+    background: var(--primer);
+}
+
+/* ---------- Tables: sticky header, comfortable rows ---------- */
+
+.sidik-tabel-bungkus {
+    max-height: calc(100vh - 260px);
+    overflow: auto;
+    border-radius: 8px;
+}
+
+.sidik-tabel th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 11px 14px;
+    background: var(--permukaan-rendah);
+    box-shadow: 0 1px 0 var(--garis);
+}
+
+.sidik-tabel td {
+    padding: 11px 14px;
+}
+
+.sidik-tabel tbody tr {
+    min-height: 44px;
+}
+
+.sidik-tabel th.sidik-tabel-aksi {
+    z-index: 3;
+}
+
+/* ---------- Cards, empty states ---------- */
+
+.sidik-kartu {
+    border-radius: 8px;
+}
+
+.sidik-kosong {
+    margin-inline: auto;
+}
+
+.sidik-kosong p {
+    max-width: 420px;
+}
+
+/* ---------- Dialogs ---------- */
+
+.sidik-dialog-isian,
+.sidik-dialog-konfirmasi {
+    border-radius: 10px;
+}
+
+/* ---------- Master Excel password gate ---------- */
+
+.sidik-gerbang {
+    display: flex;
+    min-height: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidik-gerbang-kartu {
+    display: flex;
+    width: 100%;
+    max-width: 360px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ruang-3);
+    padding: 28px;
+    border: 1px solid var(--garis);
+    border-radius: 12px;
+    background: var(--permukaan);
+    box-shadow: 0 8px 28px rgb(15 26 46 / 8%);
+    text-align: center;
+}
+
+.sidik-gerbang-ikon {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    border-radius: 50%;
+    color: var(--primer);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-gerbang-galat {
+    color: var(--gagal);
+    font-size: 12.5px;
+}
+
+.sidik-gerbang-kartu .sidik-tombol {
+    width: 100%;
+}
+
+/* ---------- Import Excel: one card, centered on both axes ---------- */
+
+.sidik-impor {
+    display: flex;
+    min-height: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidik-impor .sidik-zona {
+    width: 100%;
+    max-width: 520px;
+    padding: 40px 32px;
+    border-radius: 12px;
+}
+
+.sidik-zona .sidik-tombol,
+.sidik-zona .sidik-tombol-garis {
+    min-width: 200px;
+}
+
+.sidik-zona-aksi {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--ruang-2);
+}
+
+/* ---------- Peta foto kamera: one toolbar, chips in one row, compact table ---------- */
+
+.sidik-bar-editor {
+    flex-wrap: nowrap;
+}
+
+.sidik-bar-editor .sidik-bar-judul {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-bar-editor .sidik-pilih-versi {
+    width: 220px;
+    flex: none;
+}
+
+.sidik-formulir .sidik-bar-aksi {
+    padding: var(--ruang-3);
+    border: 1px solid var(--garis);
+    border-radius: 8px;
+    background: var(--permukaan);
+}
+
+.sidik-formulir .sidik-tabel th,
+.sidik-formulir .sidik-tabel td {
+    padding: 6px 10px;
+}
+
+.sidik-formulir .sidik-tabel td :is(input, select) {
+    width: 100%;
+    min-width: 90px;
+    height: 30px;
+    font-size: 12.5px;
+}
+
+.sidik-formulir .sidik-tabel-bungkus {
+    max-height: calc(100vh - 380px);
+}

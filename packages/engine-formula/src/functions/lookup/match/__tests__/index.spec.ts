@@ -48,6 +48,11 @@ const cases: IRegisteredFunctionCase[] = [
         args: [5530.857777777778, [[5530.857777777777, 5530.857777777777, 5530.857777777778]], 0],
         expected: 3,
     },
+    // Excel matchType 1 uses a binary search, so unsorted numbers give its position, not the nearest smaller value.
+    { label: 'matchType 1 follows Excel binary search on unsorted numbers', args: [50, [[0, 100, 200, 25]], 1], expected: 1 },
+    { label: 'matchType 1 follows Excel binary search on unsorted numbers (second)', args: [150, [[100, 200, 25, 50]], 1], expected: 1 },
+    { label: 'matchType 1 keeps the last position for sorted duplicates', args: [3, [[1, 3, 3, 9]], 1], expected: 3 },
+    { label: 'matchType 1 below the first element is #N/A', args: [0, [[2, 3]], 1], expected: { error: ErrorType.NA } },
 ];
 
 describe('MATCH', () => {

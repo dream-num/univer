@@ -734,6 +734,20 @@ describe('Test nested functions', () => {
         };
     });
 
+    it('Nested explicit intersection of a blank cell is 0 as a result but stays blank inside a function', () => {
+        formulaRuntimeService.setCurrent(
+            0,
+            0,
+            formulaRuntimeService.currentRowCount,
+            formulaRuntimeService.currentColumnCount,
+            formulaRuntimeService.currentSubUnitId,
+            formulaRuntimeService.currentUnitId
+        );
+
+        expect(calculate('=@A60:B60')).toBe(0);
+        expect(calculate('=@A60:B60+1')).toBe(1);
+    });
+
     describe('Normal', () => {
         it('EUROCONVERT writes #VALUE! for a referenced error', () => {
             expect(calculateByRuntime('=EUROCONVERT(D14,"DEM","EUR")')?.v).toBe(ErrorType.VALUE);

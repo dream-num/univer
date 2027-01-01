@@ -37,7 +37,12 @@ export class Iferror extends BaseFunction {
         valueIfError = this._toValueObject(valueIfError);
 
         if (!value.isArray()) {
-            return value.isError() ? valueIfError : value;
+            if (value.isError()) {
+                return valueIfError;
+            }
+
+            // Excel returns 0 for a blank reference, not an empty value
+            return value.isNull() ? NumberValueObject.create(0) : value;
         }
 
         // get max row length

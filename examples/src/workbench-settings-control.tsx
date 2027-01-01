@@ -33,6 +33,7 @@ const THEME_LABELS = {
     orange: 'Orange',
     purple: 'Purple',
     red: 'Red',
+    sidik: 'Sidik',
     yellow: 'Yellow',
 } satisfies Record<WorkbenchTheme, string>;
 
@@ -248,7 +249,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         { type: 'separator' },
         {
             type: 'item',
-            children: 'Reset preferences',
+            children: 'Atur ulang pengaturan',
             onSelect: onResetPreferences,
         },
     ];
@@ -257,7 +258,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         <ConfigProvider direction={settings.direction} mountContainer={document.body}>
             <DropdownMenu align="end" className="workbench-settings-menu" items={items} side="bottom">
                 <Button className="workbench-settings-trigger" size="middle" type="button" variant="text">
-                    Settings
+                    Pengaturan
                     <MoreDownIcon aria-hidden="true" />
                 </Button>
             </DropdownMenu>

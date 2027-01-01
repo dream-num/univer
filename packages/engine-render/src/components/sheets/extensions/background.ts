@@ -94,6 +94,34 @@ function forEachCachedBackground(
     }
 }
 
+/**
+ * Unstyled cells stay transparent, so the host container shows through in its own color. Paint the default white
+ * under every rendered range first. The fill goes through the render color service: dark mode maps it to the app
+ * surface, light mode keeps white. Styled cells are painted on top afterwards.
+ */
+function fillDefaultCellBackground(
+    ctx: UniverRenderingContext,
+    ranges: IRange[],
+    rowHeightAccumulation: number[],
+    columnWidthAccumulation: number[]
+): void {
+    const lastRow = rowHeightAccumulation.length - 1;
+    const lastColumn = columnWidthAccumulation.length - 1;
+    ctx.fillStyle = getColor([255, 255, 255])!;
+    for (const range of ranges) {
+        const startRow = Math.max(0, range.startRow);
+        const startColumn = Math.max(0, range.startColumn);
+        const endRow = Math.min(range.endRow, lastRow);
+        const endColumn = Math.min(range.endColumn, lastColumn);
+        if (startRow > endRow || startColumn > endColumn) continue;
+        const left = columnWidthAccumulation[startColumn - 1] ?? 0;
+        const top = rowHeightAccumulation[startRow - 1] ?? 0;
+        const right = columnWidthAccumulation[endColumn];
+        const bottom = rowHeightAccumulation[endRow];
+        ctx.fillRectByPrecision(left, top, right - left, bottom - top);
+    }
+}
+
 interface IRenderBGContext {
     ctx: UniverRenderingContext;
     spreadsheetSkeleton: SpreadsheetSkeleton;
@@ -214,6 +242,8 @@ export class Background extends SheetExtension {
             ctx.fill(backgroundPaths);
             ctx.closePath();
         };
+
+        fillDefaultCellBackground(ctx, diffRanges && diffRanges.length > 0 ? diffRanges : viewRanges, rowHeightAccumulation, columnWidthAccumulation);
 
         const rgbList = Object.keys(bgMatrixCacheByColor);
 

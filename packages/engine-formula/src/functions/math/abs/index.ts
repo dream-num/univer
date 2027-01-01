@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 
@@ -27,6 +28,11 @@ export class Abs extends BaseFunction {
 
         if (_variant.isString()) {
             _variant = _variant.convertToNumberObjectValue();
+        }
+
+        if (_variant.isArray()) {
+            // Excel coerces numeric text held in referenced cells, like it does for a direct text argument.
+            _variant = (_variant as ArrayValueObject).map((cell) => (cell.isString() ? cell.convertToNumberObjectValue() : cell));
         }
 
         if (_variant.isError()) {

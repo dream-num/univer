@@ -30,12 +30,12 @@ describe('Test iferror function', () => {
         testFunction = getRegisteredFunction<Iferror>(FUNCTION_NAMES_LOGICAL.IFERROR);
     });
 
-    it('coerces array blanks without changing scalar blanks or its input', () => {
+    it('coerces blank references to 0 (Excel) without changing the input array', () => {
         const value = ArrayValueObject.create({ calculateValueList: transformToValueObject([[null], [''], [false], [0]]), rowCount: 4, columnCount: 1, unitId: '', sheetId: '', row: 0, column: 0 });
         const result = testFunction.calculate(value, NumberValueObject.create(99)) as ArrayValueObject;
         expect(transformToValue(result.getArrayValue())).toEqual([[0], [''], [false], [0]]);
         expect(value.getFirstCell().isNull()).toBe(true);
-        expect(testFunction.calculate(NullValueObject.create(), NumberValueObject.create(99)).isNull()).toBe(true);
+        expect(testFunction.calculate(NullValueObject.create(), NumberValueObject.create(99)).getValue()).toBe(0);
     });
 
     it('uses the fallback for missing array positions', () => {
@@ -110,6 +110,34 @@ describe('Test iferror function', () => {
             });
             const result = testFunction.calculate(value, valueIfError);
             expect(transformToValue(result.getArrayValue())).toStrictEqual([[1, 1, 1], ['a1', 'a2', 'a3'], ['a1', 'a2', 'a3']]);
+        });
+
+        it('Blank cells returned as values become 0 (Excel), real errors are replaced', () => {
+            const value = ArrayValueObject.create({
+                calculateValueList: transformToValueObject([
+                    [1],
+                    [null],
+                    ['#N/A'],
+                ]),
+                rowCount: 3,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            const result = testFunction.calculate(value, StringValueObject.create(''));
+            expect(transformToValue(result.getArrayValue())).toStrictEqual([[1], [0], ['']]);
+            // must be a real number so aggregates such as STDEV/AVERAGE count it, not a blank
+            const blank = (result as ArrayValueObject).get(1, 0)!;
+            expect(blank.isNull()).toBe(false);
+            expect(blank.isNumber()).toBe(true);
+        });
+
+        it('Single blank cell becomes 0', () => {
+            const result = testFunction.calculate(NullValueObject.create(), StringValueObject.create(''));
+            expect(result.isNull()).toBe(false);
+            expect(result.getValue()).toBe(0);
         });
     });
 });

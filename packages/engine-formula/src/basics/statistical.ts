@@ -461,11 +461,114 @@ export function poissonPDF(x: number, mean: number): number {
     return Math.exp(-mean) * (mean ** x) / calculateFactorial(x);
 }
 
-export function studentTINV(probability: number, degFreedom: number): number {
-    let x = betaINV(2 * Math.min(probability, 1 - probability), 0.5 * degFreedom, 0.5);
-    x = Math.sqrt(degFreedom * (1 - x) / x);
+// Lanczos approximation (g = 607/128, 15 coefficients), ~1e-15 relative; the shared gammaln above is only good to ~1e-10.
+// Published coefficients keep their full printed digits; doubles round them as intended.
+/* eslint-disable no-loss-of-precision */
+const LANCZOS_COEFFICIENTS = [
+    0.99999999999999709182,
+    57.156235665862923517,
+    -59.597960355475491248,
+    14.136097974741747174,
+    -0.49191381609762019978,
+    0.33994649984811888699e-4,
+    0.46523628927048575665e-4,
+    -0.98374475304879564677e-4,
+    0.15808870322491248884e-3,
+    -0.21026444172410488319e-3,
+    0.21743961811521264320e-3,
+    -0.16431810653676389022e-3,
+    0.84418223983852743293e-4,
+    -0.26190838401581408670e-4,
+    0.36899182659531622704e-5,
+];
+/* eslint-enable no-loss-of-precision */
 
-    return (probability > 0.5) ? x : -x;
+function preciseGammaln(x: number): number {
+    const z = x - 1;
+    let sum = LANCZOS_COEFFICIENTS[0];
+
+    for (let i = 1; i < LANCZOS_COEFFICIENTS.length; i++) {
+        sum += LANCZOS_COEFFICIENTS[i] / (z + i);
+    }
+
+    const t = z + 607 / 128 + 0.5;
+
+    return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(sum);
+}
+
+function preciseBetaContinuedFraction(x: number, alpha: number, beta: number): number {
+    const TINY = 1e-300;
+    const qab = alpha + beta;
+    const qap = alpha + 1;
+    const qam = alpha - 1;
+    let c = 1;
+    let d = 1 - qab * x / qap;
+
+    d = 1 / (Math.abs(d) < TINY ? TINY : d);
+    let h = d;
+
+    for (let m = 1; m <= 1000; m++) {
+        const m2 = 2 * m;
+
+        for (const aa of [m * (beta - m) * x / ((qam + m2) * (alpha + m2)), -(alpha + m) * (qab + m) * x / ((alpha + m2) * (qap + m2))]) {
+            d = 1 + aa * d;
+            d = 1 / (Math.abs(d) < TINY ? TINY : d);
+            c = 1 + aa / c;
+            c = Math.abs(c) < TINY ? TINY : c;
+            h *= d * c;
+        }
+
+        if (Math.abs(d * c - 1) < 1e-16) {
+            break;
+        }
+    }
+
+    return h;
+}
+
+/** Regularized incomplete beta I_x(alpha, beta) with full double precision (used only to polish studentTINV). */
+function preciseIncompleteBeta(x: number, alpha: number, beta: number): number {
+    const bt = Math.exp(preciseGammaln(alpha + beta) - preciseGammaln(alpha) - preciseGammaln(beta) + alpha * Math.log(x) + beta * Math.log(1 - x));
+
+    if (x < (alpha + 1) / (alpha + beta + 2)) {
+        return bt * preciseBetaContinuedFraction(x, alpha, beta) / alpha;
+    }
+
+    return 1 - bt * preciseBetaContinuedFraction(1 - x, beta, alpha) / beta;
+}
+
+/**
+ * Newton polish of a Student t magnitude on the upper tail. The plain quantile can be ~1e-9 off for some df (for example df=49),
+ * so this step aligns it with Excel to ~1e-12. Accepted only when finite and close to the starting value.
+ */
+function refineStudentTMagnitude(start: number, tail: number, degFreedom: number): number {
+    if (!Number.isFinite(start) || start <= 0) return start;
+    let refined = start;
+    for (let i = 0; i < 8 && Number.isFinite(refined) && refined > 0; i++) {
+        const upper = 0.5 * preciseIncompleteBeta(degFreedom / (refined * refined + degFreedom), degFreedom / 2, 0.5);
+        const pdf = Math.exp(preciseGammaln((degFreedom + 1) / 2) - preciseGammaln(degFreedom / 2) - 0.5 * Math.log(degFreedom * Math.PI) - (degFreedom + 1) / 2 * Math.log1p(refined * refined / degFreedom));
+        const step = (upper - tail) / pdf;
+        if (!Number.isFinite(step)) break;
+        refined += step;
+        if (Math.abs(step) <= 1e-15 * refined) break;
+    }
+    return Number.isFinite(refined) && refined > 0 && Math.abs(refined - start) <= 1e-4 * start ? refined : start;
+}
+
+/**
+ * Excel truncates non-integer degrees of freedom, but first normalizes the value to 15 significant digits,
+ * so 199.99999999999997 becomes 200 (not 199).
+ */
+export function truncateDegreesOfFreedom(value: number): number {
+    return Math.trunc(Number(value.toPrecision(15)));
+}
+
+/**
+ * Two-tailed-style inverse used by TINV / MARGINOFERROR. Delegates to the precise quantile so the
+ * result matches Excel to ~1e-12 instead of the ~1e-8 accuracy of the plain betaINV route.
+ */
+export function studentTINV(probability: number, degFreedom: number): number {
+    return studentTQuantile(probability, degFreedom);
 }
 
 export function studentTDensityFromSquare(square: number, degrees: number): number {
@@ -547,6 +650,7 @@ export function studentTQuantile(probability: number, degrees: number): number {
             const inverseBeta = ratio <= 1 ? 1 - ratio / (1 + ratio) : 1 / (1 + ratio);
             magnitude = Math.sqrt(degrees * (1 / inverseBeta - 1));
         }
+        magnitude = refineStudentTMagnitude(magnitude, tail, degrees);
     }
     return probability < 0.5 ? -magnitude : magnitude;
 }

@@ -17,7 +17,7 @@
 import type { Ctor } from '@univerjs/core';
 import type { BaseValueObject } from '../../engine/value-object/base-value-object';
 import { ErrorType } from '../../basics/error-type';
-import { studentTDensityFromSquare, studentTPositiveTailFromSquare } from '../../basics/statistical';
+import { studentTDensityFromSquare, studentTPositiveTailFromSquare, truncateDegreesOfFreedom } from '../../basics/statistical';
 import { ErrorValueObject } from '../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../engine/value-object/primitive-object';
 import { BaseFunction } from '../base-function';
@@ -41,7 +41,7 @@ export function studentTDistributionFunction(operation: StudentTDistribution): C
                 const degreesObject = cells[1].convertToNumberObjectValue();
                 if (degreesObject.isError()) return degreesObject;
                 const x = Number(xObject.getValue());
-                const degrees = Math.trunc(Number(degreesObject.getValue()));
+                const degrees = truncateDegreesOfFreedom(Number(degreesObject.getValue()));
                 const square = x * x;
 
                 let tails = operation === 'two-tails' ? 2 : 1;

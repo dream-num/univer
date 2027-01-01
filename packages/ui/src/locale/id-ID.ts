@@ -126,8 +126,8 @@ const locale: typeof enUS = {
             },
         },
         ribbon: {
-            start: 'Mulai',
-            startDesc: 'Inisiasi lembar kerja dan atur parameter dasar.',
+            start: 'Beranda',
+            startDesc: 'Papan klip, font, perataan, dan format angka.',
             insert: 'Sisipkan',
             insertDesc: 'Sisipkan baris, kolom, grafik, dan berbagai elemen lainnya.',
             formulas: 'Rumus',

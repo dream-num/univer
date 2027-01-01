@@ -175,6 +175,53 @@ describe('font cache', () => {
         expect(measureRect).toHaveBeenCalledTimes(2);
     });
 
+    it('probes an unmeasurable normal line height once per task, then measures again on a later task', async () => {
+        const measureRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 0 } as DOMRect);
+        const style = {
+            fontString: '12pt UnmeasuredFixture',
+            fontCache: '12pt UnmeasuredFixture',
+            fontFamily: 'UnmeasuredFixture',
+            fontSize: 12,
+            originFontSize: 12,
+        };
+        const originalChildCount = document.body.childElementCount;
+        for (let i = 0; i < 1000; i++) {
+            expect(FontCache.getNormalLineHeight(style)).toBeUndefined();
+        }
+        expect(measureRect).toHaveBeenCalledTimes(1);
+        expect(document.body.childElementCount).toBe(originalChildCount);
+
+        await Promise.resolve();
+        expect(FontCache.getNormalLineHeight(style)).toBeUndefined();
+        expect(measureRect).toHaveBeenCalledTimes(2);
+
+        measureRect.mockReturnValue({ height: 3066 } as DOMRect);
+        await Promise.resolve();
+        expect(FontCache.getNormalLineHeight(style)).toBeCloseTo(18.396);
+        expect(FontCache.getNormalLineHeight(style)).toBeCloseTo(18.396);
+        expect(measureRect).toHaveBeenCalledTimes(3);
+    });
+
+    it('forgets an unmeasurable normal line height when that font metrics are invalidated within the same task', () => {
+        const measureRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+            .mockReturnValueOnce({ height: 0 } as DOMRect)
+            .mockReturnValue({ height: 3066 } as DOMRect);
+        const style = {
+            fontString: '12pt InvalidatedFixture',
+            fontCache: '12pt InvalidatedFixture',
+            fontFamily: 'InvalidatedFixture',
+            fontSize: 12,
+            originFontSize: 12,
+        };
+        expect(FontCache.getNormalLineHeight(style)).toBeUndefined();
+        expect(FontCache.getNormalLineHeight(style)).toBeUndefined();
+        expect(measureRect).toHaveBeenCalledTimes(1);
+
+        expect(invalidateDocumentFontMetrics((font) => font.includes('InvalidatedFixture'))).toBe(true);
+        expect(FontCache.getNormalLineHeight(style)).toBeCloseTo(18.396);
+        expect(measureRect).toHaveBeenCalledTimes(2);
+    });
+
     it('uses scalable print advances and line metrics without changing native ink or screen measurements', () => {
         const measureText = vi.fn(function (this: CanvasRenderingContext2D) {
             return {

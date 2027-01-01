@@ -69,6 +69,12 @@ const cases: IRegisteredFunctionCase[] = [
         expected: 'Zero',
     },
     { label: 'Blank return cell should be returned as zero', args: [1, [[1, null]], 2, 0], expected: 0 },
+    { label: 'Empty string lookup does not match blank cells', args: ['', [[null, 'Blank'], [1, 'One']], 2, 0], expected: { error: ErrorType.NA } },
+    { label: 'Empty string lookup matches empty-string cells', args: ['', [[null, 'Blank'], ['', 'Empty']], 2, 0], expected: 'Empty' },
+    { label: 'Numeric zero lookup does not match blank cells', args: [0, [[null, 'Blank'], [1, 'One']], 2, 0], expected: { error: ErrorType.NA } },
+    { label: 'Numeric zero lookup matches zero cell, not blank', args: [0, [[null, 'Blank'], [0, 'Zero']], 2, 0], expected: 'Zero' },
+    { label: 'FALSE lookup does not match blank cells', args: [false, [[null, 'Blank'], ['x', 'Text']], 2, 0], expected: { error: ErrorType.NA } },
+    { label: 'Blank lookup without a zero returns #N/A', args: [null, [[null, 'Blank'], [1, 'One']], 2, 0], expected: { error: ErrorType.NA } },
     {
         label: 'Exceeding columns',
         args: [8, [[1, 'First'], [2, 'Second'], [3, 'Third'], [4, 'Fourth'], [5, 'Fifth'], [6, 'Sixth'], [7, 'Seventh'], [8, 'Eighth']], 3, 0],

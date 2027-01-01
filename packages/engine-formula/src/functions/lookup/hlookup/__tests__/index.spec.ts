@@ -158,6 +158,10 @@ const cases: IRegisteredFunctionCase[] = [
         args: [9, [[8, 10, 12]], 2, 1],
         expected: { error: ErrorType.REF },
     },
+    { label: 'blank lookup does not match when there is no zero', args: [null, [[null, 1], ['Blank', 'One']], 2, 0], expected: { error: ErrorType.NA } },
+    { label: 'empty string lookup does not match blank cells', args: ['', [[null, 1], ['Blank', 'One']], 2, 0], expected: { error: ErrorType.NA } },
+    { label: 'blank lookup matches zero, not blank cells', args: [null, [[null, 0], ['Blank', 'Zero']], 2, 0], expected: 'Zero' },
+    { label: 'empty string lookup matches empty-string cells', args: ['', [[null, ''], ['Blank', 'Empty']], 2, 0], expected: 'Empty' },
 ];
 
 describe('HLOOKUP', () => {

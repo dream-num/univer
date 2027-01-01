@@ -35,8 +35,6 @@ import type {
 import {
     CellValueType,
     createDocumentModelWithStyle,
-    DEFAULT_WORKSHEET_COLUMN_WIDTH,
-    DEFAULT_WORKSHEET_COLUMN_WIDTH_KEY,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     EDITOR_ACTIVATED,
     extractPureTextFromCell,
@@ -49,6 +47,7 @@ import {
     Inject,
     Injector,
     isFormulaString,
+    isValidSheetDimension,
     IUniverInstanceService,
     LocaleService,
     ObjectMatrix,
@@ -748,7 +747,6 @@ export class SheetClipboardController extends RxDisposable {
                 }
 
                 const worksheet = self._getWorksheet(unitId, subUnitId);
-                const defaultColumnWidth = self._configService.getConfig<number>(DEFAULT_WORKSHEET_COLUMN_WIDTH_KEY) ?? DEFAULT_WORKSHEET_COLUMN_WIDTH;
 
                 const pasteRangeStartRow = rows[0];
                 const pasteRangeEndRow = rows[rows.length - 1];
@@ -761,9 +759,13 @@ export class SheetClipboardController extends RxDisposable {
 
                     for (let c = pasteRangeStartColumn; c <= pasteRangeEndColumn; c++) {
                         const index = (c - pasteRangeStartColumn) % colPropertiesLength;
-                        const property = colProperties[index];
-                        if (property.width && Number(property.width) !== defaultColumnWidth) {
-                            colWidth[c] = Number(property.width);
+                        const width = colProperties[index].width;
+                        if (!width?.trim()) continue;
+
+                        // A copied default width must also reset a customized destination column.
+                        const value = Number(width);
+                        if (isValidSheetDimension(value)) {
+                            colWidth[c] = value;
                         }
                     }
 

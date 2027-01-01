@@ -162,3 +162,51 @@ describe('Test percentileExc function', () => {
         });
     });
 });
+
+function createArray(values: number[]) {
+    return ArrayValueObject.create({
+        calculateValueList: transformToValueObject([values]),
+        rowCount: 1,
+        columnCount: values.length,
+        unitId: '',
+        sheetId: '',
+        row: 0,
+        column: 0,
+    });
+}
+
+describe('PercentileExc finite interpolation', () => {
+    let instance: PercentileExc;
+
+    beforeEach(() => {
+        instance = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.PERCENTILE_EXC);
+    });
+    const parameter = 0.5;
+
+    it('interpolates opposite finite extremes without overflowing their difference', () => {
+        const result = instance.calculate(createArray([1e308, -1e308]), NumberValueObject.create(parameter));
+        expect(result.getValue()).toBe(0);
+    });
+
+    it.each([
+        { values: [1e308, 1.6e308], expected: 1.3e308 },
+        { values: [-1.6e308, -1e308], expected: -1.3e308 },
+        { values: [1e308, 1e308], expected: 1e308 },
+        { values: [-4, 2], expected: -1 },
+        // NumberValueObject normalizes subnormal worksheet inputs to zero.
+        { values: [Number.MIN_VALUE, Number.MIN_VALUE], expected: 0 },
+        { values: [2.2250738585072014e-308, 2.2250738585072014e-308], expected: 2.2250738585072014e-308 },
+    ])('preserves ordinary, same-sign and subnormal interpolation: $values', ({ values, expected }) => {
+        const result = instance.calculate(createArray(values), NumberValueObject.create(parameter));
+        expect(result.getValue()).toBe(expected);
+    });
+
+    it.each([
+        { values: [-1.6e308, 1e308], parameter: 5 / 12, expected: -9.5e307 },
+    ])('keeps a finite weighted result for parameter $parameter', ({ values, parameter, expected }) => {
+        const result = instance.calculate(createArray(values), NumberValueObject.create(parameter));
+        expect(result.isNumber()).toBe(true);
+        expect(Number.isFinite(result.getValue())).toBe(true);
+        expect((result.getValue() as number) / expected).toBeCloseTo(1, 14);
+    });
+});

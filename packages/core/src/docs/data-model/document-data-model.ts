@@ -438,30 +438,61 @@ export class DocumentDataModel extends DocumentDataModelSimple {
         }
 
         const previousNotes = this.snapshot.notes;
+        const previousHeaders = this.snapshot.headers;
+        const previousFooters = this.snapshot.footers;
         const changedNotes = new Set<string>();
-        let changedInheritedNoteStyles = false;
+        const changedHeaders = new Set<string>();
+        const changedFooters = new Set<string>();
+        let changedAllHeaders = false;
+        let changedAllFooters = false;
+        let changedInheritedStyles = false;
         const cursor = JSON1.type.readCursor(actions);
         cursor.traverse(null, () => {
             const path = cursor.getPath();
             if (path[0] === 'notes' && typeof path[1] === 'string') {
                 changedNotes.add(path[1]);
             }
+            if (path[0] === 'headers') {
+                if (typeof path[1] === 'string') {
+                    changedHeaders.add(path[1]);
+                } else {
+                    changedAllHeaders = true;
+                }
+            }
+            if (path[0] === 'footers') {
+                if (typeof path[1] === 'string') {
+                    changedFooters.add(path[1]);
+                } else {
+                    changedAllFooters = true;
+                }
+            }
             if (path[0] === 'styles' || path[0] === 'documentStyle') {
-                changedInheritedNoteStyles = true;
+                changedInheritedStyles = true;
             }
         });
         // Inserted bodies must not alias pending collaboration or history payloads.
         this.snapshot = JSONX.apply(this.snapshot, Tools.deepClone(actions)) as unknown as IDocumentData;
         this._markMutation();
-        if (changedInheritedNoteStyles || previousNotes !== this.snapshot.notes || changedNotes.size > 0) {
-            this._initializeNoteModels(changedInheritedNoteStyles ? undefined : previousNotes, changedNotes);
+        if (changedInheritedStyles || previousNotes !== this.snapshot.notes || changedNotes.size > 0) {
+            this._initializeNoteModels(changedInheritedStyles ? undefined : previousNotes, changedNotes);
         }
 
-        // FIXME: @JOCS, ANY better solution to find action that create or delete header/footer?
-        if (actions?.some((a) => Array.isArray(a) && (a?.[0] === 'headers' || a?.[0] === 'footers'))) {
-            this.headerModelMap.clear();
-            this.footerModelMap.clear();
-            this._initializeHeaderFooterModel();
+        if (changedInheritedStyles || changedAllHeaders || previousHeaders !== this.snapshot.headers || changedHeaders.size > 0) {
+            this._syncSubModels(
+                this.headerModelMap,
+                this.snapshot.headers,
+                changedInheritedStyles || changedAllHeaders ? undefined : previousHeaders,
+                changedHeaders
+            );
+        }
+
+        if (changedInheritedStyles || changedAllFooters || previousFooters !== this.snapshot.footers || changedFooters.size > 0) {
+            this._syncSubModels(
+                this.footerModelMap,
+                this.snapshot.footers,
+                changedInheritedStyles || changedAllFooters ? undefined : previousFooters,
+                changedFooters
+            );
         }
 
         this.change$.next(this.change$.value + 1);
@@ -480,22 +511,37 @@ export class DocumentDataModel extends DocumentDataModelSimple {
 
     private _initializeHeaderFooterModel() {
         this._initializeNoteModels();
-        const { headers, footers } = this.getSnapshot();
+        this._syncSubModels(this.headerModelMap, this.snapshot.headers);
+        this._syncSubModels(this.footerModelMap, this.snapshot.footers);
+    }
 
-        if (headers) {
-            for (const headerId in headers) {
-                const header = headers[headerId];
-                this.headerModelMap.set(headerId, new DocumentDataModel({ ...header, documentStyle: this.snapshot.documentStyle, styles: this.snapshot.styles }));
-                this.headerModelMap.get(headerId)!.updateDocumentId(this.getUnitId());
+    private _syncSubModels<T extends { body: IDocumentBody }>(
+        modelMap: Map<string, DocumentDataModel>,
+        currentItems?: Record<string, T>,
+        previousItems?: Record<string, T>,
+        changedIds?: ReadonlySet<string>
+    ): void {
+        for (const [id, model] of modelMap) {
+            if (
+                changedIds?.has(id) ||
+                !previousItems?.[id] ||
+                previousItems[id] !== currentItems?.[id]
+            ) {
+                model.dispose();
+                modelMap.delete(id);
             }
         }
-
-        if (footers) {
-            for (const footerId in footers) {
-                const footer = footers[footerId];
-                this.footerModelMap.set(footerId, new DocumentDataModel({ ...footer, documentStyle: this.snapshot.documentStyle, styles: this.snapshot.styles }));
-                this.footerModelMap.get(footerId)!.updateDocumentId(this.getUnitId());
+        for (const [id, item] of Object.entries(currentItems ?? {})) {
+            if (modelMap.has(id)) {
+                continue;
             }
+            const model = new DocumentDataModel({
+                ...item,
+                documentStyle: this.snapshot.documentStyle,
+                styles: this.snapshot.styles,
+            });
+            model.updateDocumentId(this.getUnitId());
+            modelMap.set(id, model);
         }
     }
 

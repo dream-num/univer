@@ -356,4 +356,181 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
         disposables.dispose();
         expect(unmount).toHaveBeenCalledOnce();
     });
+
+    it('projects isolated modern continuous slices using document offset origin and excludes out-of-range traditional pages', () => {
+        const modernSnapshot: IDocumentData = {
+            id: unitId,
+            body: {
+                dataStream: '\bHello\r\n',
+                customBlocks: [{ startIndex: 0, blockId: 'modern-img' }],
+                paragraphs: [{ startIndex: 6, paragraphId: 'p1' }],
+                sectionBreaks: [{ startIndex: 7, sectionId: 's1' }],
+            },
+            drawings: {
+                'modern-img': {
+                    unitId,
+                    subUnitId: unitId,
+                    drawingId: 'modern-img',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    imageSourceType: ImageSourceType.BASE64,
+                    source: 'data:image/png;base64,AAA',
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: {
+                        angle: 0,
+                        size: { width: 40, height: 20 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                } as IDocDrawing,
+            },
+            drawingsOrder: ['modern-img'],
+            documentStyle: {
+                documentFlavor: DocumentFlavor.MODERN,
+                pageSize: { width: 240, height: Number.POSITIVE_INFINITY },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        };
+        const modernModel = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            ...modernSnapshot,
+            id: 'modern-session-doc',
+        });
+        const modernSkeleton = DocumentSkeleton.create(
+            new DocumentViewModel(modernModel),
+            univer.__getInjector().get(LocaleService)
+        );
+        modernSkeleton.calculate();
+        const modernDocuments = new Documents('modern-print-doc', modernSkeleton);
+        const baseOffsetConfig = modernDocuments.getOffsetConfig();
+        vi.spyOn(modernDocuments, 'getOffsetConfig').mockReturnValue({
+            ...baseOffsetConfig,
+            docsLeft: 35,
+            docsTop: 45,
+        });
+        const render = vi.spyOn(univer.__getInjector().get(DrawingRenderService), 'renderImages');
+
+        const modernContext = {
+            unitId: 'modern-session-doc',
+            scene,
+            engine,
+            skeleton: modernSkeleton,
+            documents: modernDocuments,
+            pageIndex: 1,
+            session: {
+                sessionId: 'session-modern',
+                unitId: 'modern-session-doc',
+                snapshot: modernModel.getSnapshot(),
+                skeleton: modernSkeleton,
+            },
+            root: document.createElement('div'),
+        };
+        // Public getPrintPageDrawings must serve session projection even without pageOrigin so Pro consumers stay consistent.
+        const projectedModern = printService.getPrintPageDrawings(modernContext);
+        expect(projectedModern).toHaveLength(1);
+        expect(projectedModern?.[0]).toMatchObject({
+            drawingId: 'modern-img',
+            transform: expect.objectContaining({ left: expect.any(Number), top: expect.any(Number) }),
+        });
+        expect(projectedModern?.[0].transform?.left).toBeGreaterThanOrEqual(35);
+
+        printService.interceptor.fetchThroughInterceptors(
+            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
+        )(undefined, modernContext);
+
+        expect(render).toHaveBeenCalledWith(
+            expect.objectContaining({
+                drawingId: 'modern-img',
+                transform: expect.objectContaining({
+                    left: expect.any(Number),
+                    top: expect.any(Number),
+                }),
+            }),
+            scene,
+            { interactive: false }
+        );
+        expect(render.mock.calls[0][0].transform!.left).toBeGreaterThanOrEqual(35);
+
+        // Session with omitted pageIndex must never fall through and leak online IDrawingManagerService drawings.
+        render.mockClear();
+        printService.interceptor.fetchThroughInterceptors(
+            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
+        )(undefined, {
+            unitId,
+            scene,
+            engine,
+            skeleton: modernSkeleton,
+            documents: modernDocuments,
+            session: {
+                sessionId: 'session-no-page-index',
+                unitId,
+                snapshot: modernModel.getSnapshot(),
+                skeleton: modernSkeleton,
+            },
+            root: document.createElement('div'),
+        });
+        expect(render).not.toHaveBeenCalled();
+
+        // A 1-page traditional session queried with out-of-range pageIndex=1 must return no drawings.
+        render.mockClear();
+        const traditionalModel = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            ...modernSnapshot,
+            id: 'trad-1page-doc',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 240, height: 400 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        });
+        const traditionalSkeleton = DocumentSkeleton.create(
+            new DocumentViewModel(traditionalModel),
+            univer.__getInjector().get(LocaleService)
+        );
+        traditionalSkeleton.calculate();
+        expect(traditionalSkeleton.getSkeletonData()!.pages).toHaveLength(1);
+        const traditionalDocuments = new Documents('trad-print-doc', traditionalSkeleton);
+
+        const outOfRangeTraditionalContext = {
+            unitId: 'trad-1page-doc',
+            scene,
+            engine,
+            skeleton: traditionalSkeleton,
+            documents: traditionalDocuments,
+            pageIndex: 1,
+            session: {
+                sessionId: 'session-trad',
+                unitId: 'trad-1page-doc',
+                snapshot: traditionalModel.getSnapshot(),
+                skeleton: traditionalSkeleton,
+            },
+            root: document.createElement('div'),
+        };
+        const pageOrigin = { left: 0, top: 0 };
+        // A host can reuse its origin object for successive preview requests.
+        const first = { ...modernContext, pageIndex: 0, pageOrigin };
+        const second = { ...outOfRangeTraditionalContext, pageIndex: 0, pageOrigin };
+        expect(printService.getPrintPageDrawings(first)?.map((drawing) => drawing.unitId)).toEqual([first.unitId]);
+        expect(printService.getPrintPageDrawings(second)?.map((drawing) => drawing.unitId)).toEqual([second.unitId]);
+        expect(printService.getPrintPageDrawings({
+            ...second,
+            session: {
+                ...second.session,
+                sessionId: 'empty-preview',
+                snapshot: { ...second.session.snapshot, drawings: {}, drawingsOrder: [] },
+            },
+        })).toEqual([]);
+        expect(printService.getPrintPageDrawings(first)?.map((drawing) => drawing.unitId)).toEqual([first.unitId]);
+        expect(printService.getPrintPageDrawings(outOfRangeTraditionalContext)).toEqual([]);
+        printService.interceptor.fetchThroughInterceptors(
+            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
+        )(undefined, outOfRangeTraditionalContext);
+
+        expect(render).not.toHaveBeenCalled();
+        modernSkeleton.dispose();
+        traditionalSkeleton.dispose();
+    });
 });

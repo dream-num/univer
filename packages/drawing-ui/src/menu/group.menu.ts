@@ -16,13 +16,13 @@
 
 import type { IAccessor, IDrawingParam } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
-import { DrawingTypeEnum } from '@univerjs/core';
-import { IDrawingManagerService, isGroupableDrawingType } from '@univerjs/drawing';
+import { canGroupDrawing, IDrawingManagerService } from '@univerjs/drawing';
 import { MenuItemType } from '@univerjs/ui';
 import { Observable } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import {
     CancelDrawingGroupOperation,
+    canUngroupSelectedDrawings,
     SetDrawingGroupOperation,
 } from '../commands/operations/drawing-group.operation';
 
@@ -44,19 +44,17 @@ function getMenuStateByDrawingFocusChangedObservable$(
                     return subscriber.next(true);
                 }
 
-                if (!drawings.every((drawing) => isGroupableDrawingType(drawing.drawingType))) {
+                if (!drawings.every((drawing) => canGroupDrawing(drawing))) {
                     return subscriber.next(true);
                 }
             } else if (type === 'unGroup') {
-                // If there are no groups, disable the unGroup button
-                const groups = drawings.filter((drawing) => drawing.drawingType === DrawingTypeEnum.DRAWING_GROUP);
-
-                if (groups.length === 0) {
+                // Disable unGroup unless every selected group and its descendants can be ungrouped
+                if (!canUngroupSelectedDrawings(drawings, drawingManagerService)) {
                     return subscriber.next(true);
                 }
             } else {
                 // If there are drawings that cannot be grouped or ungrouped, hide the context menu
-                if (!drawings.every((drawing) => isGroupableDrawingType(drawing.drawingType))) {
+                if (!drawings.every((drawing) => canGroupDrawing(drawing))) {
                     return subscriber.next(true);
                 }
             }

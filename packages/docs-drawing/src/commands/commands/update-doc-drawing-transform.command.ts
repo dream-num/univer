@@ -27,7 +27,6 @@ import type {
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IOleOnlineUnit } from '@univerjs/drawing';
-import type { IDocImage } from '../../services/doc-drawing.service';
 import {
     CommandType,
     DrawingTypeEnum,
@@ -38,6 +37,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
+import type { IDocImage } from '../../services/doc-drawing.service';
 import { findDocDrawing } from '../../services/doc-drawing-source';
 
 export interface IDrawingDocTransform {
@@ -84,10 +85,14 @@ export const UpdateDrawingDocTransformCommand: ICommand = {
                 return false;
             }
             const oldDrawing = source.drawing;
-            if ((key === 'oleOnlineUnit' || key === 'oleFileName') && oldDrawing.drawingType !== DrawingTypeEnum.DRAWING_OLE) {
+            const isOleMetadataKey = key === 'oleOnlineUnit' || key === 'oleFileName';
+            if (isOleMetadataKey && oldDrawing.drawingType !== DrawingTypeEnum.DRAWING_OLE) {
                 return false;
             }
-            const isDrawingProperty = key === 'srcRect' || key === 'prstGeom' || key === 'adjustValues' || key === 'oleOnlineUnit' || key === 'oleFileName';
+            if (!isOleMetadataKey && isDrawingTransformLocked(oldDrawing)) {
+                return false;
+            }
+            const isDrawingProperty = key === 'srcRect' || key === 'prstGeom' || key === 'adjustValues' || isOleMetadataKey;
             const oldValue = isDrawingProperty
                 ? (key in oldDrawing ? Reflect.get(oldDrawing, key) : undefined)
                 : oldDrawing?.docTransform?.[key];

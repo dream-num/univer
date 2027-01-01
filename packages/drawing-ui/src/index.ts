@@ -50,6 +50,10 @@ export { UniverDrawingUIPlugin } from './plugin';
 export { DrawingImageClipService, IMAGE_CLIP_SHAPE_PICKER_COMPONENT } from './services/drawing-image-clip.service';
 export type { ImageShapeClipDelegate } from './services/drawing-image-clip.service';
 export { DrawingRenderService } from './services/drawing-render.service';
+export type {
+    DrawingImageDoubleClickInterceptor,
+    DrawingImageEffectProcessor,
+} from './services/drawing-render.service';
 export { createOlePreviewViewer, registerOlePreviewRenderer } from './services/ole-preview-viewer';
 export type { IOlePreviewContext } from './services/ole-preview-viewer';
 export { OleUIService } from './services/ole-ui.service';

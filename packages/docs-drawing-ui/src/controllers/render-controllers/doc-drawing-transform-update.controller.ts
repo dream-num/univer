@@ -19,6 +19,7 @@ import type {
     ICommandInfo,
     IDisposable,
     IDocDrawingBase,
+    IDocumentData,
     IDrawingParam,
     IExecutionOptions,
     ITransformState,
@@ -150,6 +151,7 @@ export function shouldRefreshDocDrawingTransform(
 
 interface IDrawingPositionContext {
     unitId: string;
+    snapshot: Readonly<IDocumentData>;
     page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter;
     docsLeft: number;
     docsTop: number;
@@ -157,9 +159,391 @@ interface IDrawingPositionContext {
     pageOffsetTop: number;
     updateDrawingMap: Record<string, IDrawingParamsWithBehindText>;
     selectable: boolean;
+    liquid: Liquid;
+    pageCount: number;
+    printPage?: IDocumentSkeletonPage;
     hostPage?: IDocumentSkeletonPage;
     clipOffset?: { left: number; top: number };
     overflowClipBounds?: IDrawingClipBounds;
+}
+
+export interface IComputePrintPageDrawingPositionsOptions {
+    unitId: string;
+    skeleton: DocumentSkeleton;
+    pageIndex: number;
+    origin: { left: number; top: number };
+    snapshot?: Readonly<IDocumentData>;
+}
+
+function getShapePageFieldContextForDrawing(
+    context: IDrawingPositionContext,
+    drawingType?: DrawingTypeEnum
+): IDocumentsConfig['pageFieldContext'] {
+    const page = context.printPage ?? context.hostPage ?? context.page;
+    if (drawingType !== DrawingTypeEnum.DRAWING_SHAPE || !Number.isFinite(page.pageHeight) || page.pageNumber == null) {
+        return undefined;
+    }
+    return {
+        pageNumber: page.pageNumber,
+        pageNumberFormat: page.pageNumberFormat,
+        pageCount: context.pageCount,
+    };
+}
+
+function collectGroupChildrenPositions(
+    groupId: string,
+    context: IDrawingPositionContext,
+    behindText: boolean,
+    isMultiTransform: BooleanNumber,
+    visited: Set<string>
+): void {
+    const { drawings } = collectDocDrawings(context.snapshot);
+    for (const child of Object.values(drawings)) {
+        if (child.groupId !== groupId || visited.has(child.drawingId)) {
+            continue;
+        }
+        visited.add(child.drawingId);
+        const { size, positionH, positionV, angle, flipX, flipY } = child.docTransform;
+        const transform = {
+            left: positionH.posOffset ?? 0,
+            top: positionV.posOffset ?? 0,
+            width: size.width,
+            height: size.height,
+            angle,
+            flipX,
+            flipY,
+            pageFieldContext: getShapePageFieldContextForDrawing(context, child.drawingType),
+        };
+        mergePublishedDrawing(context.updateDrawingMap, {
+            unitId: context.unitId,
+            subUnitId: context.unitId,
+            drawingId: child.drawingId,
+            behindText,
+            selectable: context.selectable,
+            transform,
+            transforms: [transform],
+            isMultiTransform,
+        });
+        collectGroupChildrenPositions(child.drawingId, context, behindText, isMultiTransform, visited);
+    }
+}
+
+function collectSingleDrawingPosition(
+    drawing: IDocumentSkeletonDrawing,
+    context: IDrawingPositionContext
+): void {
+    const { aLeft, aTop, angle: skeletonAngle, drawingId, drawingOrigin, height: skeletonHeight, width: skeletonWidth } = drawing;
+    const currentDrawing = context.snapshot.drawings?.[drawingId];
+    const isLiveOverlay = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE &&
+        currentDrawing?.layoutType === PositionedObjectLayoutType.WRAP_NONE;
+    const runtimeDrawing = getDocsOverlayRuntimeDrawing(
+        drawingOrigin,
+        currentDrawing,
+        drawing.customBlockRenderViewport ? { width: skeletonWidth, height: skeletonHeight } : undefined
+    );
+    const { angle = skeletonAngle, size } = runtimeDrawing.docTransform;
+    const height = size?.height ?? skeletonHeight;
+    const width = size?.width ?? skeletonWidth;
+    const { left: clipOffsetLeft, top: clipOffsetTop } = context.clipOffset ?? {};
+    const behindText = getDocsDrawingBehindText({ drawingOrigin: runtimeDrawing, hostPage: context.hostPage });
+    const { isMultiTransform = BooleanNumber.FALSE } = runtimeDrawing;
+    const clipPage = getDocsDrawingClipPage({
+        drawing: { behindText, transform: { width, height } },
+        hostPage: context.hostPage,
+        page: context.page,
+    });
+    const clipBounds = getDocsDrawingPageClipBounds({
+        docsLeft: context.docsLeft,
+        docsTop: context.docsTop,
+        pageOffsetLeft: context.pageOffsetLeft,
+        pageOffsetTop: context.pageOffsetTop,
+        clipOffsetLeft,
+        clipOffsetTop,
+        page: clipPage,
+        drawingLayoutType: runtimeDrawing.layoutType,
+        overflowClipBounds: context.overflowClipBounds,
+    });
+    const anchorPage = getDocsPageRelativeDrawingAnchorPage({
+        page: context.page,
+        clipPage,
+        hostPage: context.hostPage,
+        drawingLayoutType: runtimeDrawing.layoutType,
+    });
+    // Body drawings that participate in layout use the published skeleton geometry directly.
+    // Only header/footer host-page stories and live WRAP_NONE overlays project from the model.
+    const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
+        anchorPage,
+        hostPage: context.hostPage,
+        drawingLayoutType: runtimeDrawing.layoutType,
+        isLiveOverlay,
+    });
+    const pageRelativeLeft = projectionAnchorPage != null
+        ? getDocsPageRelativeDrawingLeft({
+            hostPage: projectionAnchorPage,
+            positionH: runtimeDrawing.docTransform.positionH,
+            width,
+        })
+        : undefined;
+    const pageRelativeTop = projectionAnchorPage != null
+        ? getDocsPageRelativeDrawingTop({
+            hostPage: projectionAnchorPage,
+            positionV: runtimeDrawing.docTransform.positionV,
+            height,
+        })
+        : undefined;
+    const measuredPositionV = drawingOrigin.docTransform.positionV;
+    const currentPositionV = runtimeDrawing.docTransform.positionV;
+    let drawingTop = aTop;
+    if (!Number.isFinite(context.page.pageHeight) &&
+        measuredPositionV.relativeFrom === ObjectRelativeFromV.PAGE &&
+        currentPositionV.relativeFrom === ObjectRelativeFromV.PAGE &&
+        measuredPositionV.align == null && currentPositionV.align == null &&
+        measuredPositionV.percent == null && currentPositionV.percent == null) {
+        // Keep the measured continuous flow origin while overlay offsets change.
+        drawingTop += (currentPositionV.posOffset ?? context.page.marginTop) -
+            (measuredPositionV.posOffset ?? context.page.marginTop);
+    }
+    const transform: IDrawingTransformStateWithClipBounds = {
+        left: (pageRelativeLeft ?? aLeft) + context.docsLeft +
+            (pageRelativeLeft == null ? context.liquid.x : context.pageOffsetLeft),
+        top: (pageRelativeTop ?? drawingTop) + context.docsTop +
+            (pageRelativeTop == null ? context.liquid.y : context.pageOffsetTop),
+        width,
+        height,
+        angle,
+        flipX: runtimeDrawing.docTransform.flipX,
+        flipY: runtimeDrawing.docTransform.flipY,
+        clipBounds,
+        pageFieldContext: getShapePageFieldContextForDrawing(context, runtimeDrawing.drawingType),
+    };
+    mergePublishedDrawing(context.updateDrawingMap, {
+        unitId: context.unitId,
+        subUnitId: context.unitId,
+        drawingId,
+        behindText,
+        selectable: context.selectable,
+        transform,
+        transforms: [transform],
+        customBlockRenderViewport: drawing.customBlockRenderViewport,
+        isMultiTransform,
+    });
+    if (runtimeDrawing.drawingType === DrawingTypeEnum.DRAWING_GROUP) {
+        collectGroupChildrenPositions(drawingId, context, behindText, isMultiTransform, new Set([drawingId]));
+    }
+}
+
+interface ISegmentPositionCollectorState {
+    unitId: string;
+    snapshot: Readonly<IDocumentData>;
+    liquid: Liquid;
+    pageCount: number;
+    printPage?: IDocumentSkeletonPage;
+}
+
+function collectSegmentDrawingPositionsPure(
+    state: ISegmentPositionCollectorState,
+    page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
+    docsLeft: number,
+    docsTop: number,
+    updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
+    marginTop: number,
+    marginLeft: number,
+    hostPage: IDocumentSkeletonPage | undefined,
+    selectable: boolean,
+    clipOffset?: { left: number; top: number }
+): void {
+    const overflowClipBounds = getDocsDrawingPageClipBounds({
+        docsLeft,
+        docsTop,
+        pageOffsetLeft: state.liquid.x,
+        pageOffsetTop: state.liquid.y,
+        page: hostPage ?? page,
+    });
+    const collectDrawings = (
+        targetPage: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
+        targetMarginTop: number,
+        targetMarginLeft: number,
+        targetHostPage?: IDocumentSkeletonPage,
+        targetClipOffset?: { left: number; top: number }
+    ) => {
+        const pageOffsetLeft = state.liquid.x;
+        const pageOffsetTop = state.liquid.y;
+        state.liquid.translatePagePadding({
+            marginTop: targetMarginTop,
+            marginLeft: targetMarginLeft,
+        } as IDocumentSkeletonPage);
+        const drawingPositionContext: IDrawingPositionContext = {
+            unitId: state.unitId,
+            snapshot: state.snapshot,
+            page: targetPage,
+            docsLeft,
+            docsTop,
+            pageOffsetLeft,
+            pageOffsetTop,
+            updateDrawingMap,
+            hostPage: targetHostPage,
+            selectable,
+            liquid: state.liquid,
+            pageCount: state.pageCount,
+            printPage: state.printPage,
+            clipOffset: targetClipOffset,
+            overflowClipBounds,
+        };
+        targetPage.skeDrawings.forEach((drawing) => collectSingleDrawingPosition(drawing, drawingPositionContext));
+        state.liquid.restorePagePadding({
+            marginTop: targetMarginTop,
+            marginLeft: targetMarginLeft,
+        } as IDocumentSkeletonPage);
+    };
+
+    function collectTables(
+        targetPage: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
+        baseMarginTop: number,
+        baseMarginLeft: number
+    ) {
+        targetPage.skeTables?.forEach((table) => {
+            table.rows.forEach((row) => {
+                row.cells.forEach((cell) => {
+                    if (
+                        (cell.skeDrawings?.size ?? 0) === 0 &&
+                        (cell.skeTables?.size ?? 0) === 0 &&
+                        (cell.skeColumnGroups?.size ?? 0) === 0
+                    ) {
+                        return;
+                    }
+                    const cellOffset = getDocsTableCellDrawingOffset(state.unitId, table, row, cell, state.printPage == null);
+                    const cellMarginTop = baseMarginTop + cellOffset.top;
+                    const cellMarginLeft = baseMarginLeft + cellOffset.left;
+                    collectDrawings(cell, cellMarginTop, cellMarginLeft, undefined, { left: cellMarginLeft, top: cellMarginTop });
+                    collectTables(cell, cellMarginTop, cellMarginLeft);
+                    collectColumnGroups(cell, cellMarginTop, cellMarginLeft);
+                });
+            });
+        });
+    }
+
+    function collectColumnGroups(
+        targetPage: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
+        baseMarginTop: number,
+        baseMarginLeft: number
+    ) {
+        targetPage.skeColumnGroups?.forEach((columnGroup) => {
+            columnGroup.columns.forEach((column) => {
+                const nestedPage = column.page;
+                const colMarginTop = baseMarginTop + columnGroup.top + column.top + nestedPage.marginTop;
+                const colMarginLeft = baseMarginLeft + columnGroup.left + column.left + nestedPage.marginLeft;
+                collectDrawings(nestedPage, colMarginTop, colMarginLeft, undefined, { left: colMarginLeft, top: colMarginTop });
+                collectTables(nestedPage, colMarginTop, colMarginLeft);
+                collectColumnGroups(nestedPage, colMarginTop, colMarginLeft);
+            });
+        });
+    }
+
+    collectDrawings(page, marginTop, marginLeft, hostPage, clipOffset);
+    collectTables(page, marginTop, marginLeft);
+    collectColumnGroups(page, marginTop, marginLeft);
+}
+
+function collectPublishedPageDrawingPositionsPure(
+    state: ISegmentPositionCollectorState,
+    page: IDocumentSkeletonPage,
+    skeHeaders: IDocumentSkeletonCached['skeHeaders'],
+    skeFooters: IDocumentSkeletonCached['skeFooters'],
+    docsLeft: number,
+    docsTop: number,
+    updateDrawingMap: Record<string, IDrawingParamsWithBehindText>
+): void {
+    const selectable = !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder;
+    const { headerId, footerId, pageWidth } = page;
+    const headerPage = headerId ? skeHeaders.get(headerId)?.get(page.headerLayoutKey ?? pageWidth) : undefined;
+    if (headerPage != null) {
+        collectSegmentDrawingPositionsPure(
+            state,
+            headerPage,
+            docsLeft,
+            docsTop,
+            updateDrawingMap,
+            headerPage.marginTop,
+            page.marginLeft,
+            page,
+            selectable
+        );
+    }
+
+    const footerPage = footerId ? skeFooters.get(footerId)?.get(page.footerLayoutKey ?? pageWidth) : undefined;
+    if (footerPage != null) {
+        const footerTop = page.pageHeight - footerPage.height - footerPage.marginBottom;
+        collectSegmentDrawingPositionsPure(
+            state,
+            footerPage,
+            docsLeft,
+            docsTop,
+            updateDrawingMap,
+            footerTop,
+            page.marginLeft,
+            page,
+            selectable
+        );
+    }
+
+    collectSegmentDrawingPositionsPure(
+        state,
+        page,
+        docsLeft,
+        docsTop,
+        updateDrawingMap,
+        page.marginTop,
+        page.marginLeft,
+        undefined,
+        selectable
+    );
+    for (const note of page.notes ?? []) {
+        collectSegmentDrawingPositionsPure(
+            state,
+            note.page,
+            docsLeft,
+            docsTop,
+            updateDrawingMap,
+            note.top,
+            note.left,
+            undefined,
+            selectable,
+            { top: note.top, left: note.left }
+        );
+    }
+}
+
+/**
+ * Pure page-drawing geometry projection for printing and preview.
+ * Reads exclusively from the supplied skeleton and snapshot without touching online editor state.
+ */
+export function computePrintPageDrawingPositions(
+    options: IComputePrintPageDrawingPositionsOptions
+): Record<string, IDrawingParamsWithBehindText> {
+    const { unitId, skeleton, pageIndex, origin } = options;
+    const data = skeleton.getSkeletonData();
+    const page = data?.pages[pageIndex];
+    if (!data || !page) {
+        return {};
+    }
+    const snapshot = options.snapshot ?? skeleton.getViewModel().getSnapshot();
+    const positions: Record<string, IDrawingParamsWithBehindText> = {};
+    collectPublishedPageDrawingPositionsPure(
+        {
+            unitId,
+            snapshot,
+            liquid: new Liquid(),
+            pageCount: data.pages.length,
+            printPage: page,
+        },
+        page,
+        data.skeHeaders,
+        data.skeFooters,
+        origin.left,
+        origin.top,
+        positions
+    );
+    return positions;
 }
 
 /**
@@ -620,7 +1004,6 @@ function isInteractiveTransformChange(state: IChangeObserverConfig): boolean {
 export class DocDrawingTransformUpdateController extends Disposable implements IRenderModule {
     private _referenceDrawings?: Map<string, { original?: IDrawingParam; projected: IDocDrawingBase }>;
     private _liquid = new Liquid();
-    private _printPage?: { page: IDocumentSkeletonPage; count: number };
     private _changesetDrawingRefreshScheduled = false;
     private _pendingMultiDrawingSelection = new Set<string>();
     private _pendingMultiDrawingSelectionSubscription?: IDisposable;
@@ -1111,7 +1494,8 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 skeFooters,
                 docsLeft,
                 docsTop,
-                updateDrawingMap
+                updateDrawingMap,
+                pages.length
             );
             this._liquid.translatePage(page, pageLayoutType, pageMarginLeft, pageMarginTop);
         }
@@ -1222,25 +1606,16 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         unitId: string,
         skeleton: DocumentSkeleton,
         pageIndex: number,
-        origin: { left: number; top: number }
+        origin: { left: number; top: number },
+        snapshot?: Readonly<IDocumentData>
     ): Record<string, IDrawingParamsWithBehindText> {
-        const data = skeleton.getSkeletonData();
-        const page = data?.pages[pageIndex];
-        if (!data || !page) {
-            return {};
-        }
-        const editorLiquid = this._liquid;
-        const previousPrintPage = this._printPage;
-        this._liquid = new Liquid();
-        this._printPage = { page, count: data.pages.length };
-        try {
-            const positions: Record<string, IDrawingParamsWithBehindText> = {};
-            this._collectPublishedPageDrawingPositions(unitId, page, data.skeHeaders, data.skeFooters, origin.left, origin.top, positions);
-            return positions;
-        } finally {
-            this._liquid = editorLiquid;
-            this._printPage = previousPrintPage;
-        }
+        return computePrintPageDrawingPositions({
+            unitId,
+            skeleton,
+            pageIndex,
+            origin,
+            snapshot: snapshot ?? skeleton.getViewModel().getSnapshot(),
+        });
     }
 
     private _collectPublishedPageDrawingPositions(
@@ -1250,121 +1625,26 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         skeFooters: IDocumentSkeletonCached['skeFooters'],
         docsLeft: number,
         docsTop: number,
-        updateDrawingMap: Record<string, IDrawingParamsWithBehindText>
-    ): void {
-        const selectable = !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder;
-        const { headerId, footerId, pageWidth } = page;
-        const headerPage = headerId ? skeHeaders.get(headerId)?.get(page.headerLayoutKey ?? pageWidth) : undefined;
-        if (headerPage != null) {
-            this._collectSegmentDrawingPositions(
-                unitId,
-                headerPage,
-                docsLeft,
-                docsTop,
-                updateDrawingMap,
-                headerPage.marginTop,
-                page.marginLeft,
-                page,
-                selectable
-            );
-        }
-
-        const footerPage = footerId ? skeFooters.get(footerId)?.get(page.footerLayoutKey ?? pageWidth) : undefined;
-        if (footerPage != null) {
-            const footerTop = page.pageHeight - footerPage.height - footerPage.marginBottom;
-            this._collectSegmentDrawingPositions(
-                unitId,
-                footerPage,
-                docsLeft,
-                docsTop,
-                updateDrawingMap,
-                footerTop,
-                page.marginLeft,
-                page,
-                selectable
-            );
-        }
-
-        this._collectSegmentDrawingPositions(
-            unitId,
-            page,
-            docsLeft,
-            docsTop,
-            updateDrawingMap,
-            page.marginTop,
-            page.marginLeft,
-            undefined,
-            selectable
-        );
-        for (const note of page.notes ?? []) {
-            this._collectSegmentDrawingPositions(
-                unitId,
-                note.page,
-                docsLeft,
-                docsTop,
-                updateDrawingMap,
-                note.top,
-                note.left,
-                undefined,
-                selectable,
-                { top: note.top, left: note.left }
-            );
-        }
-    }
-
-    private _collectSegmentDrawingPositions(
-        unitId: string,
-        page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
-        docsLeft: number,
-        docsTop: number,
         updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
-        marginTop: number,
-        marginLeft: number,
-        hostPage: IDocumentSkeletonPage | undefined,
-        selectable: boolean,
-        clipOffset?: { left: number; top: number }
+        pageCount?: number
     ): void {
-        const overflowClipBounds = getDocsDrawingPageClipBounds({
-            docsLeft,
-            docsTop,
-            pageOffsetLeft: this._liquid.x,
-            pageOffsetTop: this._liquid.y,
-            page: hostPage ?? page,
-        });
-        this._calculateDrawingPosition(
-            unitId,
+        const snapshot = this._context.unit?.getSnapshot?.() ?? ({} as IDocumentData);
+        const resolvedPageCount = pageCount
+            ?? this._docSkeletonManagerService?.getSkeleton()?.getSkeletonData()?.pages.length
+            ?? 1;
+        collectPublishedPageDrawingPositionsPure(
+            {
+                unitId,
+                snapshot,
+                liquid: this._liquid,
+                pageCount: resolvedPageCount,
+            },
             page,
+            skeHeaders,
+            skeFooters,
             docsLeft,
             docsTop,
-            updateDrawingMap,
-            marginTop,
-            marginLeft,
-            hostPage,
-            selectable,
-            clipOffset,
-            overflowClipBounds
-        );
-        this._calculateTableCellDrawingPositions(
-            unitId,
-            page,
-            docsLeft,
-            docsTop,
-            updateDrawingMap,
-            marginTop,
-            marginLeft,
-            selectable,
-            overflowClipBounds
-        );
-        this._calculateColumnGroupDrawingPositions(
-            unitId,
-            page,
-            docsLeft,
-            docsTop,
-            updateDrawingMap,
-            marginTop,
-            marginLeft,
-            selectable,
-            overflowClipBounds
+            updateDrawingMap
         );
     }
 
@@ -1549,325 +1829,6 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 this._clearPendingMultiDrawingSelection();
             }
         }));
-    }
-
-    private _calculateDrawingPosition(
-        unitId: string,
-        page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
-        docsLeft: number,
-        docsTop: number,
-        updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
-        marginTop: number,
-        marginLeft: number,
-        hostPage?: IDocumentSkeletonPage,
-        selectable = true,
-        clipOffset?: { left: number; top: number },
-        overflowClipBounds?: IDrawingClipBounds
-    ) {
-        const { skeDrawings } = page;
-        const pageOffsetLeft = this._liquid.x;
-        const pageOffsetTop = this._liquid.y;
-        this._liquid.translatePagePadding({
-            marginTop,
-            marginLeft,
-        } as IDocumentSkeletonPage);
-
-        const drawingPositionContext: IDrawingPositionContext = {
-            unitId,
-            page,
-            docsLeft,
-            docsTop,
-            pageOffsetLeft,
-            pageOffsetTop,
-            updateDrawingMap,
-            hostPage,
-            selectable,
-            clipOffset,
-            overflowClipBounds,
-        };
-        skeDrawings.forEach((drawing) => this._collectDrawingPosition(drawing, drawingPositionContext));
-
-        this._liquid.restorePagePadding({
-            marginTop,
-            marginLeft,
-        } as IDocumentSkeletonPage);
-    }
-
-    private _collectDrawingPosition(
-        drawing: IDocumentSkeletonDrawing,
-        context: IDrawingPositionContext
-    ): void {
-        const { aLeft, aTop, angle: skeletonAngle, drawingId, drawingOrigin, height: skeletonHeight, width: skeletonWidth } = drawing;
-        const currentDrawing = this._context.unit?.getSnapshot?.().drawings?.[drawingId];
-        const isLiveOverlay = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE &&
-            currentDrawing?.layoutType === PositionedObjectLayoutType.WRAP_NONE;
-        const runtimeDrawing = getDocsOverlayRuntimeDrawing(
-            drawingOrigin,
-            currentDrawing,
-            drawing.customBlockRenderViewport ? { width: skeletonWidth, height: skeletonHeight } : undefined
-        );
-        const { angle = skeletonAngle, size } = runtimeDrawing.docTransform;
-        const height = size?.height ?? skeletonHeight;
-        const width = size?.width ?? skeletonWidth;
-        const { left: clipOffsetLeft, top: clipOffsetTop } = context.clipOffset ?? {};
-        const behindText = getDocsDrawingBehindText({ drawingOrigin: runtimeDrawing, hostPage: context.hostPage });
-        const { isMultiTransform = BooleanNumber.FALSE } = runtimeDrawing;
-        const clipPage = getDocsDrawingClipPage({
-            drawing: { behindText, transform: { width, height } },
-            hostPage: context.hostPage,
-            page: context.page,
-        });
-        const clipBounds = getDocsDrawingPageClipBounds({
-            docsLeft: context.docsLeft,
-            docsTop: context.docsTop,
-            pageOffsetLeft: context.pageOffsetLeft,
-            pageOffsetTop: context.pageOffsetTop,
-            clipOffsetLeft,
-            clipOffsetTop,
-            page: clipPage,
-            drawingLayoutType: runtimeDrawing.layoutType,
-            overflowClipBounds: context.overflowClipBounds,
-        });
-        const anchorPage = getDocsPageRelativeDrawingAnchorPage({
-            page: context.page,
-            clipPage,
-            hostPage: context.hostPage,
-            drawingLayoutType: runtimeDrawing.layoutType,
-        });
-        // Body drawings that participate in layout use the published skeleton geometry directly.
-        // Only header/footer host-page stories and live WRAP_NONE overlays project from the model.
-        const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
-            anchorPage,
-            hostPage: context.hostPage,
-            drawingLayoutType: runtimeDrawing.layoutType,
-            isLiveOverlay,
-        });
-        const pageRelativeLeft = projectionAnchorPage != null
-            ? getDocsPageRelativeDrawingLeft({
-                hostPage: projectionAnchorPage,
-                positionH: runtimeDrawing.docTransform.positionH,
-                width,
-            })
-            : undefined;
-        const pageRelativeTop = projectionAnchorPage != null
-            ? getDocsPageRelativeDrawingTop({
-                hostPage: projectionAnchorPage,
-                positionV: runtimeDrawing.docTransform.positionV,
-                height,
-            })
-            : undefined;
-        const measuredPositionV = drawingOrigin.docTransform.positionV;
-        const currentPositionV = runtimeDrawing.docTransform.positionV;
-        let drawingTop = aTop;
-        if (!Number.isFinite(context.page.pageHeight) &&
-            measuredPositionV.relativeFrom === ObjectRelativeFromV.PAGE &&
-            currentPositionV.relativeFrom === ObjectRelativeFromV.PAGE &&
-            measuredPositionV.align == null && currentPositionV.align == null &&
-            measuredPositionV.percent == null && currentPositionV.percent == null) {
-            // Keep the measured continuous flow origin while overlay offsets change.
-            drawingTop += (currentPositionV.posOffset ?? context.page.marginTop) -
-                (measuredPositionV.posOffset ?? context.page.marginTop);
-        }
-        const transform: IDrawingTransformStateWithClipBounds = {
-            left: (pageRelativeLeft ?? aLeft) + context.docsLeft +
-                (pageRelativeLeft == null ? this._liquid.x : context.pageOffsetLeft),
-            top: (pageRelativeTop ?? drawingTop) + context.docsTop +
-                (pageRelativeTop == null ? this._liquid.y : context.pageOffsetTop),
-            width,
-            height,
-            angle,
-            flipX: runtimeDrawing.docTransform.flipX,
-            flipY: runtimeDrawing.docTransform.flipY,
-            clipBounds,
-            pageFieldContext: this._getShapePageFieldContext(context, runtimeDrawing.drawingType),
-        };
-        mergePublishedDrawing(context.updateDrawingMap, {
-            unitId: context.unitId,
-            subUnitId: context.unitId,
-            drawingId,
-            behindText,
-            selectable: context.selectable,
-            transform,
-            transforms: [transform],
-            customBlockRenderViewport: drawing.customBlockRenderViewport,
-            isMultiTransform,
-        });
-        if (runtimeDrawing.drawingType === DrawingTypeEnum.DRAWING_GROUP) {
-            this._collectGroupChildren(drawingId, context, behindText, isMultiTransform, new Set([drawingId]));
-        }
-    }
-
-    private _getShapePageFieldContext(context: IDrawingPositionContext, drawingType?: DrawingTypeEnum): IDocumentsConfig['pageFieldContext'] {
-        const page = this._printPage?.page ?? context.hostPage ?? context.page;
-        if (drawingType !== DrawingTypeEnum.DRAWING_SHAPE || !Number.isFinite(page.pageHeight) || page.pageNumber == null) {
-            return undefined;
-        }
-        return {
-            pageNumber: page.pageNumber,
-            pageNumberFormat: page.pageNumberFormat,
-            pageCount: this._printPage?.count ?? this._docSkeletonManagerService.getSkeleton()?.getSkeletonData()?.pages.length ?? 1,
-        };
-    }
-
-    private _collectGroupChildren(
-        groupId: string,
-        context: IDrawingPositionContext,
-        behindText: boolean,
-        isMultiTransform: BooleanNumber,
-        visited: Set<string>
-    ): void {
-        const { drawings } = collectDocDrawings(this._context.unit.getSnapshot());
-        for (const child of Object.values(drawings)) {
-            if (child.groupId !== groupId || visited.has(child.drawingId)) {
-                continue;
-            }
-            visited.add(child.drawingId);
-            const { size, positionH, positionV, angle, flipX, flipY } = child.docTransform;
-            const transform = {
-                left: positionH.posOffset ?? 0,
-                top: positionV.posOffset ?? 0,
-                width: size.width,
-                height: size.height,
-                angle,
-                flipX,
-                flipY,
-                pageFieldContext: this._getShapePageFieldContext(context, child.drawingType),
-            };
-            mergePublishedDrawing(context.updateDrawingMap, {
-                unitId: context.unitId,
-                subUnitId: context.unitId,
-                drawingId: child.drawingId,
-                behindText,
-                selectable: context.selectable,
-                transform,
-                transforms: [transform],
-                isMultiTransform,
-            });
-            this._collectGroupChildren(child.drawingId, context, behindText, isMultiTransform, visited);
-        }
-    }
-
-    private _calculateTableCellDrawingPositions(
-        unitId: string,
-        page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
-        docsLeft: number,
-        docsTop: number,
-        updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
-        baseMarginTop: number,
-        baseMarginLeft: number,
-        selectable: boolean,
-        overflowClipBounds?: IDrawingClipBounds
-    ) {
-        page.skeTables?.forEach((table) => {
-            table.rows.forEach((row) => {
-                row.cells.forEach((cell) => {
-                    if (
-                        (cell.skeDrawings?.size ?? 0) === 0 &&
-                        (cell.skeTables?.size ?? 0) === 0 &&
-                        (cell.skeColumnGroups?.size ?? 0) === 0
-                    ) {
-                        return;
-                    }
-
-                    const cellOffset = getDocsTableCellDrawingOffset(unitId, table, row, cell, this._printPage == null);
-                    const marginTop = baseMarginTop + cellOffset.top;
-                    const marginLeft = baseMarginLeft + cellOffset.left;
-
-                    this._calculateDrawingPosition(
-                        unitId,
-                        cell,
-                        docsLeft,
-                        docsTop,
-                        updateDrawingMap,
-                        marginTop,
-                        marginLeft,
-                        undefined,
-                        selectable,
-                        { left: marginLeft, top: marginTop },
-                        overflowClipBounds
-                    );
-                    this._calculateTableCellDrawingPositions(
-                        unitId,
-                        cell,
-                        docsLeft,
-                        docsTop,
-                        updateDrawingMap,
-                        marginTop,
-                        marginLeft,
-                        selectable,
-                        overflowClipBounds
-                    );
-                    this._calculateColumnGroupDrawingPositions(
-                        unitId,
-                        cell,
-                        docsLeft,
-                        docsTop,
-                        updateDrawingMap,
-                        marginTop,
-                        marginLeft,
-                        selectable,
-                        overflowClipBounds
-                    );
-                });
-            });
-        });
-    }
-
-    private _calculateColumnGroupDrawingPositions(
-        unitId: string,
-        page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
-        docsLeft: number,
-        docsTop: number,
-        updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
-        baseMarginTop: number,
-        baseMarginLeft: number,
-        selectable: boolean,
-        overflowClipBounds?: IDrawingClipBounds
-    ): void {
-        page.skeColumnGroups?.forEach((columnGroup) => {
-            columnGroup.columns.forEach((column) => {
-                const nestedPage = column.page;
-                const marginTop = baseMarginTop + columnGroup.top + column.top + nestedPage.marginTop;
-                const marginLeft = baseMarginLeft + columnGroup.left + column.left + nestedPage.marginLeft;
-                const clipOffset = { left: marginLeft, top: marginTop };
-
-                this._calculateDrawingPosition(
-                    unitId,
-                    nestedPage,
-                    docsLeft,
-                    docsTop,
-                    updateDrawingMap,
-                    marginTop,
-                    marginLeft,
-                    undefined,
-                    selectable,
-                    clipOffset,
-                    overflowClipBounds
-                );
-                this._calculateTableCellDrawingPositions(
-                    unitId,
-                    nestedPage,
-                    docsLeft,
-                    docsTop,
-                    updateDrawingMap,
-                    marginTop,
-                    marginLeft,
-                    selectable,
-                    overflowClipBounds
-                );
-                this._calculateColumnGroupDrawingPositions(
-                    unitId,
-                    nestedPage,
-                    docsLeft,
-                    docsTop,
-                    updateDrawingMap,
-                    marginTop,
-                    marginLeft,
-                    selectable,
-                    overflowClipBounds
-                );
-            });
-        });
     }
 
     private _drawingInitializeListener() {

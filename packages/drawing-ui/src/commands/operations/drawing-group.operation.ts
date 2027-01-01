@@ -14,10 +14,16 @@
  * limitations under the License.
  */
 
-import type { IDrawingParam, IOperation } from '@univerjs/core';
+import type { IDrawingParam, IOperation, Nullable } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { CommandType, DrawingTypeEnum, generateRandomId } from '@univerjs/core';
-import { DRAWING_GROUPABLE_TYPES, IDrawingManagerService, isGroupableDrawingType } from '@univerjs/drawing';
+import {
+    canGroupDrawing,
+    DRAWING_GROUPABLE_TYPES,
+    getDrawingShapeKeyByDrawingSearch,
+    IDrawingManagerService,
+    isDrawingTransformLocked,
+} from '@univerjs/drawing';
 import { getDrawingGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
 
 /**
@@ -45,7 +51,7 @@ export const SetDrawingGroupOperation: IOperation<IDrawingGroupOperationParams> 
             return false;
         }
         if (drawings.length < 2) return false;
-        if (!drawings.every((drawing) => isGroupableDrawingType(drawing.drawingType))) return false;
+        if (!drawings.every((drawing) => canGroupDrawing(drawing))) return false;
 
         const { unitId, subUnitId } = drawings[0];
 
@@ -95,8 +101,80 @@ export interface ICancelDrawingGroupOperationParams {
     drawings?: IDrawingParam[];
 }
 
+function hasLockedDrawingInGroup(
+    group: IDrawingParam,
+    drawingManagerService: IDrawingManagerService,
+    visited = new Set<string>()
+): boolean {
+    const key = getDrawingShapeKeyByDrawingSearch(group);
+    if (visited.has(key)) {
+        return false;
+    }
+    visited.add(key);
+
+    if (isDrawingTransformLocked(group)) {
+        return true;
+    }
+
+    const storedGroup = drawingManagerService.getDrawingByParam({
+        unitId: group.unitId,
+        subUnitId: group.subUnitId,
+        drawingId: group.drawingId,
+    });
+    if (storedGroup != null && isDrawingTransformLocked(storedGroup)) {
+        return true;
+    }
+
+    const children = drawingManagerService.getDrawingsByGroup({
+        unitId: group.unitId,
+        subUnitId: group.subUnitId,
+        drawingId: group.drawingId,
+    });
+    for (const child of children) {
+        if (isDrawingTransformLocked(child)) {
+            return true;
+        }
+        if (child.drawingType === DrawingTypeEnum.DRAWING_GROUP && hasLockedDrawingInGroup(child, drawingManagerService, visited)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+export function canUngroupDrawing(
+    drawing: Nullable<IDrawingParam>,
+    drawingManagerService: IDrawingManagerService
+): drawing is IDrawingParam {
+    if (drawing == null || drawing.drawingType !== DrawingTypeEnum.DRAWING_GROUP || drawing.transform === null) {
+        return false;
+    }
+
+    const objects = drawingManagerService.getDrawingsByGroup({
+        unitId: drawing.unitId,
+        subUnitId: drawing.subUnitId,
+        drawingId: drawing.drawingId,
+    });
+    if (objects.length === 0) {
+        return false;
+    }
+
+    return !hasLockedDrawingInGroup(drawing, drawingManagerService);
+}
+
+export function canUngroupSelectedDrawings(
+    drawings: readonly Nullable<IDrawingParam>[],
+    drawingManagerService: IDrawingManagerService
+): boolean {
+    const selectedGroups = drawings.filter(
+        (drawing): drawing is IDrawingParam => drawing?.drawingType === DrawingTypeEnum.DRAWING_GROUP
+    );
+    return selectedGroups.length > 0 && selectedGroups.every((group) => canUngroupDrawing(group, drawingManagerService));
+}
+
 /**
- * Ungroup the selected groups. The selected drawings must be at least 1 group selected.
+ * Ungroup the selected groups. The selected drawings must include at least 1 group,
+ * and every selected group and its descendants must be editable.
  */
 export const CancelDrawingGroupOperation: IOperation<ICancelDrawingGroupOperationParams> = {
     id: 'drawing.operation.cancel-drawing-group',
@@ -104,41 +182,41 @@ export const CancelDrawingGroupOperation: IOperation<ICancelDrawingGroupOperatio
     handler: (accessor, params) => {
         const drawingManagerService = accessor.get(IDrawingManagerService);
         const drawings = params.drawings || drawingManagerService.getFocusDrawings();
+        const selectedGroups = drawings.filter((drawing) => drawing.drawingType === DrawingTypeEnum.DRAWING_GROUP);
 
-        const groupParams = drawings
-            .map((drawing) => {
-                if (drawing.drawingType !== DrawingTypeEnum.DRAWING_GROUP) return null;
+        if (selectedGroups.length === 0) return false;
 
-                const { unitId, subUnitId, drawingId, transform: groupTransform = { width: 0, height: 0 }, groupBaseBound } = drawing;
-                if (groupTransform === null) return null;
+        const groupParams: IDrawingGroupUpdateParam[] = [];
+        for (const drawing of selectedGroups) {
+            if (!canUngroupDrawing(drawing, drawingManagerService)) {
+                return false;
+            }
 
-                const objects = drawingManagerService.getDrawingsByGroup({ unitId, subUnitId, drawingId });
-                if (objects.length === 0) return null;
+            const { unitId, subUnitId, drawingId, groupBaseBound } = drawing;
+            const groupTransform = drawing.transform ?? { width: 0, height: 0 };
 
-                const children = objects.map((object) => {
-                    const { transform } = object;
-                    const { unitId, subUnitId, drawingId } = object;
-                    const newTransform = transformObjectOutOfGroup(transform || {}, groupTransform, groupTransform.width || 0, groupTransform.height || 0, groupBaseBound);
-                    return {
-                        unitId,
-                        subUnitId,
-                        drawingId,
-                        transform: {
-                            ...transform,
-                            ...newTransform,
-                        },
-                        groupId: undefined,
-                    };
-                });
-
+            const objects = drawingManagerService.getDrawingsByGroup({ unitId, subUnitId, drawingId });
+            const children = objects.map((object) => {
+                const { transform } = object;
+                const { unitId, subUnitId, drawingId } = object;
+                const newTransform = transformObjectOutOfGroup(transform || {}, groupTransform, groupTransform.width || 0, groupTransform.height || 0, groupBaseBound);
                 return {
-                    parent: drawing,
-                    children,
-                } as IDrawingGroupUpdateParam;
-            })
-            .filter((o) => o !== null);
+                    unitId,
+                    subUnitId,
+                    drawingId,
+                    transform: {
+                        ...transform,
+                        ...newTransform,
+                    },
+                    groupId: undefined,
+                };
+            });
 
-        if (groupParams.length === 0) return false;
+            groupParams.push({
+                parent: drawing,
+                children,
+            } as IDrawingGroupUpdateParam);
+        }
 
         drawingManagerService.featurePluginUngroupUpdateNotification(groupParams);
 

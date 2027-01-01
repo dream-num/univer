@@ -27,6 +27,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { RichTextEditingMutation } from '@univerjs/docs';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
+import { findDocDrawing } from '../../services/doc-drawing-source';
 
 export type ISetDocDrawingArrangeCommandParams = IDrawingOrderMapParam & (
     { arrangeType: ArrangeTypeEnum; zOrder?: never }
@@ -148,7 +150,15 @@ export const SetDocDrawingArrangeCommand: ICommand = {
         const documentDataModel = accessor.get(IUniverInstanceService)
             .getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
         const drawingOrder = documentDataModel?.getDrawingsOrder();
-        if (!drawingOrder) {
+        if (!documentDataModel || !drawingOrder) {
+            return false;
+        }
+
+        const snapshot = documentDataModel.getSnapshot();
+        if (drawingIds.some((drawingId) => {
+            const drawing = findDocDrawing(snapshot, drawingId)?.drawing;
+            return drawing != null && isDrawingTransformLocked(drawing);
+        })) {
             return false;
         }
 

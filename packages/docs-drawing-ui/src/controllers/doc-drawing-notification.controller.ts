@@ -58,7 +58,7 @@ interface IAddOrRemoveDrawing {
     drawing?: IDocDrawing;
 }
 
-// Only whole drawing entries add/remove render objects; field edits are synchronized after the mutation.
+// Only whole drawing entries (or whole drawings map replacements) add/remove render objects; field edits are synchronized after the mutation.
 function getAddOrRemoveDrawings(actions: JSONXActions): Nullable<IAddOrRemoveDrawing[]> {
     if (JSONX.isNoop(actions)) {
         return null;
@@ -67,10 +67,26 @@ function getAddOrRemoveDrawings(actions: JSONXActions): Nullable<IAddOrRemoveDra
     const cursor = JSON1.type.readCursor(actions);
     cursor.traverse(null, () => {
         const path = cursor.getPath();
-        if (path.length !== 2 || path[0] !== 'drawings' || typeof path[1] !== 'string') {
+        if (path[0] !== 'drawings') {
             return;
         }
         const component = cursor.getComponent();
+        if (path.length === 1) {
+            if (component?.r && typeof component.r === 'object' && !Array.isArray(component.r)) {
+                for (const drawingId of Object.keys(component.r as Record<string, unknown>)) {
+                    drawings.push({ type: 'remove', drawingId });
+                }
+            }
+            if (component?.i && typeof component.i === 'object' && !Array.isArray(component.i)) {
+                for (const [drawingId, drawing] of Object.entries(component.i as Record<string, IDocDrawing>)) {
+                    drawings.push({ type: 'add', drawingId, drawing });
+                }
+            }
+            return;
+        }
+        if (path.length !== 2 || typeof path[1] !== 'string') {
+            return;
+        }
         if (component?.r !== undefined) {
             drawings.push({ type: 'remove', drawingId: path[1] });
         }
@@ -167,32 +183,6 @@ export class DocDrawingAddRemoveController extends Disposable {
     private _commandExecutedListener() {
         this.disposeWithMe(
             this._commandService.beforeCommandExecuted((command: ICommandInfo) => {
-                if (command.id !== RichTextEditingMutation.id) {
-                    return;
-                }
-
-                const params = command.params as IRichTextEditingMutationParams;
-                const { unitId, actions, isSync, syncer } = params;
-
-                const addOrRemoveDrawings = getAddOrRemoveDrawings(actions);
-                if (addOrRemoveDrawings != null) {
-                    for (const { type, drawingId, drawing } of addOrRemoveDrawings) {
-                        if (isSync && drawing?.unitId === syncer) {
-                            continue;
-                        }
-
-                        if (type === 'add') {
-                            this._addDrawings(unitId, [drawing!]);
-                        } else {
-                            this._removeDrawings(unitId, [drawingId]);
-                        }
-                    }
-                }
-            })
-        );
-
-        this.disposeWithMe(
-            this._commandService.beforeCommandExecuted((command: ICommandInfo) => {
                 if (command.id !== UpdateDocDrawingWrappingStyleCommand.id) {
                     return;
                 }
@@ -208,7 +198,25 @@ export class DocDrawingAddRemoveController extends Disposable {
                 }
 
                 const params = command.params as IRichTextEditingMutationParams;
-                const { unitId, actions } = params;
+                const { unitId, actions, isSync, syncer } = params;
+                if (JSONX.isNoop(actions) || (Array.isArray(actions) && actions.length === 0)) {
+                    return;
+                }
+
+                const addOrRemoveDrawings = getAddOrRemoveDrawings(actions);
+                if (addOrRemoveDrawings != null) {
+                    for (const { type, drawingId, drawing } of addOrRemoveDrawings) {
+                        if (isSync && drawing?.unitId === syncer) {
+                            continue;
+                        }
+
+                        if (type === 'add') {
+                            this._addDrawings(unitId, [drawing!]);
+                        } else {
+                            this._removeDrawings(unitId, [drawingId]);
+                        }
+                    }
+                }
                 let changedNotes = false;
                 if (!JSONX.isNoop(actions)) {
                     const cursor = JSON1.type.readCursor(actions);

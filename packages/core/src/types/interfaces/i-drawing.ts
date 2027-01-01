@@ -98,6 +98,8 @@ export enum DrawingTypeEnum {
     DRAWING_TIMELINE = 11,
     /** Independent Office attachment; its preview image is separate from its original file. */
     DRAWING_OLE = 12,
+    /** Independent vector text drawing object (for example, a document text watermark). */
+    DRAWING_VECTOR_TEXT = 13,
 }
 
 export type DrawingType = DrawingTypeEnum | number;

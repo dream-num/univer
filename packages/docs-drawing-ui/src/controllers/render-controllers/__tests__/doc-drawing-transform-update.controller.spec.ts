@@ -517,9 +517,10 @@ describe('DocDrawingTransformUpdateController', () => {
             const imageIo = univer.__getInjector().get(IImageIoService);
             vi.spyOn(imageIo, 'getImageSourceCache').mockReturnValue(null);
             let imageRequests = 0;
+            const resolvedImageUrl = 'data:image/png;base64,header';
             vi.spyOn(imageIo, 'getImage').mockImplementation(async () => {
                 imageRequests++;
-                return imageRequests === 2 ? secondImage : '';
+                return imageRequests === 2 ? secondImage : resolvedImageUrl;
             });
             expect(commands.syncExecuteCommand(RichTextEditingMutation.id, {
                 unitId: render.unitId,
@@ -543,7 +544,7 @@ describe('DocDrawingTransformUpdateController', () => {
             }]);
             expect(transformer.getSelectedObjectMap().get(keys[0])).toBe(render.scene.getObject(keys[0]));
             transformer.refreshControls();
-            finishSecondImage('');
+            finishSecondImage(resolvedImageUrl);
             await vi.advanceTimersByTimeAsync(1);
 
             expect([...transformer.getSelectedObjectMap().keys()]).toEqual(keys);
@@ -551,7 +552,7 @@ describe('DocDrawingTransformUpdateController', () => {
                 expect(transformer.getSelectedObjectMap().get(key)).toBe(render.scene.getObject(key));
             });
         } finally {
-            finishSecondImage('');
+            finishSecondImage('data:image/png;base64,header');
             univer.dispose();
             vi.restoreAllMocks();
             vi.useRealTimers();
@@ -1374,11 +1375,60 @@ describe('DocDrawingTransformUpdateController', () => {
 
     it('anchors footer drawings at the same bottom-aligned origin as footer text', () => {
         const controller = Object.create(DocDrawingTransformUpdateController.prototype);
-        controller._collectSegmentDrawingPositions = vi.fn();
-        const page = { pageWidth: 800, pageHeight: 1100, marginLeft: 50, marginBottom: 70, footerId: 'footer' };
-        const footer = { height: 16, marginTop: 5, marginBottom: 30 };
-        controller._collectPublishedPageDrawingPositions('doc', page, new Map(), new Map([['footer', new Map([[800, footer]])]]), 0, 0, {});
-        expect(controller._collectSegmentDrawingPositions.mock.calls[0][5]).toBe(1054);
+        controller._context = {
+            unit: { getSnapshot: () => ({ drawings: {} }) },
+        };
+        controller._liquid = new Liquid();
+        const footerDrawing = {
+            aLeft: 10,
+            aTop: 4,
+            width: 20,
+            height: 12,
+            angle: 0,
+            drawingId: 'footer-drawing',
+            drawingOrigin: {
+                layoutType: PositionedObjectLayoutType.INLINE,
+                behindDoc: BooleanNumber.FALSE,
+                docTransform: { positionH: {}, positionV: {} },
+            },
+        };
+        const page = {
+            pageWidth: 800,
+            pageHeight: 1100,
+            marginLeft: 50,
+            marginTop: 40,
+            marginBottom: 70,
+            footerId: 'footer',
+            skeDrawings: new Map(),
+            skeTables: new Map(),
+            skeColumnGroups: new Map(),
+        };
+        const footer = {
+            height: 16,
+            marginTop: 5,
+            marginBottom: 30,
+            pageWidth: 800,
+            pageHeight: 16,
+            skeDrawings: new Map([['footer-drawing', footerDrawing]]),
+            skeTables: new Map(),
+            skeColumnGroups: new Map(),
+        };
+        const published = {} as Record<string, { transform: { left: number; top: number } }>;
+        controller._collectPublishedPageDrawingPositions(
+            'doc',
+            page,
+            new Map(),
+            new Map([['footer', new Map([[800, footer]])]]),
+            0,
+            0,
+            published,
+            1
+        );
+        // Footer bottom-aligned origin is pageHeight(1100) - footer.marginBottom(30) - footer.height(16) = 1054.
+        expect(published['footer-drawing'].transform).toMatchObject({
+            left: 50 + 10,
+            top: 1054 + 4,
+        });
     });
 
     it('allows floating pictures to overflow a cell without crossing the document page', () => {

@@ -364,4 +364,37 @@ describe('image extra', () => {
         image.dispose();
         canvas.dispose();
     });
+
+    it('detaches and ignores stale load/error callbacks after setNative replaces the underlying element', () => {
+        const fail = vi.fn();
+        const success = vi.fn();
+        const image = new Image('img-stale-native', {
+            url: 'https://example.com/slow.png',
+            left: 0,
+            top: 0,
+            width: 80,
+            height: 40,
+            fail,
+            success,
+        });
+        const oldNative = image.getNative()!;
+        const oldOnError = oldNative.onerror;
+        const oldOnLoad = oldNative.onload;
+        expect(oldOnError).toBeTypeOf('function');
+        expect(oldOnLoad).toBeTypeOf('function');
+
+        const replacement = createNativeImage(120, 60, 'data:image/png;base64,washed');
+        image.setNative(replacement);
+
+        expect(oldNative.onerror).toBeNull();
+        expect(oldNative.onload).toBeNull();
+
+        // Even if the browser had already queued the stale handlers before replacement, invoking them must not clobber the new bitmap.
+        oldOnError!.call(oldNative, new Event('error'));
+        oldOnLoad!.call(oldNative, new Event('load'));
+
+        expect(image.getNative()).toBe(replacement);
+        expect(fail).not.toHaveBeenCalled();
+        expect(success).not.toHaveBeenCalled();
+    });
 });

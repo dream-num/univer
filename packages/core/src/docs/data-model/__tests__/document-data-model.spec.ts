@@ -223,4 +223,30 @@ describe('document footnote segments', () => {
         expect(validateDocumentStructure(document.getSnapshot()).map((issue) => issue.code)).toContain('missing-note');
         document.dispose();
     });
+
+    it('synchronizes and disposes only affected header models on single-root JSONX actions (S0d)', () => {
+        const document = createDocument();
+        const jsonX = JSONX.getInstance();
+        document.apply(jsonX.replaceOp(['headers'], document.getSnapshot().headers, {
+            h1: { headerId: 'h1', body: body('Header 1') },
+            h2: { headerId: 'h2', body: body('Header 2') },
+        }));
+        const firstModel = document.headerModelMap.get('h1');
+        const secondModel = document.headerModelMap.get('h2');
+        expect(firstModel?.getBody()?.dataStream).toBe('Header 1\r\n');
+        expect(secondModel?.getBody()?.dataStream).toBe('Header 2\r\n');
+
+        // Single-root insert of a new header h3 should not replace unrelated h1/h2 models.
+        document.apply(jsonX.insertOp(['headers', 'h3'], { headerId: 'h3', body: body('Header 3') }));
+        expect(document.headerModelMap.get('h1')).toBe(firstModel);
+        expect(document.headerModelMap.get('h2')).toBe(secondModel);
+        expect(document.headerModelMap.get('h3')?.getBody()?.dataStream).toBe('Header 3\r\n');
+
+        // Single-root removal of h1 removes and disposes h1 while keeping h2 and h3 intact.
+        document.apply(jsonX.removeOp(['headers', 'h1'], document.getSnapshot().headers?.h1));
+        expect(document.headerModelMap.get('h1')).toBeUndefined();
+        expect(document.headerModelMap.get('h2')).toBe(secondModel);
+        expect(document.headerModelMap.get('h3')?.getBody()?.dataStream).toBe('Header 3\r\n');
+        document.dispose();
+    });
 });

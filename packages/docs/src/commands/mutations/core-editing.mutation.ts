@@ -238,6 +238,7 @@ function resetDocumentViewModel(
 
 function scheduleDocumentSelectionUpdate(
     selectionManager: DocSelectionManagerService,
+    documentDataModel: DocumentDataModel,
     params: IRichTextEditingMutationParams,
     isSync: boolean
 ): void {
@@ -253,6 +254,10 @@ function scheduleDocumentSelectionUpdate(
         collapsed: textRange.startOffset === textRange.endOffset,
         isActive: index === textRanges.length - 1,
     }));
+    // Do not restore a selection into a header, footer, or note segment that was just removed (for example on undo).
+    if (logicalTextRanges.some((range) => range.segmentId && documentDataModel.getSelfOrHeaderFooterModel(range.segmentId) == null)) {
+        return;
+    }
     if (currentSelection != null) {
         // Advance logical intent with the mutation. Only its visual refresh is
         // deferred; a later input or pointer selection must supersede this one.
@@ -364,7 +369,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         // Publish reference deletion and note cleanup in the same deterministic mutation.
         params.actions = appliedActions;
         resetDocumentViewModel(documentViewModel, documentDataModel, segmentId, appliedActions, preservesStructure);
-        scheduleDocumentSelectionUpdate(docSelectionManagerService, params, isSync);
+        scheduleDocumentSelectionUpdate(docSelectionManagerService, documentDataModel, params, isSync);
 
         // Step 4: Emit state change event.
         const changeState: IDocStateChangeInfo = {

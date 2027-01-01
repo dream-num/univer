@@ -16,11 +16,20 @@
 
 import type { IDrawingParam, ImageSourceType, ISrcRect, Nullable, Serializable } from '@univerjs/core';
 
+export interface IImageLuminance {
+    /** OOXML a:lum bright attribute in 1/100000 units (for example, 70000 for Word washout). */
+    bright?: number;
+    /** OOXML a:lum contrast attribute in 1/100000 units (for example, -70000 for Word washout). */
+    contrast?: number;
+}
+
 export interface IImageData extends IDrawingParam {
     imageSourceType: ImageSourceType;
     source: string;
     /** Whole-image opacity from 0 (transparent) through 1 (opaque). Defaults to 1. */
     opacity?: number;
+    /** Non-destructive brightness/contrast adjustment preserved from Office pictures (OOXML a:lum). */
+    luminance?: IImageLuminance;
     /**
      * 20.1.8.55 srcRect (Source Rectangle)
      */

@@ -15,7 +15,6 @@
  */
 
 import type { IAccessor, ICellData, ICommand, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import type { ISheetCommandSharedParams } from '../utils/interface';
 import {
     CommandType,
     ICommandService,
@@ -27,6 +26,7 @@ import {
     sequenceExecute,
     Tools,
 } from '@univerjs/core';
+import type { ISheetCommandSharedParams } from '../utils/interface';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
@@ -103,6 +103,16 @@ export const SetRangeValuesCommand: ICommand = {
             subUnitId,
             cellValue: Tools.deepClone(realCellValue ?? cellValue.getMatrix()),
         };
+        if (worksheet.getSpanModel().getRuntimeSpanSource()?.hasRanges) {
+            let blocked = false;
+            new ObjectMatrix(setRangeValuesMutationRedoParams.cellValue).forValue((row, column) => {
+                if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: row, endRow: row, startColumn: column, endColumn: column })) {
+                    blocked = true;
+                    return false;
+                }
+            });
+            if (blocked) return false;
+        }
         // User formula replacement starts fresh; internal reference mutations retain their type.
         new ObjectMatrix(setRangeValuesMutationRedoParams.cellValue).forValue((row, col, cell) => {
             if (cell?.f !== undefined && cell.f !== worksheet.getCell(row, col)?.f) {

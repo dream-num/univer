@@ -69,6 +69,7 @@ import {
 import { WorksheetPermissionService } from './services/permission/worksheet-permission/worksheet-permission.service';
 import { SheetRangeThemeService } from './services/range-theme.service';
 import { RefRangeService } from './services/ref-range/ref-range.service';
+import { RuntimeSpanService } from './services/runtime-span/runtime-span.service';
 import { SheetsSelectionsService } from './services/selections/selection.service';
 import { SheetInterceptorService } from './services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from './skeleton/skeleton.service';
@@ -129,6 +130,7 @@ export class UniverSheetsPlugin extends Plugin {
             [SheetInterceptorService],
             [SheetRangeThemeService],
             [SheetSkeletonService],
+            [RuntimeSpanService],
 
             // controllers
             [BasicWorksheetController],

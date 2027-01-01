@@ -14,12 +14,32 @@
  * limitations under the License.
  */
 
+import { Injector } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { toggleReferenceAbsoluteAtCursor } from '../reference-absolute';
 
 describe('toggleReferenceAbsoluteAtCursor', () => {
-    const lexerTreeBuilder = new LexerTreeBuilder();
+    let lexerTreeBuilder: LexerTreeBuilder;
+    beforeEach(() => {
+        const injector = new Injector([[LexerTreeBuilder]]);
+        onTestFinished(() => injector.dispose());
+        lexerTreeBuilder = injector.get(LexerTreeBuilder);
+    });
+
+    it('cycles only the anchor inside GETPIVOTDATA while preserving field and item strings', () => {
+        const original = '=GETPIVOTDATA("A1",Report!$B$4,"City","C3")';
+        let formula = original;
+        const offset = original.indexOf('$B$4') + 2;
+        for (let index = 0; index < 4; index++) {
+            const result = toggleReferenceAbsoluteAtCursor(lexerTreeBuilder, formula, offset);
+            expect(result).not.toBeNull();
+            formula = result!.formulaText;
+            expect(formula).toContain('"A1",Report!');
+            expect(formula).toContain(',"City","C3")');
+        }
+        expect(formula).toBe(original);
+    });
 
     it('cycles a single reference through all Excel absolute states', () => {
         let formulaText = '=A1';

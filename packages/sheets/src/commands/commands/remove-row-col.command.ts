@@ -112,6 +112,7 @@ export const RemoveRowByRangeCommand: ICommand<IRemoveRowByRangeCommandParams> =
         if (!visibleRanges.length) {
             return false;
         }
+        if (visibleRanges.some((range) => worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: range.startRow, endRow: Number.MAX_SAFE_INTEGER, startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER }))) return false;
 
         const undoMutations: IMutationInfo[] = [];
         const afterUndoMutations: IMutationInfo[] = [];
@@ -255,6 +256,7 @@ export const RemoveColByRangeCommand: ICommand<IRemoveColByRangeCommandParams> =
         const sheetInterceptorService = accessor.get(SheetInterceptorService);
         const { range, unitId, subUnitId } = params;
         // col count
+        if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn: range.startColumn, endColumn: Number.MAX_SAFE_INTEGER })) return false;
         const removeColParams: IRemoveColMutationParams = {
             unitId,
             subUnitId,

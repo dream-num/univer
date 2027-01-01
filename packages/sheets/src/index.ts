@@ -220,6 +220,7 @@ export type {
 } from './commands/commands/set-row-visible.command';
 export {
     AFFECT_LAYOUT_STYLES,
+    isCellTextStyleEnabled,
     ResetBackgroundColorCommand,
     ResetTextColorCommand,
     SetBackgroundColorCommand,
@@ -640,6 +641,8 @@ export {
     runRefRangeMutations,
 } from './services/ref-range/util';
 export type { MutationsAffectRange } from './services/ref-range/util';
+export { RuntimeSpanService } from './services/runtime-span/runtime-span.service';
+export type { IRuntimeSpanPublication, IRuntimeSpanSourceKey, RuntimeSpanChange, RuntimeSpanUpdateResult } from './services/runtime-span/runtime-span.service';
 export * from './services/selections';
 export { getNextPrimaryCell } from './services/selections/move-active-cell-util';
 export {

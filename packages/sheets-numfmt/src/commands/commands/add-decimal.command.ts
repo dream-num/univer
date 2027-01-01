@@ -15,10 +15,9 @@
  */
 
 import type { IAccessor, ICommand } from '@univerjs/core';
-import type { INumfmtItemWithCache } from '@univerjs/sheets';
-import type { ISetNumfmtCommandParams } from './set-numfmt.command';
 import { CellValueType, CommandType, ICommandService, isDefaultFormat, IUniverInstanceService, Range } from '@univerjs/core';
-import { getSheetCommandTarget, INumfmtService, SheetsSelectionsService } from '@univerjs/sheets';
+import { getSheetCommandTarget, SheetsSelectionsService } from '@univerjs/sheets';
+import type { ISetNumfmtCommandParams } from './set-numfmt.command';
 import { getDecimalFromPattern, setPatternDecimal } from '../../utils/decimal';
 import { getScientificNotationFormatFromCell, isScientificNotationNumericCell } from '../../utils/scientific-notation';
 import { SetNumfmtCommand } from './set-numfmt.command';
@@ -29,7 +28,6 @@ export const AddDecimalCommand: ICommand = {
     handler: async (accessor: IAccessor) => {
         const commandService = accessor.get(ICommandService);
         const selectionManagerService = accessor.get(SheetsSelectionsService);
-        const numfmtService = accessor.get(INumfmtService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const selections = selectionManagerService.getCurrentSelections();
         if (!selections || !selections.length) {
@@ -39,14 +37,14 @@ export const AddDecimalCommand: ICommand = {
         const target = getSheetCommandTarget(univerInstanceService);
         if (!target) return false;
 
-        const { unitId, subUnitId } = target;
+        const { worksheet } = target;
 
         let maxDecimals = 0;
         selections.forEach((selection) => {
             Range.foreach(selection.range, (row, col) => {
-                const numfmtValue = numfmtService.getValue(unitId, subUnitId, row, col);
+                const numfmtValue = worksheet.getCellStyle(row, col)?.n;
                 if (!numfmtValue) {
-                    const cell = target.worksheet.getCellRaw(row, col);
+                    const cell = worksheet.getCell(row, col);
                     if (isScientificNotationNumericCell(cell)) {
                         maxDecimals = Math.max(maxDecimals, getDecimalFromPattern(getScientificNotationFormatFromCell(cell)));
                         return;
@@ -73,9 +71,9 @@ export const AddDecimalCommand: ICommand = {
 
         selections.forEach((selection) => {
             Range.foreach(selection.range, (row, col) => {
-                const numfmtValue = numfmtService.getValue(unitId, subUnitId, row, col);
-                if (isDefaultFormat(numfmtValue?.pattern)) {
-                    const cell = target.worksheet.getCellRaw(row, col);
+                const numfmtValue = worksheet.getCellStyle(row, col)?.n;
+                if (!numfmtValue || isDefaultFormat(numfmtValue.pattern)) {
+                    const cell = worksheet.getCell(row, col);
                     // General scientific notation numbers switch to scientific format before changing decimals.
                     values.push({
                         row,
@@ -83,9 +81,9 @@ export const AddDecimalCommand: ICommand = {
                         pattern: isScientificNotationNumericCell(cell) ? setPatternDecimal(getScientificNotationFormatFromCell(cell), decimals) : defaultPattern,
                     });
                 } else {
-                    const decimals = getDecimalFromPattern((numfmtValue as INumfmtItemWithCache).pattern);
-                    const pattern = setPatternDecimal((numfmtValue as INumfmtItemWithCache).pattern, decimals + 1);
-                    pattern !== (numfmtValue as INumfmtItemWithCache).pattern &&
+                    const decimals = getDecimalFromPattern(numfmtValue.pattern);
+                    const pattern = setPatternDecimal(numfmtValue.pattern, decimals + 1);
+                    pattern !== numfmtValue.pattern &&
                         values.push({
                             row,
                             col,

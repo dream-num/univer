@@ -1802,7 +1802,7 @@ export class FWorksheet extends FBaseInitialable {
      * ```
      */
     getMergeData(): FRange[] {
-        return this._worksheet.getMergeData().map((merge) => this._injector.createInstance(FRange, this._workbook, this._worksheet, merge));
+        return this._worksheet.getEffectiveMergeData().map((merge) => this._injector.createInstance(FRange, this._workbook, this._worksheet, merge));
     }
 
     /**
@@ -1821,8 +1821,7 @@ export class FWorksheet extends FBaseInitialable {
      * ```
      */
     getMergedRanges(): FRange[] {
-        const snapshot = this._worksheet.getSnapshot();
-        return snapshot.mergeData.map((merge) => this._injector.createInstance(FRange, this._workbook, this._worksheet, merge));
+        return this._worksheet.getEffectiveMergeData().map((merge) => this._injector.createInstance(FRange, this._workbook, this._worksheet, merge));
     }
 
     /**

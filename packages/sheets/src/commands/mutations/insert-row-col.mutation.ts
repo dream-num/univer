@@ -67,6 +67,7 @@ export const InsertRowMutation: IMutation<IInsertRowMutationParams> = {
         // remove cells contents by directly mutating worksheetCellMatrix
         const cellMatrix = worksheet.getCellMatrix();
         cellMatrix.insertRows(startRow, insertedRowCount);
+        worksheet.getSpanModel().invalidateRuntimeSpans({ startRow, endRow: Number.MAX_SAFE_INTEGER, startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER });
 
         return true;
     },
@@ -115,6 +116,7 @@ export const InsertColMutation: IMutation<IInsertColMutationParams> = {
         // remove cells contents by directly mutating worksheetCellMatrix
         const cellMatrix = worksheet.getCellMatrix();
         cellMatrix.insertColumns(range.startColumn, insertedColumnCount);
+        worksheet.getSpanModel().invalidateRuntimeSpans({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn, endColumn: Number.MAX_SAFE_INTEGER });
 
         return true;
     },

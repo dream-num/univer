@@ -19,14 +19,16 @@
 import type { IRange, Workbook } from '@univerjs/core';
 import type { Editor } from '@univerjs/docs-ui';
 import type { ISelectionWithCoord, ISetSelectionsOperationParams } from '@univerjs/sheets';
-import type { RefObject } from 'react';
-import type { IRefSelection } from './use-highlight';
+import type { MutableRefObject, RefObject } from 'react';
 import {
     DisposableCollection,
+    DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+    DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     FOCUSING_FX_BAR_EDITOR,
     ICommandService,
     IContextService,
     IUniverInstanceService,
+    Quantity,
     Rectangle,
     ThemeService,
     UniverInstanceType,
@@ -46,11 +48,15 @@ import {
 } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IRefSelectionsService, SetSelectionsOperation } from '@univerjs/sheets';
-import { SheetSkeletonManagerService } from '@univerjs/sheets-ui';
+import { IEditorBridgeService, SetCellEditVisibleOperation, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo } from 'react';
 import { merge } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
+import type { FormulaReferenceExpressionResult } from '../../../services/formula-reference-expression.service';
+import type { IFormulaReferenceExpressionState } from '../utils/formula-reference-expression';
+import type { IRefSelection } from './use-highlight';
+import { FormulaReferenceExpressionService } from '../../../services/formula-reference-expression.service';
 import { RefSelectionsRenderService } from '../../../services/render-services/ref-selections.render.service';
 import {
     findIndexFromSequenceNodes,
@@ -59,6 +65,11 @@ import {
 import { getOffsetFromSequenceNodes } from '../../range-selector/utils/get-offset-from-sequence-nodes';
 import { sequenceNodeToText } from '../../range-selector/utils/sequence-node-to-text';
 import { unitRangesToText } from '../../range-selector/utils/unit-ranges-to-text';
+import {
+    getFormulaReferenceExpressionFragment,
+    replaceFormulaReferenceExpression,
+    waitForFormulaReferenceExpression,
+} from '../utils/formula-reference-expression';
 import { FormulaSelectingType, resolveFormulaSelectionWorkbook } from './use-formula-selection';
 import { calcHighlightRanges } from './use-highlight';
 import { isFormulaEditorInteractionOwner } from './use-left-and-right-arrow';
@@ -119,6 +130,16 @@ export function getSelectionsForFormulaRefUpdate(
 
 export function getLastFormulaSelection(selections: IRange[]): IRange | undefined {
     return selections[selections.length - 1];
+}
+
+/** After matching the reference's sheet, retain syntax for a range that the gesture did not change. */
+export function getFormulaReferenceTextForSelection(
+    reference: string,
+    referenceRange: IRange,
+    selection: IRange,
+    serializeSelection: (range: IRange) => string
+): string {
+    return Rectangle.equals(referenceRange, selection) ? reference : serializeSelection(selection);
 }
 
 export interface ISelectionChangeDuplicateEndGuard<TSelection> {
@@ -268,7 +289,8 @@ export const useSheetSelectionChange = (
     listenSelectionSet: boolean,
     editor?: Editor,
     handleRangeChange: ((refString: string, offset: number, isEnd: boolean, isModify?: boolean) => void) = () => {},
-    allowMissingEditorFocus = false
+    allowMissingEditorFocus = false,
+    expressionStateRef?: MutableRefObject<IFormulaReferenceExpressionState>
 ) => {
     const renderManagerService = useDependency(IRenderManagerService);
     const univerInstanceService = useDependency(IUniverInstanceService);
@@ -278,12 +300,17 @@ export const useSheetSelectionChange = (
     const editorService = useDependency(IEditorService);
     const themeService = useDependency(ThemeService);
     const lexerTreeBuilder = useDependency(LexerTreeBuilder);
+    const expressionService = useDependency(FormulaReferenceExpressionService, Quantity.OPTIONAL);
+    const editorBridge = useDependency(IEditorBridgeService, Quantity.OPTIONAL);
+
+    useEffect(() => {
+        if (!isFocus && expressionStateRef) expressionStateRef.current.fragment = undefined;
+    }, [expressionStateRef, isFocus]);
 
     const workbook = univerInstanceService.getUnit<Workbook>(unitId);
     const getSheetNameById = useEvent((unitId: string, sheetId: string) => univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(sheetId)?.getName() ?? '');
-    const sheetName = useMemo(() => getSheetNameById(unitId, subUnitId), [getSheetNameById, subUnitId, unitId]);
     const activeSheet = useObservable(workbook?.activeSheet$);
-    const contextRef = useStateRef({ activeSheet, sheetName });
+    const contextRef = useStateRef({ activeSheet });
     const currentUnit = useObservable(useMemo(() => univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET), [univerInstanceService]));
     const activeWorkbook = resolveFormulaSelectionWorkbook(currentUnit, workbook);
     const render = renderManagerService.getRenderUnitById(activeWorkbook?.getUnitId() ?? unitId);
@@ -292,7 +319,7 @@ export const useSheetSelectionChange = (
     const refSelectionsService = useDependency(IRefSelectionsService);
     const duplicateEndGuard = useMemo(() => getSharedSelectionChangeDuplicateEndGuard(`${unitId}:${subUnitId}`), [subUnitId, unitId]);
     // eslint-disable-next-line complexity
-    const onSelectionsChange = useEvent((selections: IRange[], isEnd: boolean, isCtrlAddMode?: boolean) => {
+    const onSelectionsChange = useEvent((selections: IRange[], isEnd: boolean, isCtrlAddMode?: boolean, isControlEdit = false) => {
         if (!editor || !isFormulaEditorInteractionOwner(editorService.getFocusId(), editor.getEditorId(), {
             fxBarFocused: contextService.getContextValue(FOCUSING_FX_BAR_EDITOR),
             allowMissingFocus: allowMissingEditorFocus,
@@ -302,10 +329,28 @@ export const useSheetSelectionChange = (
 
         const ctx = prepareSelectionChangeContext({ editor, lexerTreeBuilder });
         if (!ctx) return;
+        // Renaming keeps the sheet ID and editor alive, so resolve its name for this input.
+        const sheetName = getSheetNameById(unitId, subUnitId);
         const { nodeIndex, updatingRefIndex, formulaText, sequenceNodes, offset } = ctx;
-        const isAddingReference = isSelectingRef.current === FormulaSelectingType.NEED_ADD ||
+        // Reference handles edit an actual lexer reference, even at the end of a generated function.
+        if (isControlEdit && expressionStateRef) expressionStateRef.current.fragment = undefined;
+        const fragment = getFormulaReferenceExpressionFragment(expressionStateRef?.current, formulaText, offset);
+        if (fragment) {
+            const range = getLastFormulaSelection(selections);
+            if (!range) return;
+            const targetUnitId = range.unitId ?? activeWorkbook!.getUnitId();
+            const targetSheetId = range.sheetId ?? activeWorkbook!.getActiveSheet().getSheetId();
+            const across = targetUnitId !== unitId || targetSheetId !== subUnitId;
+            const reference = unitRangesToText([{ range, unitId: targetUnitId, sheetName: getSheetNameById(targetUnitId, targetSheetId) }], isSupportAcrossSheet && across, sheetName, targetUnitId !== unitId)[0];
+            const additive = isCtrlAddMode || refSelectionsRenderService?.getPointerSelectionModifiers()?.additive;
+            const replacement = replaceFormulaReferenceExpression(formulaText, fragment.start, fragment.end, reference, additive);
+            if (expressionStateRef) expressionStateRef.current.fragment = undefined;
+            handleRangeChange(replacement.text, replacement.end, isEnd);
+            return;
+        }
+        const isAddingReference = !isControlEdit && (isSelectingRef.current === FormulaSelectingType.NEED_ADD ||
             isFormulaReferenceAddingContext(sequenceNodes, offset) ||
-            isFormulaReferenceAddingTextContext(formulaText, offset);
+            isFormulaReferenceAddingTextContext(formulaText, offset));
         if (isAddingReference) {
             if (offset !== 0) {
                 if (nodeIndex === -1 && sequenceNodes.length) {
@@ -409,7 +454,7 @@ export const useSheetSelectionChange = (
                     if (!selection) {
                         return '';
                     }
-                    const refRangeText = getRefRangeText(selection);
+                    const refRangeText = getFormulaReferenceTextForSelection(item.token, nodeRange.range, selection, getRefRangeText);
                     if (insertedSelection && refIndex === updatingRefIndex) {
                         return `${refRangeText},${getRefRangeText(insertedSelection)}`;
                     }
@@ -440,7 +485,7 @@ export const useSheetSelectionChange = (
     });
 
     useEffect(() => {
-        if (refSelectionsRenderService && isNeed) {
+        if (refSelectionsRenderService && isNeed && editor) {
             const isInteractionOwner = () => Boolean(editor && isFormulaEditorInteractionOwner(
                 editorService.getFocusId(),
                 editor.getEditorId(),
@@ -474,31 +519,167 @@ export const useSheetSelectionChange = (
             let isInitialMoveEnd = true;
 
             const disposableCollection = new DisposableCollection();
-            disposableCollection.add(refSelectionsRenderService.selectionMoveStart$.subscribe((selections) => {
-                if (!isInteractionOwner()) {
+            interface IExpressionGesture {
+                range: IRange;
+                text: string;
+                offset: number;
+                start: number;
+                end: number;
+                applied: boolean;
+                request?: ReturnType<typeof waitForFormulaReferenceExpression>;
+                sourceOwner: unknown;
+                targetOwner: unknown;
+                targetSheetOwner: unknown;
+                targetSheetName: string | undefined;
+                documentOwner: unknown;
+                sourceSheetOwner: unknown;
+                editOwner: unknown;
+                selectionEnd: number | undefined;
+            }
+            let expressionGesture: IExpressionGesture | undefined;
+            let disposed = false;
+            const cancelExpression = () => {
+                expressionGesture?.request?.cancel();
+                expressionGesture = undefined;
+            };
+            if (expressionService) {
+                disposableCollection.add(expressionService.invalidated$.subscribe(() => {
+                    // Consume this pointer gesture without falling back to an ordinary reference.
+                    expressionGesture?.request?.cancel();
+                }));
+            }
+            const applyExpression = (gesture: IExpressionGesture, result: FormulaReferenceExpressionResult | undefined) => {
+                if (disposed || expressionGesture !== gesture || gesture.applied) return;
+                gesture.applied = true;
+                const current = prepareSelectionChangeContext({ editor, lexerTreeBuilder });
+                const targetSheet = univerInstanceService.getUnit<Workbook>(gesture.range.unitId!)?.getSheetBySheetId(gesture.range.sheetId!);
+                if (!isInteractionOwner() || current?.formulaText !== gesture.text || current.offset !== gesture.offset
+                    || univerInstanceService.getUnit(unitId) !== gesture.sourceOwner
+                    || univerInstanceService.getUnit(gesture.range.unitId!) !== gesture.targetOwner
+                    || targetSheet !== gesture.targetSheetOwner || targetSheet?.getName() !== gesture.targetSheetName
+                    || univerInstanceService.getUnit(editor.getEditorId()) !== gesture.documentOwner
+                    || univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId) !== gesture.sourceSheetOwner
+                    || editorBridge?.getEditLocation() !== gesture.editOwner
+                    || editor.getSelectionRanges()?.[0]?.endOffset !== gesture.selectionEnd) {
                     return;
                 }
-                handleSelectionsChange(selections, false, { start: true });
+                if (result?.status === 'generated') {
+                    const expression = result.expression;
+                    const fragment = replaceFormulaReferenceExpression(gesture.text, gesture.start, gesture.end, expression);
+                    if (expressionStateRef) expressionStateRef.current.fragment = fragment;
+                    handleRangeChange(fragment.text, fragment.end, true);
+                } else if (!result) {
+                    // A feature can decline a structural cell after fetching its semantic metadata.
+                    onSelectionsChange([{ ...gesture.range }], true);
+                }
+            };
+            const handleExpression = (selections: ISelectionWithCoord[], isEnd: boolean, start = false): boolean => {
+                if (start) {
+                    cancelExpression();
+                    const editorId = editor.getEditorId();
+                    // Mobile and custom callers without fragment ownership keep ordinary references.
+                    if (!expressionStateRef || !expressionService?.hasProviders || (editorId !== DOCS_NORMAL_EDITOR_UNIT_ID_KEY && editorId !== DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY)) return false;
+                    const modifiers = refSelectionsRenderService.getPointerSelectionModifiers();
+                    if (!modifiers || modifiers.additive || modifiers.extend || modifiers.button !== 0) return false;
+                    const ctx = prepareSelectionChangeContext({ editor, lexerTreeBuilder });
+                    if (!ctx) return false;
+                    const fragment = getFormulaReferenceExpressionFragment(expressionStateRef?.current, ctx.formulaText, ctx.offset);
+                    if (!fragment && ctx.offset !== 0 && !isFormulaReferenceAddingTextContext(ctx.formulaText, ctx.offset)) return false;
+                    const probe = `${ctx.formulaText.slice(0, ctx.offset)}A${ctx.formulaText.slice(ctx.offset)}`;
+                    const parameter = lexerTreeBuilder.getFunctionAndParameter(probe, ctx.offset);
+                    const last = selections[selections.length - 1];
+                    if (!last) return false;
+                    const range = {
+                        ...last.rangeWithCoord,
+                        unitId: last.rangeWithCoord.unitId ?? activeWorkbook!.getUnitId(),
+                        sheetId: last.rangeWithCoord.sheetId ?? activeWorkbook!.getActiveSheet().getSheetId(),
+                    };
+                    const targetSheet = univerInstanceService.getUnit<Workbook>(range.unitId)?.getSheetBySheetId(range.sheetId);
+                    const targetSheetName = targetSheet?.getName();
+                    let result: ReturnType<FormulaReferenceExpressionService['resolve']>;
+                    try {
+                        result = expressionService.resolve({
+                            sourceUnitId: unitId,
+                            sourceSheetId: subUnitId,
+                            unitId: range.unitId,
+                            sheetId: range.sheetId,
+                            range,
+                            functionName: parameter?.functionName,
+                            argumentIndex: parameter?.paramIndex,
+                        });
+                    } catch {
+                        result = { status: 'unavailable' };
+                    }
+                    if (!result) return false;
+                    const gesture: IExpressionGesture = {
+                        range,
+                        text: ctx.formulaText,
+                        offset: ctx.offset,
+                        start: fragment?.start ?? ctx.offset,
+                        end: fragment?.end ?? ctx.offset,
+                        applied: false,
+                        sourceOwner: univerInstanceService.getUnit(unitId),
+                        targetOwner: univerInstanceService.getUnit(range.unitId),
+                        targetSheetOwner: targetSheet,
+                        targetSheetName,
+                        documentOwner: univerInstanceService.getUnit(editorId),
+                        sourceSheetOwner: univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId),
+                        editOwner: editorBridge?.getEditLocation(),
+                        selectionEnd: editor.getSelectionRanges()?.[0]?.endOffset,
+                    };
+                    expressionGesture = gesture;
+                    gesture.request = waitForFormulaReferenceExpression(result, (value) => applyExpression(gesture, value));
+                }
+                const gesture = expressionGesture;
+                if (!gesture) return false;
+                const range = selections[selections.length - 1]?.rangeWithCoord;
+                if (!range || !Rectangle.equals(range, gesture.range)
+                    || (range.unitId ?? activeWorkbook!.getUnitId()) !== gesture.range.unitId
+                    || (range.sheetId ?? activeWorkbook!.getActiveSheet().getSheetId()) !== gesture.range.sheetId) {
+                    cancelExpression();
+                    return false;
+                }
+                if (isEnd) gesture.request?.finish();
+                return true;
+            };
+            disposableCollection.add(editor.input$.subscribe(() => {
+                cancelExpression();
+                if (expressionStateRef) expressionStateRef.current.fragment = undefined;
+            }));
+            disposableCollection.add(docSelectionManagerService.textSelection$.subscribe((event) => {
+                if (event.unitId !== editor.getEditorId() || (!expressionGesture && !expressionStateRef?.current.fragment)) return;
+                const current = prepareSelectionChangeContext({ editor, lexerTreeBuilder });
+                if (expressionStateRef?.current.fragment && (!current || !getFormulaReferenceExpressionFragment(expressionStateRef.current, current.formulaText, current.offset))) expressionStateRef.current.fragment = undefined;
+                if (expressionGesture && !expressionGesture.applied && (current?.formulaText !== expressionGesture.text || current.offset !== expressionGesture.offset || editor.getSelectionRanges()?.[0]?.endOffset !== expressionGesture.selectionEnd)) cancelExpression();
+            }));
+            disposableCollection.add(commandService.onCommandExecuted((command) => {
+                const params = command.params as { unitId?: string; visible?: boolean } | undefined;
+                if (command.id === SetCellEditVisibleOperation.id && params?.unitId === unitId && params.visible === false) {
+                    cancelExpression();
+                    if (expressionStateRef) expressionStateRef.current.fragment = undefined;
+                }
+            }));
+            disposableCollection.add(refSelectionsRenderService.selectionMoveStart$.subscribe((selections) => {
+                if (!isInteractionOwner()) return;
+                if (!handleExpression(selections, false, true)) handleSelectionsChange(selections, false, { start: true });
             }));
             disposableCollection.add(refSelectionsRenderService.selectionMoving$.subscribe((selections) => {
-                if (!isInteractionOwner()) {
-                    return;
-                }
-                handleSelectionsChange(selections, false);
+                if (!isInteractionOwner()) return;
+                if (!handleExpression(selections, false)) handleSelectionsChange(selections, false);
             }));
             disposableCollection.add(refSelectionsRenderService.selectionMoveEnd$.subscribe((selections) => {
-                if (!isInteractionOwner()) {
-                    return;
-                }
+                if (!isInteractionOwner()) return;
+                if (!isInitialMoveEnd && handleExpression(selections, true)) return;
                 handleSelectionsChange(selections, true, { initial: isInitialMoveEnd });
                 isInitialMoveEnd = false;
             }));
-
             return () => {
+                disposed = true;
+                cancelExpression();
                 disposableCollection.dispose();
             };
         }
-    }, [allowMissingEditorFocus, contextService, editor, editorService, getRefSelections, isNeed, onSelectionsChange, refSelectionsRenderService, refSelectionsService]);
+    }, [activeWorkbook, allowMissingEditorFocus, commandService, contextService, docSelectionManagerService, editor, editorBridge, editorService, expressionService, expressionStateRef, getRefSelections, handleRangeChange, isNeed, lexerTreeBuilder, onSelectionsChange, refSelectionsRenderService, refSelectionsService, subUnitId, unitId, univerInstanceService]);
 
     useEffect(() => {
         if (isFocus && refSelectionsRenderService && editor) {
@@ -514,7 +695,7 @@ export const useSheetSelectionChange = (
                                 const selections = refSelectionsRenderService.getSelectionDataWithStyle().map((i) => i.rangeWithCoord);
                                 const nextSelections = replaceFormulaControlSelection(selections, index, newRange);
                                 if (nextSelections) {
-                                    onSelectionsChange(nextSelections, false);
+                                    onSelectionsChange(nextSelections, false, undefined, true);
                                 }
                             })
                     );
@@ -525,7 +706,7 @@ export const useSheetSelectionChange = (
                                 const selections = refSelectionsRenderService.getSelectionDataWithStyle().map((i) => i.rangeWithCoord);
                                 const nextSelections = replaceFormulaControlSelection(selections, index, newRange);
                                 if (nextSelections) {
-                                    onSelectionsChange(nextSelections, true);
+                                    onSelectionsChange(nextSelections, true, undefined, true);
                                 }
                             })
                     );

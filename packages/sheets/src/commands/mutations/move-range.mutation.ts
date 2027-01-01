@@ -79,6 +79,8 @@ export const MoveRangeMutation: IMutation<IMoveRangeMutationParams, boolean> = {
                 toCellMatrix.setValue(row, col, newVal);
             }
         });
+        fromWorksheet.getSpanModel().invalidateRuntimeSpans(params.fromRange);
+        toWorksheet.getSpanModel().invalidateRuntimeSpans(new ObjectMatrix(to.value).getDataRange());
 
         return true;
     },

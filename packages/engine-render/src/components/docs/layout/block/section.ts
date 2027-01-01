@@ -134,13 +134,17 @@ export function dealWithSection(
 
     const { segmentId } = curPage;
 
+    let rolledBackPage: IDocumentSkeletonPage | undefined;
     if (ctx.isDirty && ctx.layoutStartPointer[segmentId] != null) {
         // Rollback the skeleton to the layout start point.
-        rollbackSectionPages(
+        const rolledBackPageIndex = rollbackSectionPages(
             ctx.layoutStartPointer[segmentId] as number,
             allCurrentSkeletonPages,
             getRetainedFloatTableIds(ctx, segmentId)
         );
+        if (rolledBackPageIndex >= 0) {
+            rolledBackPage = allCurrentSkeletonPages[rolledBackPageIndex];
+        }
     }
 
     return {
@@ -148,6 +152,7 @@ export function dealWithSection(
         renderedBlockIdMap,
         nextParagraphIndex: paragraphEndIndex,
         complete: paragraphEndIndex >= sectionNode.children.length,
+        rolledBackPage,
     };
 }
 
@@ -166,7 +171,7 @@ export function rollbackSectionPages(
     paragraphIndex: number,
     allCurrentSkeletonPages: IDocumentSkeletonPage[],
     retainedTableIds?: ReadonlySet<string>
-): void {
+): number {
     let findFirstDirtyLine = false;
     for (let pageIndex = 0; pageIndex < allCurrentSkeletonPages.length; pageIndex++) {
         const page = allCurrentSkeletonPages[pageIndex];
@@ -221,9 +226,10 @@ export function rollbackSectionPages(
             // This is because this keeps the image cache(skeDrawings) on the page.
             const pageSplitIndex = pageIndex + 1;
             allCurrentSkeletonPages.splice(Math.max(pageSplitIndex, 1));
-            break;
+            return pageIndex;
         }
     }
+    return -1;
 }
 
 function _pushPage(allCurrentSkeletonPages: IDocumentSkeletonPage[], blockSkeletonPages: IDocumentSkeletonPage[]) {

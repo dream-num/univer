@@ -57,8 +57,10 @@ import {
     WrapTextType,
 } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IDocumentSkeletonPage } from '../../../../basics/i-document-skeleton-cached';
 import type { IDocumentLayoutSnapshot } from '../../document-layout-presentation';
 import type { IDocumentLayoutPageGeometryPublication } from '../document-layout-publication';
+import type { IDocumentLayoutProgress } from '../document-layout-types';
 import { DocumentSkeletonPageType, GlyphType, PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
 import { Vector2 } from '../../../../basics/vector2';
 import { setDocsCustomBlockRenderViewportProvider } from '../../custom-block-render-viewport';
@@ -11824,6 +11826,589 @@ describe('modern multi-section floating layout', () => {
             modernIncModel.dispose();
             tradModel.dispose();
             univer.dispose();
+        }
+    });
+});
+
+describe('paginated rollback cursor and protected page replacement', () => {
+    function createSqueezedFloatRollbackSnapshot(): IDocumentData {
+        const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+        const paragraphs = Array.from({ length: 12 }, (_, index) => {
+            const base = `Short line ${String(index).padStart(2, '0')} text`;
+            return `${base}${index === 7 ? marker : ''}\r`;
+        });
+        const body = paragraphs.join('');
+        const model = createDocumentModelWithStyle(body, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+        model.updateDocumentDataPageSize(260, 140);
+        const snapshot = model.getSnapshot();
+        snapshot.documentStyle.marginTop = 20;
+        snapshot.documentStyle.marginBottom = 20;
+        snapshot.documentStyle.marginLeft = 20;
+        snapshot.documentStyle.marginRight = 20;
+        const drawingId = 'squeezed-page-float';
+        snapshot.body!.customBlocks = [{ startIndex: body.indexOf(marker), blockId: drawingId }];
+        snapshot.drawings = {
+            [drawingId]: {
+                drawingId,
+                drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                unitId: snapshot.id,
+                subUnitId: snapshot.id,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 20 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 22 },
+                    size: { width: 130, height: 80 },
+                },
+            },
+        };
+        model.dispose();
+        return snapshot;
+    }
+
+    it('clears stale pendingPages when a rollback re-delivery matches the protected checkpoint', () => {
+        const measure = mockCanvasTextMetrics();
+        const { injector } = createParagraphLayoutTestBed('Protected page content stays steady.', {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const completeProgress = completeIncrementalLayout(skeleton);
+            const data = skeleton.getSkeletonData()!;
+            const original = data.pages[0];
+            const originalEnd = original.ed;
+            const serializedCorrect = serializeDocumentSkeletonPage(original);
+            const serializedWrong = {
+                ...serializedCorrect,
+                ed: Math.max(0, originalEnd - 5),
+                skeDrawings: [
+                    ['stale-float', {
+                        drawingId: 'stale-float',
+                        aLeft: 20,
+                        aTop: 25,
+                        width: 110,
+                        height: 90,
+                        angle: 0,
+                        initialState: true,
+                        drawingOrigin: {
+                            drawingId: 'stale-float',
+                            drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                            unitId: 'test',
+                            subUnitId: 'test',
+                            layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                            docTransform: {
+                                angle: 0,
+                                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 20 },
+                                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 25 },
+                                size: { width: 110, height: 90 },
+                            },
+                        },
+                    }],
+                ] as typeof serializedCorrect.skeDrawings,
+            };
+            const basePublication: IDocumentLayoutPageGeometryPublication = {
+                kind: 'page',
+                left: data.left,
+                top: data.top,
+                st: data.st,
+                resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                pages: [],
+            };
+
+            skeleton.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0 },
+            });
+
+            // Batch 1: pre-rollback wrong page 0 enters pendingPages behind the barrier.
+            const partial1 = { ...completeProgress, complete: false, paginationRevision: 0, publicationRevision: 1 };
+            skeleton.applyLayoutPublication({
+                ...basePublication,
+                pages: [{ pageIndex: 0, page: serializedWrong }],
+            }, partial1);
+            expect(skeleton.getSkeletonData()!.pages[0]).toBe(original);
+
+            // Batch 2: post-rollback re-delivery matches protected checkpoint and clears pendingPages.
+            const partial2 = { ...completeProgress, complete: false, paginationRevision: 0, publicationRevision: 2 };
+            skeleton.applyLayoutPublication({
+                ...basePublication,
+                pages: [{ pageIndex: 0, page: serializedCorrect }],
+            }, partial2);
+
+            // Batch 3: completion must not overwrite page 0 with stale Batch 1 geometry.
+            const finalResult = skeleton.applyLayoutPublication(
+                basePublication,
+                { ...completeProgress, complete: true, paginationRevision: 0, publicationRevision: 3 }
+            );
+            expect(finalResult.didReplaceProtectedPages).toBe(false);
+            expect(skeleton.getSkeletonData()!.pages[0].ed).toBe(originalEnd);
+            expect(skeleton.getSkeletonData()!.pages[0].skeDrawings.size).toBe(0);
+        } finally {
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it.each([false, true])('reports didReplaceProtectedPages when releaseOnReferenceProjection installs a replacement (single batch: %s)', (singleBatch) => {
+        const measure = mockCanvasTextMetrics();
+        const { injector } = createParagraphLayoutTestBed('Reference field page', {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const completeProgress = completeIncrementalLayout(skeleton);
+            const data = skeleton.getSkeletonData()!;
+            const original = data.pages[0];
+            const serializedOriginal = serializeDocumentSkeletonPage(original);
+            const basePublication: IDocumentLayoutPageGeometryPublication = {
+                kind: 'page',
+                left: data.left,
+                top: data.top,
+                st: data.st,
+                resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                pages: [],
+            };
+
+            skeleton.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: {
+                    mode: 'paginated',
+                    startPageIndex: 0,
+                    endPageIndex: 0,
+                    releaseOnReferenceProjection: true,
+                },
+            });
+
+            if (singleBatch) {
+                const finalResult = skeleton.applyLayoutPublication({
+                    ...basePublication,
+                    pages: [{ pageIndex: 0, page: { ...serializedOriginal, pageWidth: 331 } }],
+                }, { ...completeProgress, complete: true, paginationRevision: 1, publicationRevision: 1 });
+                expect(finalResult.didReplaceProtectedPages).toBe(true);
+                expect(skeleton.getSkeletonData()!.pages[0].pageWidth).toBe(331);
+            } else {
+                // Batch 1 (source pass): protected page 0 enters pendingPages.
+                skeleton.applyLayoutPublication({
+                    ...basePublication,
+                    pages: [{ pageIndex: 0, page: { ...serializedOriginal, pageWidth: 329 } }],
+                }, { ...completeProgress, complete: false, paginationRevision: 0, publicationRevision: 1 });
+                expect(skeleton.getSkeletonData()!.pages[0]).toBe(original);
+
+                // Batch 2 (projected pass, non-final): protection is released and pendingPages empties.
+                skeleton.applyLayoutPublication({
+                    ...basePublication,
+                    pages: [{ pageIndex: 0, page: { ...serializedOriginal, pageWidth: 331 } }],
+                }, { ...completeProgress, complete: false, paginationRevision: 1, publicationRevision: 2 });
+                expect(skeleton.getSkeletonData()!.pages[0].pageWidth).toBe(331);
+
+                // Batch 3 (completion): didReplaceProtectedPages stays true so selection refreshes.
+                const finalResult = skeleton.applyLayoutPublication(
+                    basePublication,
+                    { ...completeProgress, complete: true, paginationRevision: 1, publicationRevision: 3 }
+                );
+                expect(finalResult.didReplaceProtectedPages).toBe(true);
+                expect(skeleton.getSkeletonData()!.pages[0].pageWidth).toBe(331);
+            }
+        } finally {
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('invokes onPaginatedLayoutInvalidated and resets anchorPublished on rollback even when priorityPageIndex is -1', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const snapshot = createSqueezedFloatRollbackSnapshot();
+        const model = new DocumentDataModel(structuredClone(snapshot));
+        const expectedModel = new DocumentDataModel(structuredClone(snapshot));
+        const invalidatedPages: number[] = [];
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), localeService, {
+            onPaginatedLayoutInvalidated: (fromPageIndex) => {
+                invalidatedPages.push(fromPageIndex);
+            },
+        });
+        const expected = DocumentSkeleton.create(new DocumentViewModel(expectedModel), localeService);
+        try {
+            expected.calculate();
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'initial',
+                priorityAnchor: 5,
+            });
+            let anchorPublishes = 0;
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            for (let step = 0; step < 200; step++) {
+                if (progress.didPublishAnchor) {
+                    anchorPublishes++;
+                }
+                if (progress.complete) {
+                    break;
+                }
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            expect(invalidatedPages).toContain(0);
+            expect(anchorPublishes).toBeGreaterThanOrEqual(2);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(expected.getSkeletonData()?.pages)
+            );
+        } finally {
+            expected.dispose();
+            skeleton.dispose();
+            expectedModel.dispose();
+            model.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('keeps paginated laidOutThrough and stableLaidOutThrough behind the rolled-back paragraph during recovery', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const snapshot = createSqueezedFloatRollbackSnapshot();
+        const model = new DocumentDataModel(structuredClone(snapshot));
+        const expectedModel = new DocumentDataModel(structuredClone(snapshot));
+        const invalidatedPages: number[] = [];
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), localeService, {
+            onPaginatedLayoutInvalidated: (fromPageIndex) => {
+                invalidatedPages.push(fromPageIndex);
+            },
+        });
+        const expected = DocumentSkeleton.create(new DocumentViewModel(expectedModel), localeService);
+        try {
+            expected.calculate();
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'initial',
+                priorityAnchor: 5,
+            });
+            let sawRollbackStep = false;
+            let sawPostRollbackSingleBlockStep = false;
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            for (let step = 0; step < 200; step++) {
+                if (!sawRollbackStep && invalidatedPages.length > 0) {
+                    sawRollbackStep = true;
+                    // Rollback targeted paragraph 0 ([0, 18]); nothing before offset 0 remains laid out.
+                    expect(progress.laidOutThrough).toBe(-1);
+                    expect(progress.stableLaidOutThrough).toBe(-1);
+                } else if (sawRollbackStep && !sawPostRollbackSingleBlockStep) {
+                    sawPostRollbackSingleBlockStep = true;
+                    // Re-laying paragraph 0 alone must not prematurely mark paragraph 0 stable before paragraph 1.
+                    expect(progress.laidOutThrough).toBeGreaterThanOrEqual(0);
+                    expect(progress.stableLaidOutThrough).toBe(-1);
+                }
+                if (progress.complete) {
+                    break;
+                }
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            expect(sawRollbackStep).toBe(true);
+            expect(sawPostRollbackSingleBlockStep).toBe(true);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(expected.getSkeletonData()?.pages)
+            );
+        } finally {
+            expected.dispose();
+            skeleton.dispose();
+            expectedModel.dispose();
+            model.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+});
+
+describe('continuous rollback progress and anchor survival', () => {
+    function createModernFloatRollbackSnapshot(options?: {
+        paragraphCount?: number;
+        floatParagraphIndex?: number;
+        floatTop?: number;
+        floatHeight?: number;
+    }): IDocumentData {
+        const paragraphCount = options?.paragraphCount ?? 48;
+        const floatParagraphIndex = options?.floatParagraphIndex ?? 24;
+        const floatTop = options?.floatTop ?? 0;
+        const floatHeight = options?.floatHeight ?? 80;
+        const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+        const paragraphs = Array.from({ length: paragraphCount }, (_, index) => {
+            const base = `Modern paragraph ${String(index).padStart(2, '0')} body text for wrap rollback`;
+            return `${base}${index === floatParagraphIndex ? marker : ''}\r`;
+        });
+        const body = paragraphs.join('');
+        const model = createDocumentModelWithStyle(body, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
+        model.updateDocumentDataPageSize(600, 480);
+        const snapshot = model.getSnapshot();
+        const drawingId = 'modern-wrap-float';
+        snapshot.body!.customBlocks = [{ startIndex: body.indexOf(marker), blockId: drawingId }];
+        snapshot.drawings = {
+            [drawingId]: {
+                drawingId,
+                drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                unitId: snapshot.id,
+                subUnitId: snapshot.id,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: floatTop },
+                    size: { width: 140, height: floatHeight },
+                },
+            },
+        };
+        model.dispose();
+        return snapshot;
+    }
+
+    function countContinuousPageLines(page: IDocumentSkeletonPage | undefined): number {
+        if (page == null) {
+            return 0;
+        }
+        return page.sections.reduce(
+            (sectionSum, section) => sectionSum + section.columns.reduce(
+                (columnSum, column) => columnSum + column.lines.length,
+                0
+            ),
+            0
+        );
+    }
+
+    it.each(['initial', 'edit'] as const)('never publishes an empty continuous page on float rollback (%s)', (reason) => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const snapshot = createModernFloatRollbackSnapshot({ floatTop: 0 });
+        const model = new DocumentDataModel(structuredClone(snapshot));
+        const expectedModel = new DocumentDataModel(structuredClone(snapshot));
+        const invalidations: Array<{ offset: number; didResetAnchor?: boolean }> = [];
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), localeService, {
+            onContinuousLayoutInvalidated: (offset: number, didResetAnchor?: boolean) => {
+                invalidations.push({ offset, didResetAnchor });
+            },
+        });
+        const expected = DocumentSkeleton.create(new DocumentViewModel(expectedModel), localeService);
+        try {
+            expected.calculate();
+            if (reason === 'edit') {
+                skeleton.calculate();
+            }
+            const generation = skeleton.startIncrementalLayout({
+                reason,
+                ...(reason === 'edit' ? { anchor: 0 } : {}),
+                priorityAnchor: 0,
+            });
+
+            let anchorPublishes = 0;
+            let sawRollbackStep = false;
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            for (let step = 0; step < 300; step++) {
+                if (progress.didPublish) {
+                    const publishedPage = skeleton.getSkeletonData()?.pages[0];
+                    expect(countContinuousPageLines(publishedPage)).toBeGreaterThan(0);
+                    expect(publishedPage?.ed).toBeGreaterThanOrEqual(0);
+                }
+                if (progress.didPublishAnchor) {
+                    anchorPublishes++;
+                }
+                if (!sawRollbackStep && invalidations.length > 0) {
+                    sawRollbackStep = true;
+                    expect(invalidations[0]).toEqual({ offset: 0, didResetAnchor: true });
+                    expect(progress.laidOutThrough).toBe(-1);
+                    expect(progress.stableLaidOutThrough).toBe(-1);
+                    expect(progress.anchorReady).toBe(false);
+                    expect(progress.didPublish).toBe(false);
+                }
+                if (progress.complete) {
+                    break;
+                }
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+
+            expect(progress.complete).toBe(true);
+            expect(sawRollbackStep).toBe(true);
+            expect(anchorPublishes).toBeGreaterThanOrEqual(2);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(expected.getSkeletonData()?.pages)
+            );
+        } finally {
+            expected.dispose();
+            skeleton.dispose();
+            expectedModel.dispose();
+            model.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('distinguishes continuous anchor survival at restartOffset - 1 versus exact restartOffset', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const snapshot = createModernFloatRollbackSnapshot({ floatTop: 160, floatHeight: 60 });
+        const probeModel = new DocumentDataModel(structuredClone(snapshot));
+        const probeInvalidations: number[] = [];
+        const probeSkeleton = DocumentSkeleton.create(new DocumentViewModel(probeModel), localeService, {
+            onContinuousLayoutInvalidated: (offset: number) => {
+                probeInvalidations.push(offset);
+            },
+        });
+        try {
+            const probeGen = probeSkeleton.startIncrementalLayout({ reason: 'initial', priorityAnchor: 0 });
+            for (let step = 0; step < 300; step++) {
+                const progress = probeSkeleton.stepIncrementalLayout(probeGen, 0, 1);
+                if (progress.complete) {
+                    break;
+                }
+            }
+            expect(probeInvalidations.length).toBeGreaterThan(0);
+            const restartOffset = probeInvalidations[0];
+            expect(restartOffset).toBeGreaterThan(0);
+
+            const runCase = (priorityAnchor: number) => {
+                const model = new DocumentDataModel(structuredClone(snapshot));
+                const invalidations: Array<{ offset: number; didResetAnchor?: boolean }> = [];
+                const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), localeService, {
+                    onContinuousLayoutInvalidated: (offset: number, didResetAnchor?: boolean) => {
+                        invalidations.push({ offset, didResetAnchor });
+                    },
+                });
+                try {
+                    const generation = skeleton.startIncrementalLayout({ reason: 'initial', priorityAnchor });
+                    let anchorPublishes = 0;
+                    let rollbackProgress: IDocumentLayoutProgress | undefined;
+                    for (let step = 0; step < 300; step++) {
+                        const progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+                        if (progress.didPublishAnchor) {
+                            anchorPublishes++;
+                        }
+                        if (rollbackProgress == null && invalidations.length > 0) {
+                            rollbackProgress = progress;
+                        }
+                        if (progress.complete) {
+                            break;
+                        }
+                    }
+                    return { invalidations, anchorPublishes, rollbackProgress };
+                } finally {
+                    skeleton.dispose();
+                    model.dispose();
+                }
+            };
+
+            const surviving = runCase(restartOffset - 1);
+            expect(surviving.invalidations[0]).toEqual({ offset: restartOffset, didResetAnchor: false });
+            expect(surviving.rollbackProgress?.laidOutThrough).toBe(restartOffset - 1);
+            expect(surviving.rollbackProgress?.anchorReady).toBe(true);
+            expect(surviving.anchorPublishes).toBe(1);
+
+            const invalidated = runCase(restartOffset);
+            expect(invalidated.invalidations[0]).toEqual({ offset: restartOffset, didResetAnchor: true });
+            expect(invalidated.rollbackProgress?.laidOutThrough).toBe(restartOffset - 1);
+            expect(invalidated.rollbackProgress?.anchorReady).toBe(false);
+            expect(invalidated.rollbackProgress?.didPublish).toBe(false);
+            expect(invalidated.anchorPublishes).toBeGreaterThanOrEqual(2);
+        } finally {
+            probeSkeleton.dispose();
+            probeModel.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('resets continuous anchorPublished on edit rollback when retained flow height falls below minimumPublicationHeight', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const snapshot = createModernFloatRollbackSnapshot({ floatTop: 160, floatHeight: 60 });
+        const runEditCase = (minimumPublicationHeight: number) => {
+            const model = new DocumentDataModel(structuredClone(snapshot));
+            const invalidations: Array<{ offset: number; didResetAnchor?: boolean }> = [];
+            const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), localeService, {
+                onContinuousLayoutInvalidated: (offset: number, didResetAnchor?: boolean) => {
+                    invalidations.push({ offset, didResetAnchor });
+                },
+            });
+            try {
+                skeleton.calculate();
+                const generation = skeleton.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: 0,
+                    priorityAnchor: 0,
+                    minimumPublicationHeight,
+                });
+                let sawRollback = false;
+                let publishedTruncatedPostRollback = false;
+                let anchorPublishes = 0;
+                for (let step = 0; step < 300; step++) {
+                    const progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+                    if (progress.didPublishAnchor) {
+                        anchorPublishes++;
+                    }
+                    if (!sawRollback && invalidations.length > 0) {
+                        sawRollback = true;
+                    } else if (sawRollback && progress.didPublish && !progress.complete && !progress.anchorReady) {
+                        publishedTruncatedPostRollback = true;
+                    }
+                    if (progress.complete) {
+                        break;
+                    }
+                }
+                return { invalidations, publishedTruncatedPostRollback, anchorPublishes };
+            } finally {
+                skeleton.dispose();
+                model.dispose();
+            }
+        };
+
+        try {
+            // floatTop = 140 leaves ~120px of retained paragraphs before rollback.
+            // Requiring 240px means the viewport was truncated by rollback even though priorityAnchor = 0 survived.
+            const truncatedViewport = runEditCase(240);
+            expect(truncatedViewport.invalidations[0]?.offset).toBeGreaterThan(0);
+            expect(truncatedViewport.invalidations[0]?.didResetAnchor).toBe(true);
+            expect(truncatedViewport.publishedTruncatedPostRollback).toBe(false);
+            expect(truncatedViewport.anchorPublishes).toBeGreaterThanOrEqual(2);
+
+            // Requiring 40px stays satisfied by the retained prefix, so the anchor survives without re-publishing.
+            const preservedViewport = runEditCase(40);
+            expect(preservedViewport.invalidations[0]?.offset).toBeGreaterThan(0);
+            expect(preservedViewport.invalidations[0]?.didResetAnchor).toBe(false);
+            expect(preservedViewport.anchorPublishes).toBe(1);
+        } finally {
+            univer.dispose();
+            measure.mockRestore();
         }
     });
 });

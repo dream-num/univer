@@ -318,6 +318,17 @@ describe('OLE local UI lifecycle', () => {
         expect(JSON.stringify(h.resource)).toBe(saved);
     });
 
+    it('passes drawing unitId and unitType context to attachmentIo.read when downloading or previewing online OLE files', async () => {
+        const h = harness(true, UniverInstanceType.UNIVER_DOC);
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ctx-pdf');
+        await h.service.preview(h.drawing);
+        expect(h.io.read).toHaveBeenCalledWith(
+            h.resource.files[sha256].attachment,
+            expect.any(AbortSignal),
+            { unitId: 'host', unitType: UniverInstanceType.UNIVER_DOC }
+        );
+    });
+
     it.each(['application/pdf', 'application/msword'])('gives nested preview a stable focus owner for %s', async (mimeType) => {
         const h = harness();
         h.resource.files[sha256].mimeType = mimeType;

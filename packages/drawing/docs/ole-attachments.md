@@ -16,11 +16,17 @@ const portable = await prepareOleSnapshot(snapshot, 'json', undefined, attachmen
 const online = await prepareOleSnapshot(snapshot, 'unit', targetUnitId, attachmentIo);
 await saveUnitSnapshot(online);
 
+// Cross-unit conversion derives sourceUnitId from `online` and writes to `nextUnitId` without relying on active focus.
+// Pass the optional 5th `context` argument when the source snapshot omits unit metadata or targetUnitType differs.
+const copied = await prepareOleSnapshot(online, 'unit', nextUnitId, attachmentIo, {
+    sourceUnitId: 'source-unit-id',
+});
+
 // Resolve online attachments to a portable model before passing it to the Office exporter.
 const exportSnapshot = await prepareOleSnapshot(online, 'json', undefined, attachmentIo);
 ```
 
-`attachmentIo.upload(file, targetUnitId)` returns the existing `IBaseAttachment` with a stable UUID source and matching size. `attachmentIo.read(attachment, signal)` uses the application's authenticated attachment reader and renews signed URLs as needed. The helper accepts UnitData or the native exchange JSON envelope; it updates encoded slide metadata too. It clones the input and publishes no partially rewritten snapshot after an upload failure. Uploads are sequential. The application owns Unit save/load and attachment retention; deleting one occurrence does not immediately delete shared or historical binaries.
+`attachmentIo.upload(file, targetUnitId, context?)` returns an `IBaseAttachment` with a stable UUID `source` and matching `size` (its `id` is an entry identifier and does not need to equal `source`). `attachmentIo.read(attachment, signal?, context?)` uses the application's authenticated attachment reader and renews signed URLs as needed. `OleUIService` forwards `{ unitId: drawing.unitId, unitType }` when previewing or downloading, and `prepareOleSnapshot` infers `{ sourceUnitId, sourceUnitType, targetUnitType }` from the active snapshot envelope or `UnitData` so neither relies on current UI focus. Direct callers of `readOleFile(file, io, signal?, context?)` should pass `{ unitId, unitType? }` when reading UUID attachments through unit-scoped providers. The helper accepts UnitData or the native exchange JSON envelope; it updates encoded slide metadata too. It clones the input and publishes no partially rewritten snapshot after an upload failure. Uploads are sequential. The application owns Unit save/load and attachment retention; deleting one occurrence does not immediately delete shared or historical binaries.
 
 Inline JSON requires no upload service. Online mode stores attachment identities rather than signed URLs. Use the helper at the import/export transport boundary; regular Unit saves retain these references. Office export requires all referenced files to be resolved; missing or corrupt bytes cause an explicit error. The version 1 resource has a 50 MiB limit including JSON/Base64 overhead.
 

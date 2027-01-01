@@ -95,10 +95,21 @@ export interface IOleResource {
     objects: Record<string, IOleObject>;
 }
 
+export interface IOleAttachmentContext {
+    unitId?: string;
+    unitType?: UniverInstanceType;
+}
+
+export interface IOlePrepareContext {
+    sourceUnitId?: string;
+    sourceUnitType?: UniverInstanceType;
+    targetUnitType?: UniverInstanceType;
+}
+
 /** The online adapter follows the application's existing attachment upload/read contract. */
 export interface IOleAttachmentIo {
-    upload: (file: File, targetUnitId: string) => Promise<IBaseAttachment>;
-    read: (attachment: IBaseAttachment, signal?: AbortSignal) => Promise<Uint8Array>;
+    upload: (file: File, targetUnitId: string, context?: IOleAttachmentContext) => Promise<IBaseAttachment>;
+    read: (attachment: IBaseAttachment, signal?: AbortSignal, context?: IOleAttachmentContext) => Promise<Uint8Array>;
 }
 
 export interface IOlePreviewRequest {
@@ -169,7 +180,12 @@ export function parseOleResource(json: string): IOleResource {
     };
 }
 
-export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?: AbortSignal): Promise<Uint8Array> {
+export async function readOleFile(
+    file: IOleFile,
+    io?: IOleAttachmentIo,
+    signal?: AbortSignal,
+    context?: IOleAttachmentContext
+): Promise<Uint8Array> {
     if (signal?.aborted) {
         throw new Error('OLE request aborted');
     }
@@ -178,7 +194,7 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
         const binary = atob(file.data);
         bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     } else if (file.attachment && io) {
-        bytes = await io.read(file.attachment, signal);
+        bytes = context ? await io.read(file.attachment, signal, context) : await io.read(file.attachment, signal);
     } else {
         throw new Error('OLE attachment reader is unavailable');
     }
@@ -200,16 +216,33 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
 }
 
 /** Atomic model conversion: failures leave the caller's resource unchanged. */
-export async function prepareOleResource(resource: IOleResource, mode: 'json' | 'unit', targetUnitId?: string, io?: IOleAttachmentIo): Promise<IOleResource> {
+export async function prepareOleResource(
+    resource: IOleResource,
+    mode: 'json' | 'unit',
+    targetUnitId?: string,
+    io?: IOleAttachmentIo,
+    context?: IOlePrepareContext
+): Promise<IOleResource> {
     const candidate = parseOleResource(JSON.stringify(resource));
     if (mode === 'unit' && (!targetUnitId || !io)) {
         throw new Error('OLE online import requires a target Unit and attachment IO');
     }
+    const readContext: IOleAttachmentContext | undefined =
+        context?.sourceUnitId !== undefined || context?.sourceUnitType !== undefined
+            ? { unitId: context.sourceUnitId, unitType: context.sourceUnitType }
+            : undefined;
+    const uploadContext: IOleAttachmentContext | undefined =
+        context?.targetUnitType !== undefined
+            ? { unitId: targetUnitId, unitType: context.targetUnitType }
+            : undefined;
     // Upload sequentially to bound memory and follow the existing endpoint's rate limits.
     for (const file of Object.values(candidate.files)) {
-        const bytes = await readOleFile(file, io);
+        const bytes = await readOleFile(file, io, undefined, readContext);
         if (mode === 'unit') {
-            const attachment = await io!.upload(new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mimeType }), targetUnitId!);
+            const uploadFile = new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mimeType });
+            const attachment = uploadContext
+                ? await io!.upload(uploadFile, targetUnitId!, uploadContext)
+                : await io!.upload(uploadFile, targetUnitId!);
             if (!attachment.source || attachment.sourceType !== 'UUID' || attachment.size !== file.size) {
                 throw new Error('Invalid persisted OLE attachment response');
             }
@@ -228,32 +261,174 @@ export async function prepareOleResource(resource: IOleResource, mode: 'json' | 
     return parseOleResource(JSON.stringify(candidate));
 }
 
+function pickNonEmptyString(...values: Array<string | undefined>): string | undefined {
+    for (const value of values) {
+        if (typeof value === 'string' && value.trim()) {
+            return value;
+        }
+    }
+    return undefined;
+}
+
+interface IOleSnapshotHost {
+    id?: string;
+    unitID?: string;
+    resources?: Array<{ name: string; data: string | Uint8Array }>;
+    originalMeta?: string | Uint8Array;
+    sheets?: unknown;
+    sheetOrder?: unknown;
+    body?: unknown;
+    documentStyle?: unknown;
+    pages?: unknown;
+    pageOrder?: unknown;
+}
+
+interface IOleSnapshotEnvelope extends IOleSnapshotHost {
+    type?: UniverInstanceType;
+    snapshot?: IOleSnapshotEnvelope;
+    workbook?: IOleSnapshotHost;
+    doc?: IOleSnapshotHost;
+    slide?: IOleSnapshotHost;
+}
+
+function isPopulatedHost(host: IOleSnapshotHost | undefined): host is IOleSnapshotHost {
+    return Boolean(host && Object.keys(host).length > 0);
+}
+
+function inferUnitDataType(host: IOleSnapshotHost): UniverInstanceType | undefined {
+    const isPlainRecord = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
+    if (isPlainRecord(host.sheets) || Array.isArray(host.sheetOrder)) {
+        return UniverInstanceType.UNIVER_SHEET;
+    }
+    if (isPlainRecord(host.body) || isPlainRecord(host.documentStyle)) {
+        return UniverInstanceType.UNIVER_DOC;
+    }
+    if (isPlainRecord(host.pages) || Array.isArray(host.pageOrder)) {
+        return UniverInstanceType.UNIVER_SLIDE;
+    }
+    return undefined;
+}
+
+function inferUnitTypeFromOleResource(resource: IOleResource): UniverInstanceType | undefined {
+    let detected: UniverInstanceType | undefined;
+    for (const object of Object.values(resource.objects)) {
+        const part = typeof object.hostPart === 'string' ? object.hostPart.toLowerCase() : '';
+        let current: UniverInstanceType | undefined;
+        if (part.startsWith('xl/')) {
+            current = UniverInstanceType.UNIVER_SHEET;
+        } else if (part.startsWith('word/')) {
+            current = UniverInstanceType.UNIVER_DOC;
+        } else if (part.startsWith('ppt/')) {
+            current = UniverInstanceType.UNIVER_SLIDE;
+        }
+        if (current === undefined) {
+            continue;
+        }
+        if (detected !== undefined && detected !== current) {
+            return undefined;
+        }
+        detected = current;
+    }
+    return detected;
+}
+
+function selectOleSnapshotHost(envelope: IOleSnapshotEnvelope): {
+    host: IOleSnapshotHost;
+    unitType?: UniverInstanceType;
+    isSlide: boolean;
+} {
+    const hasWorkbook = isPopulatedHost(envelope.workbook);
+    const hasDoc = isPopulatedHost(envelope.doc);
+    const hasSlide = isPopulatedHost(envelope.slide);
+
+    if (envelope.type === UniverInstanceType.UNIVER_SHEET && hasWorkbook) {
+        return { host: envelope.workbook!, unitType: UniverInstanceType.UNIVER_SHEET, isSlide: false };
+    }
+    if (envelope.type === UniverInstanceType.UNIVER_DOC && hasDoc) {
+        return { host: envelope.doc!, unitType: UniverInstanceType.UNIVER_DOC, isSlide: false };
+    }
+    if (envelope.type === UniverInstanceType.UNIVER_SLIDE && hasSlide) {
+        return { host: envelope.slide!, unitType: UniverInstanceType.UNIVER_SLIDE, isSlide: true };
+    }
+    if (hasWorkbook) {
+        return { host: envelope.workbook!, unitType: UniverInstanceType.UNIVER_SHEET, isSlide: false };
+    }
+    if (hasDoc) {
+        return { host: envelope.doc!, unitType: UniverInstanceType.UNIVER_DOC, isSlide: false };
+    }
+    if (hasSlide) {
+        return { host: envelope.slide!, unitType: UniverInstanceType.UNIVER_SLIDE, isSlide: true };
+    }
+    const explicitType = typeof envelope.type === 'number'
+        && Number.isInteger(envelope.type)
+        && envelope.type !== UniverInstanceType.UNRECOGNIZED
+        && envelope.type !== UniverInstanceType.UNIVER_UNKNOWN
+        ? envelope.type
+        : undefined;
+    return { host: envelope, unitType: explicitType ?? inferUnitDataType(envelope), isSlide: false };
+}
+
+function inferOlePrepareContext(
+    envelope: IOleSnapshotEnvelope,
+    host: IOleSnapshotHost,
+    model: IOleSnapshotHost,
+    inferredUnitType: UniverInstanceType | undefined,
+    context?: IOlePrepareContext
+): IOlePrepareContext | undefined {
+    const inferredSourceUnitId = pickNonEmptyString(
+        host.unitID,
+        host.id,
+        envelope.unitID,
+        model.unitID,
+        model.id,
+        envelope.id
+    );
+    if (!context && inferredUnitType === undefined && inferredSourceUnitId === undefined) {
+        return undefined;
+    }
+    return {
+        sourceUnitId: context?.sourceUnitId ?? inferredSourceUnitId,
+        sourceUnitType: context?.sourceUnitType ?? inferredUnitType,
+        targetUnitType: context?.targetUnitType ?? inferredUnitType,
+    };
+}
+
 /** Prepare a UnitData model or a native exchange JSON envelope without changing the caller's model. */
-export async function prepareOleSnapshot<T extends object>(snapshot: T, mode: 'json' | 'unit', targetUnitId?: string, io?: IOleAttachmentIo): Promise<T> {
-    interface IResourceHost { resources?: Array<{ name: string; data: string | Uint8Array }>; originalMeta?: string | Uint8Array }
-    interface IEnvelope extends IResourceHost { snapshot?: IEnvelope; workbook?: IResourceHost; doc?: IResourceHost; slide?: IResourceHost }
+export async function prepareOleSnapshot<T extends object>(
+    snapshot: T,
+    mode: 'json' | 'unit',
+    targetUnitId?: string,
+    io?: IOleAttachmentIo,
+    context?: IOlePrepareContext
+): Promise<T> {
     const clone = (value: unknown): unknown => {
         if (value instanceof Uint8Array) return Uint8Array.from(value);
         if (Array.isArray(value)) return value.map(clone);
         if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
         return value;
     };
-    const candidate = clone(snapshot) as T & IEnvelope;
+    const candidate = clone(snapshot) as T & IOleSnapshotEnvelope;
     const envelope = candidate.snapshot ?? candidate;
-    const host = envelope.workbook ?? envelope.doc ?? envelope.slide ?? envelope;
+    const { host, unitType: inferredUnitType, isSlide } = selectOleSnapshotHost(envelope);
     let model = host;
     let encoded = false;
-    if (envelope.slide && host.originalMeta != null) {
+    if (isSlide && host.originalMeta != null) {
         const bytes = typeof host.originalMeta === 'string'
             ? Uint8Array.from(atob(host.originalMeta), (character) => character.charCodeAt(0))
             : host.originalMeta;
-        model = JSON.parse(new TextDecoder().decode(bytes)) as IResourceHost;
+        model = JSON.parse(new TextDecoder().decode(bytes)) as IOleSnapshotHost;
         encoded = true;
     }
+    const baseContext = inferOlePrepareContext(envelope, host, model, inferredUnitType, context);
     for (const entry of model.resources ?? []) {
         if (entry.name === OLE_RESOURCE_NAME) {
             const text = typeof entry.data === 'string' ? entry.data : new TextDecoder().decode(entry.data);
-            const prepared = JSON.stringify(await prepareOleResource(parseOleResource(text), mode, targetUnitId, io));
+            const parsedResource = parseOleResource(text);
+            const resourceUnitType = inferredUnitType ?? inferUnitTypeFromOleResource(parsedResource);
+            const effectiveContext = resourceUnitType !== inferredUnitType
+                ? inferOlePrepareContext(envelope, host, model, resourceUnitType, context)
+                : baseContext;
+            const prepared = JSON.stringify(await prepareOleResource(parsedResource, mode, targetUnitId, io, effectiveContext));
             entry.data = typeof entry.data === 'string' ? prepared : new TextEncoder().encode(prepared);
         }
     }

@@ -15,8 +15,21 @@
  */
 
 import type { Injector, Univer, Workbook, Worksheet } from '@univerjs/core';
-import { BooleanNumber, ICommandService, IConfigService, IUniverInstanceService, LocaleService, LocaleType, RedoCommand, SheetTypes, UndoCommand, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    ICommandService,
+    IConfigService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    RedoCommand,
+    SheetTypes,
+    UndoCommand,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IInsertSheetMutationParams } from '../../../basics/interfaces/mutation-interface';
 import type { ICopySheetCommandInterceptorParams } from '../copy-worksheet.command';
 import { SHEETS_PLUGIN_CONFIG_KEY } from '../../../config/config';
 import enUS from '../../../locale/en-US';
@@ -86,6 +99,55 @@ describe('Test copy worksheet commands', () => {
         expect(workbook.getSheetBySheetId(copiedId)).toBeUndefined();
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         assertCopy();
+    });
+
+    it('replays copied style references on an independent workbook without rebinding them locally on redo', async () => {
+        const workbook = get(IUniverInstanceService).getUnit<Workbook>('test')!;
+        const data = { n: { pattern: '0%' }, bl: BooleanNumber.TRUE };
+        workbook.addStyles({ data, alias: data, row: { fs: 14 }, column: { it: 1 }, constructor: { fs: 10 }, unused: { fs: 8 } });
+        workbook.addWorksheet('source', 1, {
+            id: 'source',
+            name: 'Source',
+            defaultStyle: 'constructor',
+            rowData: { 0: { s: 'row' } },
+            columnData: { 0: { s: 'column' } },
+            cellData: { 0: { 0: { v: 1, s: 'data' }, 1: { s: { fs: 20 } } } },
+        });
+        let insert: IInsertSheetMutationParams | undefined;
+        const listener = commandService.onCommandExecuted(({ id, params }) => {
+            if (id === InsertSheetMutation.id) insert = JSON.parse(JSON.stringify(params));
+        });
+        const replica = createCommandTestBed();
+        try {
+            expect(await commandService.executeCommand(CopySheetCommand.id, { unitId: 'test', subUnitId: 'source' })).toBe(true);
+            expect(insert?.styles).toEqual({ data, row: { fs: 14 }, column: { it: 1 }, constructor: { fs: 10 } });
+            const commands = replica.get(ICommandService);
+            commands.registerCommand(InsertSheetMutation);
+            const remote = replica.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+            remote.addStyles({ data: { fs: 11 }, row: { fs: 11 } });
+            expect(commands.syncExecuteCommand(InsertSheetMutation.id, insert!, { fromCollab: true })).toBe(true);
+            const copied = remote.getSheetBySheetId(insert!.sheet.id)!;
+            expect(remote.getStyles().getStyleByCell(copied.getCellRaw(0, 0))).toEqual(data);
+            expect(remote.getStyles().get('row')).toEqual({ fs: 14 });
+            expect(remote.getStyles().get(copied.getConfig().defaultStyle)).toEqual({ fs: 10 });
+            expect(copied.getCellRaw(0, 1)?.s).toEqual({ fs: 20 });
+            expect(workbook.getStyles().setValue(data)).toBe('alias');
+            expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+            // A peer insertion can transform the redo stack into independent data.
+            const history = get(IUndoRedoService).pitchTopRedoElement()!;
+            history.redoMutations = JSON.parse(JSON.stringify(history.redoMutations));
+            workbook.addStyles({ data: { fs: 18 } });
+            expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+            expect(workbook.getStyles().get('data')).toEqual({ fs: 18 });
+            expect(insert?.styles?.data).toEqual({ fs: 18 });
+            expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+            workbook.addStyles({ data: { fs: 22 } });
+            expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+            expect(insert?.styles?.data).toEqual({ fs: 22 });
+        } finally {
+            listener.dispose();
+            replica.univer.dispose();
+        }
     });
 
     describe('copy sheet', () => {
@@ -183,7 +245,8 @@ describe('Test copy worksheet commands', () => {
             it('split large sheet copy should schedule remaining mutations and disable redo', async () => {
                 const sourceWorkbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
                 const sourceSheet = sourceWorkbook.getActiveSheet();
-                sourceSheet.getCellMatrix().setValue(1, 0, { v: 'B1' });
+                sourceWorkbook.addStyles({ later: { fs: 18 } });
+                sourceSheet.getCellMatrix().setValue(1, 0, { v: 'B1', s: 'later' });
                 expect(sourceSheet.getConfig().cellData[1]).toBeDefined();
 
                 const configService = get(IConfigService);
@@ -212,6 +275,9 @@ describe('Test copy worksheet commands', () => {
                 const [, copiedSheetId, scheduledMutations] = scheduleSpy.mock.calls[0] as unknown as [string, string, Array<{ id: string }>];
                 expect(copiedSheetId).toBeTruthy();
                 expect(scheduledMutations.length).toBeGreaterThan(0);
+                const insert = syncSpy.mock.calls.find(([id]) => id === InsertSheetMutation.id)?.[1] as IInsertSheetMutationParams;
+                expect(insert.sheet.cellData[1]).toBeUndefined();
+                expect(insert.styles?.later).toEqual({ fs: 18 });
 
                 const syncOnlyCalls = syncSpy.mock.calls.filter(([, , options]) => Boolean(options?.syncOnly));
                 expect(syncOnlyCalls.length).toBeGreaterThan(0);

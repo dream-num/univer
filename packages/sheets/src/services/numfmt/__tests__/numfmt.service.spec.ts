@@ -26,11 +26,12 @@ import {
     UniverInstanceService,
     Workbook,
 } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { NumfmtService } from '../numfmt.service';
 
 function createService() {
     const injector = new Injector();
+    onTestFinished(() => injector.dispose());
     injector.add([ILogService, { useClass: DesktopLogService }]);
     injector.add([IContextService, { useClass: ContextService }]);
     injector.add([IResourceManagerService, { useClass: ResourceManagerService }]);
@@ -44,12 +45,12 @@ function createService() {
     });
     univerInstanceService.__addUnit(workbook);
 
-    return injector.get(NumfmtService);
+    return { service: injector.get(NumfmtService), workbook };
 }
 
 describe('NumfmtService', () => {
     it('sets, reads, and deletes number format patterns on worksheet cells', () => {
-        const service = createService();
+        const { service } = createService();
         const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
 
         service.setValues('unit-1', 'sheet-1', [{ ranges: [range], pattern: 'yyyy-mm-dd' }]);
@@ -58,5 +59,37 @@ describe('NumfmtService', () => {
 
         service.deleteValues('unit-1', 'sheet-1', [range]);
         expect(service.getValue('unit-1', 'sheet-1', 0, 0)).toBeNull();
+    });
+
+    it('applies overlapping patterns in order and preserves the other style fields on set and clear', () => {
+        const { service, workbook } = createService();
+        const sheet = workbook.getActiveSheet();
+        const styles = workbook.getStyles();
+        styles.addCustomStyle('base', { fs: 12, n: { pattern: '0.00' } });
+        const cells = sheet.getCellMatrix();
+        cells.setValue(0, 0, { v: 1, s: 'base' });
+        cells.setValue(0, 1, { v: 2, s: 'base' });
+        cells.setValue(0, 2, { v: 3, s: { fs: 18 } });
+        const row = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 4 };
+        const styleAt = (col: number) => styles.getStyleByCell(sheet.getCellRaw(0, col));
+
+        service.setValues('unit-1', 'sheet-1', [
+            { ranges: [row], pattern: '0%' },
+            { ranges: [{ ...row, startColumn: 1, endColumn: 2 }], pattern: '0.0%' },
+        ]);
+        expect(styleAt(0)).toEqual({ fs: 12, n: { pattern: '0%' } });
+        expect(styleAt(1)).toEqual({ fs: 12, n: { pattern: '0.0%' } });
+        expect(styleAt(2)).toEqual({ fs: 18, n: { pattern: '0.0%' } });
+        expect(styleAt(3)).toEqual({ n: { pattern: '0%' } });
+        expect(sheet.getCellRaw(0, 4)?.s).toBe(sheet.getCellRaw(0, 3)?.s);
+
+        service.deleteValues('unit-1', 'sheet-1', [{ ...row, endColumn: 5 }]);
+        expect(styleAt(0)).toEqual({ fs: 12 });
+        expect(styleAt(1)).toEqual({ fs: 12 });
+        expect(styleAt(2)).toEqual({ fs: 18 });
+        expect(styleAt(3)).toEqual({});
+        expect(styleAt(4)).toEqual({});
+        expect(sheet.getCellRaw(0, 5)).toBeFalsy();
+        expect(styles.get('base')).toEqual({ fs: 12, n: { pattern: '0.00' } });
     });
 });

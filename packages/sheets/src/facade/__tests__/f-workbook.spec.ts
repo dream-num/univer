@@ -14,16 +14,9 @@
  * limitations under the License.
  */
 
-import type { ICellData, Injector, Nullable, Workbook } from '@univerjs/core';
+import type { Injector } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
-import {
-    ICommandService,
-    ILogService,
-    IUniverInstanceService,
-    LocaleType,
-    UndoCommand,
-    UniverInstanceType,
-} from '@univerjs/core';
+import { ICommandService, ILogService, LocaleType, UndoCommand } from '@univerjs/core';
 import {
     CopySheetCommand,
     getPrimaryForRange,
@@ -61,12 +54,6 @@ describe('Test FWorkbook', () => {
     let get: Injector['get'];
     let commandService: ICommandService;
     let univerAPI: FUniver;
-    let getValueByPosition: (
-        startRow: number,
-        startColumn: number,
-        endRow: number,
-        endColumn: number
-    ) => Nullable<ICellData>;
 
     beforeEach(() => {
         const testBed = createFacadeTestBed(undefined, [
@@ -100,18 +87,17 @@ describe('Test FWorkbook', () => {
         commandService.registerCommand(UnregisterWorksheetRangeThemeStyleMutation);
         commandService.registerCommand(SetWorksheetRangeThemeStyleCommand);
         commandService.registerCommand(SetWorksheetRangeThemeStyleMutation);
+    });
 
-        getValueByPosition = (
-            startRow: number,
-            startColumn: number,
-            endRow: number,
-            endColumn: number
-        ): Nullable<ICellData> =>
-            get(IUniverInstanceService)
-                .getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)
-                ?.getSheetBySheetId('sheet1')
-                ?.getRange(startRow, startColumn, endRow, endColumn)
-                .getValue();
+    it('finds an existing style without registering misses or reserving a sentinel ID', () => {
+        const workbook = univerAPI.getActiveWorkbook()!;
+        workbook.addStyles({ '-1': { fs: 12, bg: { rgb: '#112233' } } });
+        const before = workbook.save().styles;
+        expect(workbook.findStyleId({ bg: { rgb: '#112233' }, fs: 12 })).toBe('-1');
+        expect(workbook.findStyleId({ fs: 12 })).toBeUndefined();
+        expect(workbook.save().styles).toEqual(before);
+        workbook.removeStyles(['-1']);
+        expect(workbook.findStyleId({ fs: 12, bg: { rgb: '#112233' } })).toBeUndefined();
     });
 
     it('Workbook getSheets', () => {

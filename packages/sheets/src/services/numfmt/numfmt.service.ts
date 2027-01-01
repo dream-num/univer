@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-import type { IRange, Workbook } from '@univerjs/core';
-import type { INumfmtService } from './type';
-
+import type { IRange, IStyleData, Nullable, Styles, Workbook } from '@univerjs/core';
 import {
     Disposable,
     ILogService,
@@ -25,6 +23,28 @@ import {
     Range,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { INumfmtService } from './type';
+import { MAX_BATCH_STYLE_IDS } from '../../basics/cell-style';
+
+// Only reuse a result within one pattern group. Overlapping ranges must still
+// read the cell's current style after each preceding write.
+function createNumfmtStyleResolver(styles: Styles, format: { pattern: string } | null) {
+    const ids = new Map<Nullable<IStyleData>, string>();
+    return (base: Nullable<IStyleData>) => {
+        const existing = ids.get(base);
+        if (existing !== undefined) return existing;
+
+        const next: IStyleData = { ...base };
+        if (format) {
+            next.n = { pattern: format.pattern };
+        } else {
+            delete next.n;
+        }
+        const id = styles.setValue(next);
+        if (ids.size < MAX_BATCH_STYLE_IDS && id != null) ids.set(base, id);
+        return id;
+    };
+}
 
 export class NumfmtService extends Disposable implements INumfmtService {
     constructor(
@@ -66,18 +86,14 @@ export class NumfmtService extends Disposable implements INumfmtService {
         }
         const styles = workbook.getStyles();
 
+        const resolveStyle = createNumfmtStyleResolver(styles, null);
         values.forEach((range) => {
             Range.foreach(range, (row, col) => {
                 const cell = worksheet.getCellRaw(row, col);
                 if (!cell) {
                     return;
                 }
-                const oldStyleId = cell?.s;
-                const oldStyle = (oldStyleId && styles.get(oldStyleId)) || {};
-                const newStyle = { ...oldStyle };
-                delete newStyle.n;
-                const newStyleId = styles.setValue(newStyle);
-                cell.s = newStyleId;
+                cell.s = resolveStyle(cell.s ? styles.get(cell.s) : undefined);
             });
         });
     }
@@ -99,18 +115,15 @@ export class NumfmtService extends Disposable implements INumfmtService {
         const matrix = worksheet.getCellMatrix();
 
         values.forEach((value) => {
+            const resolveStyle = createNumfmtStyleResolver(styles, value);
             value.ranges.forEach((range) => {
                 Range.foreach(range, (row, col) => {
                     const cell = worksheet.getCellRaw(row, col);
-                    if (!cell) {
-                        const style = { n: { pattern: value.pattern } };
-                        const styleId = styles.setValue(style);
-                        styleId && matrix.setValue(row, col, { s: styleId });
-                    } else {
-                        const oldStyle = styles.getStyleByCell(cell) || {};
-                        const newStyle = { ...oldStyle, n: { pattern: value.pattern } };
-                        const styleId = styles.setValue(newStyle);
+                    const styleId = resolveStyle(styles.getStyleByCell(cell));
+                    if (cell) {
                         cell.s = styleId;
+                    } else if (styleId) {
+                        matrix.setValue(row, col, { s: styleId });
                     }
                 });
             });

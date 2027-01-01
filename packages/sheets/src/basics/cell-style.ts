@@ -52,6 +52,10 @@ import {
 type UnknownRecord = Record<string, unknown>;
 type BorderRecord = Partial<Record<BorderKey, Nullable<IBorderStyleData>>>;
 
+// Bound temporary lookups when a selection has a different style in every cell.
+// Additional styles still follow the normal merge and registration path.
+export const MAX_BATCH_STYLE_IDS = 256;
+
 function isPlainRecord(value: unknown): value is UnknownRecord {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Univer } from '../../univer';
 import type { IWorkbookData } from '../typedef';
 import type { Workbook } from '../workbook';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DateSystem } from '../../types/enum';
 import { LocaleType } from '../../types/enum/locale-type';
 import { WorksheetHiddenState } from '../typedef';
@@ -117,10 +117,21 @@ describe('Test workbook', () => {
             workbook.ensureSheetOrderUnique();
             expect(workbook.getSheetOrders()).toEqual(['sheet1']);
 
-            workbook.addStyles({ custom: { bg: { rgb: '#ffffff' } } });
-            expect(workbook.getStyles().get('custom')).toEqual({ bg: { rgb: '#ffffff' } });
-            workbook.removeStyles(['custom']);
-            expect(workbook.getStyles().get('custom')).toBeUndefined();
+            const data = { bg: { rgb: '#ffffff' } };
+            workbook.addStyles({ custom: data, other: data });
+            const saved = workbook.save();
+            expect(saved.styles).toEqual({ custom: data, other: data });
+            const reopened = createCoreTestBed(saved);
+            try {
+                reopened.sheet.addStyles({ other: { fs: 18 } });
+                expect(reopened.sheet.getStyles().setValue(data)).toBe('custom');
+                expect(workbook.getStyles().get('other')).toBe(data);
+                reopened.sheet.removeStyles(['custom']);
+                expect(reopened.sheet.getStyles().get('custom')).toBeUndefined();
+                expect(reopened.sheet.getStyles().setValue({ fs: 18 })).toBe('other');
+            } finally {
+                reopened.univer.dispose();
+            }
         });
 
         it('should select active sheet and report hidden or visible sheets', () => {

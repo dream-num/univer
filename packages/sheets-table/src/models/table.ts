@@ -60,18 +60,16 @@ export class Table {
         for (let i = startColumn; i <= endColumn; i++) {
             const index = i - startColumn;
 
-            let id;
-            let columnName;
-
-            if (options.columns?.[index]) {
-                id = options.columns[index].id;
-                columnName = options.columns[index].displayName;
-            } else {
-                id = generateRandomId();
-                columnName = header[i - startColumn];
+            const definition = options.columns?.[index];
+            const id = definition?.id ?? generateRandomId();
+            const column = new TableColumn(id, definition?.displayName ?? header[index]);
+            if (definition) {
+                column.formula = definition.formula ?? '';
+                column.formulaIsArray = definition.formulaIsArray;
+                column.totalsRowFormula = definition.totalsRowFormula;
+                column.totalsRowFunction = definition.totalsRowFunction;
+                column.totalsRowLabel = definition.totalsRowLabel;
             }
-
-            const column = new TableColumn(id, columnName);
             this._columns.set(id, column);
             this._columnOrder.push(id);
         }

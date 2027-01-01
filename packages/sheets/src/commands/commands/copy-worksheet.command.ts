@@ -143,6 +143,7 @@ export interface ICopySheetCommandParams {
 export interface ICopySheetCommandInterceptorParams extends ICopySheetCommandParams {
     targetSubUnitId: string;
     targetSubUnitName: string;
+    /** CopySheetCommand.id holds the cloned cell data for reference updates before batching. */
     copyContext: Map<string, unknown>;
 }
 
@@ -182,6 +183,18 @@ function buildCopySheetMutations(
     const newSheetId = generateRandomId();
     config.id = newSheetId;
     const sheetIndex = workbook.getSheetIndex(worksheet!);
+
+    const copyContext = new Map<string, unknown>([[COPY_SHEET_COMMAND_ID, config.cellData]]);
+    const intercepted = sheetInterceptorService.onCommandExecute({
+        id: COPY_SHEET_COMMAND_ID,
+        params: {
+            unitId,
+            subUnitId,
+            targetSubUnitId: config.id,
+            targetSubUnitName: config.name,
+            copyContext,
+        } satisfies ICopySheetCommandInterceptorParams,
+    });
 
     const { cellData } = config;
     const cellCount = countCells(cellData);
@@ -225,18 +238,6 @@ function buildCopySheetMutations(
         accessor,
         insertSheetMutationParams
     );
-
-    const copyContext = new Map<string, unknown>();
-    const intercepted = sheetInterceptorService.onCommandExecute({
-        id: COPY_SHEET_COMMAND_ID,
-        params: {
-            unitId,
-            subUnitId,
-            targetSubUnitId: config.id,
-            targetSubUnitName: config.name,
-            copyContext,
-        } satisfies ICopySheetCommandInterceptorParams,
-    });
 
     // Redos only include InsertSheetMutation (with first chunk), remaining mutations are scheduled
     const redos: IMutationInfo[] = [
